@@ -1536,23 +1536,38 @@
   .al-hold{color:var(--paper)}
   .al-hold:hover,.al-finish:hover{color:var(--paper)}
   .al-finish{margin-top:auto}
-  /* Getting ready: the three steps of connecting, each ticked as it is done. The tick
-     only pops on the step just finished, or every repaint would pop them all again. */
-  .al-ready{margin:auto 0; display:flex; flex-direction:column; align-items:center; gap:18px}
-  .al-ready ul{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:16px}
-  .al-ready li{display:flex; align-items:flex-start; gap:14px; font-size:17px; line-height:24px; color:var(--dim)}
-  .al-ready li.now,.al-ready li.done{color:var(--paper)}
-  .al-tick{flex:none; width:24px; height:24px; border-radius:50%; border:1.5px solid var(--rule); position:relative}
-  .al-ready li.now .al-tick{border-color:var(--c,var(--ink-1)); border-top-color:transparent; animation:al-spin .9s linear infinite}
-  .al-ready li.done .al-tick{background:var(--c,var(--ink-1)); border-color:var(--c,var(--ink-1))}
-  .al-ready li.done .al-tick::after{content:""; position:absolute; left:7.5px; top:3.5px; width:5px; height:10px;
-    border:solid var(--night); border-width:0 2px 2px 0; transform:rotate(45deg)}
-  .al-ready li.just .al-tick::after{animation:al-pop .25s ease}
-  @keyframes al-spin{to{transform:rotate(360deg)}}
-  @keyframes al-pop{from{transform:rotate(45deg) scale(0)}}
-  .al-ask{display:block; font-size:14px; font-style:italic; color:var(--dim)}
+  /* While connecting: a circle in the field's ink, a ring that fills a third per step, and
+     once the microphone is open the circle moves with what it hears (--lv, 0 to 1). */
+  .al-wake{margin:auto 0; display:flex; flex-direction:column; align-items:center; gap:22px; text-align:center}
+  .al-orb{position:relative; width:180px; height:180px; --k:var(--c,var(--ink-1))}
+  .al-orb svg{position:absolute; inset:0; transform:rotate(-90deg)}
+  .al-trk{fill:none; stroke:var(--rule); stroke-width:3}
+  .al-arc{fill:none; stroke:var(--k); stroke-width:3; stroke-linecap:round; transition:stroke-dashoffset .5s ease}
+  .al-ring{position:absolute; inset:22px; border-radius:50%; border:1.5px solid var(--k); opacity:0;
+    animation:al-ring 2.4s ease-out infinite}
+  .al-ring + .al-ring{animation-delay:1.2s}
+  @keyframes al-ring{0%{transform:scale(.45); opacity:.8} 100%{transform:scale(1); opacity:0}}
+  .al-core,.al-ghost{width:76px; height:76px; border-radius:50%; background:var(--c,var(--ink-1));
+    display:flex; align-items:center; justify-content:center; gap:5px}
+  .al-core{position:absolute; left:50%; top:50%; margin:-38px 0 0 -38px; --lv:0;
+    transform:scale(calc(1 + var(--lv) * .28));
+    box-shadow:0 0 calc(30px + var(--lv) * 50px) color-mix(in srgb, var(--k) 60%, transparent);
+    transition:transform .08s linear, box-shadow .08s linear; animation:al-breathe 2.4s ease-in-out infinite}
+  @keyframes al-breathe{0%,100%{scale:.94} 50%{scale:1.04}}
+  .al-core i{width:4px; height:calc(6px + var(--lv) * 20px); border-radius:2px; background:var(--night)}
+  .al-core i:nth-child(2){height:calc(6px + var(--lv) * 30px)}
+  /* hearing: the circle answers the microphone, so it stops breathing and the rings stop */
+  .al-wake.hearing .al-core{animation:none}
+  .al-wake.hearing .al-ring{animation:none}
+  .al-what{margin:0; font-family:"Archivo",sans-serif; font-size:10.5px; font-weight:700; letter-spacing:.16em;
+    text-transform:uppercase; color:var(--dim)}
+  .al-step{margin:0; min-height:48px; font-size:18px; line-height:1.35; display:flex; flex-direction:column; align-items:center}
+  .al-step small{font-size:14px; font-style:italic; color:var(--dim)}
+  .al-step.in{animation:al-in .35s ease both}
+  @keyframes al-in{from{opacity:0; transform:translateY(6px)} to{opacity:1; transform:none}}
+  .al-ghost{position:fixed; z-index:70; pointer-events:none}
   @media (prefers-reduced-motion:reduce){
-    .al-ready li.now .al-tick{animation:none; border-top-color:var(--c,var(--ink-1)); opacity:.6}
+    .al-ring{animation:none} .al-core{animation:none; transition:none} .al-step.in{animation:none}
   }
   .al-notice{width:min(480px,100%); text-align:center}
   .al-notice p:not(.fc-h){font-size:16px; line-height:1.55}
@@ -3530,7 +3545,7 @@ function aloudStart(){
   fcEl.style.setProperty('--c', fcInk);
   A = {words, at:0, marks:{}, why:{}, said:'', you:'', note:'', state:'connecting',
        call:null, hold:false, timer:null, cap:null, byeT:null, t:null, ended:false, bye:false,
-       step:0, askMic:false, micT:null};
+       step:0, askMic:false, micT:null, meter:null, field: only ? only.name : ''};
   let seen = false; try{ seen = localStorage.getItem(AOK) === '1'; }catch(e){}
   seen ? aloudConnect() : aloudNotice();
 }
@@ -3562,7 +3577,7 @@ async function aloudConnect(){
   fcBody.classList.add('answering');
   a.state = 'connecting'; aloudPaint();
   let t;
-  const step = n=>aloudStep(a, n);
+  const step = (n, mic)=>aloudStep(a, n, mic);
   try{ t = testAloud ? await testAloud(a.words, step) : await aloudDial(a.words, step); }
   catch(e){ if(A === a) aloudFail(e && e.message ? e.message : String(e)); return; }
   /* closed while connecting: hang up what just arrived rather than leave it listening */
@@ -3592,7 +3607,7 @@ async function aloudDial(words, step){
   step(1);
   try{ mic = await navigator.mediaDevices.getUserMedia({audio:true}); }
   catch(e){ throw new Error('The test needs the microphone, and it was not allowed.'); }
-  step(2);
+  step(2, mic);
 
   const pc = new RTCPeerConnection();
   const audio = new Audio(); audio.autoplay = true;
@@ -3693,24 +3708,63 @@ function aloudHold(){
   aloudPaint();
 }
 
-/* Where the connecting has got to. The one word "Connecting" hid the only wait the reader
-   controls: the phone's own question about the microphone. So the wait is three named steps,
-   ticked off as they happen, and the microphone step says the phone is asking — but only
-   once it has taken long enough to be the phone asking. Once allowed, the phone remembers,
-   that step ticks in an instant, and a line about asking would be false. */
+/* Where the connecting has got to, shown as one circle in the field's ink that wakes up.
+   The first design was one word, "Connecting", and it hid the only wait the reader controls:
+   the phone's own question about the microphone. The second, built and replaced the same
+   day, listed the three steps and ticked them; it said everything and looked like a form.
+
+   This keeps what that one said, in one line under the circle, and a ring that fills a third
+   per step. The microphone line says the phone is asking only once the step has taken long
+   enough to be the phone asking — once allowed, the phone remembers, the step is instant, and
+   a line about asking would be false. And once the microphone is open the circle moves with
+   what it hears, so a muted or wrong microphone shows here, not as an examiner waiting for an
+   answer it cannot hear. The reader is not asked to speak: a "say something" spoken as the
+   call connects is heard by the examiner, which answers it instead of asking word 1. */
 const AL_STEPS = ['Getting your words ready', 'Opening the microphone', 'Calling the voice'];
-function aloudStep(a, n){
+function aloudStep(a, n, mic){
   if(A !== a || a.ended || a.state !== 'connecting') return;
   a.step = n; clearTimeout(a.micT);
   if(n === 1) a.micT = setTimeout(()=>{
     if(A === a && a.state === 'connecting' && a.step === 1){ a.askMic = true; aloudPaint(); }
   }, 600);
+  if(mic) aloudMeter(a, mic);
   aloudPaint();
+}
+
+/* The circle's response to the microphone. Runs only while connecting — a second or two — and
+   reads the same stream the call uses, through its own AudioContext, closed when it stops. */
+function aloudMeter(a, mic){
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if(!AC || a.meter) return;
+  let ac;
+  try{ ac = new AC(); }catch(e){ return; }
+  const an = ac.createAnalyser(); an.fftSize = 512;
+  try{ ac.createMediaStreamSource(mic).connect(an); }catch(e){ ac.close(); return; }
+  const buf = new Uint8Array(an.fftSize);
+  a.meter = {ac, raf:0};
+  const tick = ()=>{
+    if(A !== a || a.ended || a.state !== 'connecting') return aloudMeterStop(a);
+    an.getByteTimeDomainData(buf);
+    let m = 0; for(const v of buf) m = Math.max(m, Math.abs(v - 128));
+    const core = fcBody.querySelector('.al-core');
+    if(core) core.style.setProperty('--lv', Math.min(1, m / 50).toFixed(3));
+    a.meter.raf = requestAnimationFrame(tick);
+  };
+  a.meter.raf = requestAnimationFrame(tick);
+}
+function aloudMeterStop(a){
+  if(!a || !a.meter) return;
+  cancelAnimationFrame(a.meter.raf);
+  try{ a.meter.ac.close(); }catch(e){}
+  a.meter = null;
 }
 
 function aloudHangUp(a){
   if(!a) return;
   clearTimeout(a.timer); clearTimeout(a.cap); clearTimeout(a.byeT); clearTimeout(a.micT);
+  /* the meter's own frame loop also stops it, but frames pause in a hidden tab, and the
+     microphone's AudioContext would stay open until the tab was looked at again */
+  aloudMeterStop(a);
   if(a.t){ try{ a.t.close(); }catch(e){} a.t = null; }
 }
 /* Gone entirely: closing the deck, or going back to the fields. */
@@ -3772,21 +3826,9 @@ function aloudPaint(){
          <span class="al-wait" aria-hidden="true"><i style="animation-duration:${aloudPause}ms"></i></span>
          <button class="al-hold" data-al="hold">Stay on this card</button></div>`;
 
-  if(a.state === 'connecting'){
-    fcBody.innerHTML =
-      `<div class="al-ready" role="status">
-         <p class="fc-h">Getting ready</p>
-         <ul>${AL_STEPS.map((label, i)=>{
-           const st = i < a.step ? 'done' : i === a.step ? 'now' : '';
-           const ask = i === 1 && i === a.step && a.askMic
-             ? '<span class="al-ask">Your phone is asking to use it</span>' : '';
-           return `<li class="${st}${i === a.step - 1 ? ' just' : ''}"><span class="al-tick" aria-hidden="true"></span>
-                     <span>${label}${ask}</span></li>`;
-         }).join('')}</ul>
-       </div>
-       <button class="al-finish" data-al="finish">Finish here</button>`;
-    return;
-  }
+  if(a.state === 'connecting') return aloudPaintWake(a);
+  /* the circle, if it was up, becomes the Speaking bars: measured before the page changes */
+  const orb = fcBody.querySelector('.al-orb'), from = orb && orb.getBoundingClientRect();
 
   fcBody.innerHTML =
     `<div class="al-talk">
@@ -3797,6 +3839,57 @@ function aloudPaint(){
      </div>
      ${card}${move}
      <button class="al-finish" data-al="finish">Finish here</button>`;
+  if(from) aloudFly(from);
+}
+
+/* Painted once and then changed in place. Repainting it whole on each step restarted the
+   rings and snapped the ring's fill instead of letting it run. */
+const AL_RING = 2 * Math.PI * 86;
+function aloudPaintWake(a){
+  let w = fcBody.querySelector('.al-wake');
+  if(!w){
+    const n = a.words.length;
+    fcBody.innerHTML =
+      `<div class="al-wake">
+         <div class="al-orb" aria-hidden="true">
+           <svg viewBox="0 0 180 180"><circle class="al-trk" cx="90" cy="90" r="86"/>
+             <circle class="al-arc" cx="90" cy="90" r="86" stroke-dasharray="${AL_RING}" stroke-dashoffset="${AL_RING}"/></svg>
+           <span class="al-ring"></span><span class="al-ring"></span>
+           <span class="al-core"><i></i><i></i><i></i></span>
+         </div>
+         <p class="al-what">${n} word${n === 1 ? '' : 's'}${a.field ? ' · ' + esc(a.field) : ''}</p>
+         <p class="al-step" role="status"></p>
+       </div>
+       <button class="al-finish" data-al="finish">Finish here</button>`;
+    w = fcBody.querySelector('.al-wake');
+  }
+  /* a third of the ring per step: the current one shows a sliver so the ring is never still */
+  w.querySelector('.al-arc').style.strokeDashoffset = AL_RING * (1 - (a.step + 0.12) / 3);
+  w.classList.toggle('hearing', !!a.meter);
+  const line = a.step === 1 && a.askMic
+    ? 'Allow the microphone<small>Your phone is asking to use it</small>' : AL_STEPS[a.step];
+  const el = w.querySelector('.al-step');
+  if(el.innerHTML !== line){
+    el.innerHTML = line;
+    /* a changed line fades in; the class is taken off and put back, or it plays only once */
+    el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
+  }
+}
+
+/* The circle flies to where the Speaking bars now are and shrinks into them. A copy flies,
+   on top of the deck; the page under it is already the conversation. */
+function aloudFly(from){
+  const to = fcBody.querySelector('.al-bars');
+  if(!to || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const t = to.getBoundingClientRect();
+  const ghost = document.createElement('span');
+  ghost.className = 'al-ghost';
+  ghost.style.cssText = `left:${from.left + from.width/2 - 38}px; top:${from.top + from.height/2 - 38}px`;
+  fcEl.appendChild(ghost);
+  const dx = t.left + t.width/2 - (from.left + from.width/2), dy = t.top + t.height/2 - (from.top + from.height/2);
+  const go = ghost.animate([{transform:'none', opacity:1}, {transform:`translate(${dx}px,${dy}px) scale(.12)`, opacity:0}],
+    {duration:550, easing:'cubic-bezier(.6,0,.4,1)'});
+  go.onfinish = go.oncancel = ()=>ghost.remove();
 }
 
 function aloudResults(){

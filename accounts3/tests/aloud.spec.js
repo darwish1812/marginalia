@@ -171,10 +171,10 @@ test.describe('tested aloud', () => {
   });
 
   /* Fault: one word, "Connecting", for the whole wait — including the phone's question about
-     the microphone, the one part that waits on the reader. The steps are named and ticked in
-     order; "your phone is asking" appears only once that step has taken long enough to be the
-     phone asking, never on a phone that already remembers the answer. */
-  test('the wait is three named steps, ticked as they happen', async ({ page }) => {
+     the microphone, the one part that waits on the reader. Each step is named as it comes, the
+     ring fills with them, and "your phone is asking" appears only once that step has taken
+     long enough to be the phone asking. */
+  test('the wait names each step as it comes', async ({ page }) => {
     await stock(page);
     await page.evaluate(() => {
       localStorage.setItem('vocab-aloud-ok', '1');
@@ -184,22 +184,23 @@ test.describe('tested aloud', () => {
       });
     });
     await begin(page);
-    const li = page.locator('.al-ready li');
-    await expect(li).toHaveCount(3);
+    const line = page.locator('.al-wake .al-step');
+    const ring = () => page.evaluate(() => parseFloat(document.querySelector('.al-arc').style.strokeDashoffset));
     await page.evaluate(() => __step(0));
-    await expect(li.nth(0)).toHaveClass(/now/);
+    await expect(line).toHaveText('Getting your words ready');
+    const r0 = await ring();
     await page.evaluate(() => __step(1));
-    await expect(li.nth(0)).toHaveClass(/done/);
-    await expect(li.nth(1)).toHaveClass(/now/);
-    await expect(page.locator('.al-ask'), 'said the phone was asking before it could be').toHaveCount(0);
-    await expect(page.locator('.al-ask')).toBeVisible();          // after the phone has had a moment
+    await expect(line).toHaveText('Opening the microphone');
+    expect(await ring(), 'the ring did not move on').toBeLessThan(r0);
+    await expect(line).toContainText('Your phone is asking to use it');   // after a moment
     await page.evaluate(() => __step(2));
-    await expect(page.locator('.al-ask')).toHaveCount(0);
-    await expect(li.nth(1)).toHaveClass(/done/);
+    await expect(line).toHaveText('Calling the voice');
     await page.evaluate(() => { __connect(); });
     await page.evaluate(() => aloudEvent({ type: 'response.created' }));
-    await expect(page.locator('.al-ready')).toHaveCount(0);
+    await expect(page.locator('.al-wake')).toHaveCount(0);
     await expect(page.locator('.al-state')).toHaveText(/Speaking/);
+    /* Fault: the flying copy of the circle left behind over the conversation */
+    await expect(page.locator('.al-ghost')).toHaveCount(0);
   });
 
   /* Fault: a phone that already allowed the microphone was still told it was being asked. */
@@ -213,13 +214,35 @@ test.describe('tested aloud', () => {
        moment and went again passed a single look */
     await page.evaluate(() => {
       window.__asked = false;
-      new MutationObserver(() => { if (document.querySelector('.al-ask')) window.__asked = true; })
-        .observe(document.body, { childList: true, subtree: true });
+      new MutationObserver(() => {
+        if (/asking/.test(document.querySelector('.al-step')?.textContent || '')) window.__asked = true;
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
     });
     await begin(page);
-    await expect(page.locator('.al-ready li').nth(2)).toHaveClass(/now/);
+    await expect(page.locator('.al-step')).toHaveText('Calling the voice');
     await page.waitForTimeout(900);
     expect(await page.evaluate(() => window.__asked), 'told the phone was asking').toBe(false);
+  });
+
+  /* Fault: the microphone level left running — its own AudioContext open, a frame loop going —
+     after the test that started it has gone. Played here with a silent stream of the page's
+     own making, as the harness has no microphone. */
+  test('the circle stops listening when the test is closed', async ({ page }) => {
+    await stock(page);
+    await page.evaluate(() => {
+      localStorage.setItem('vocab-aloud-ok', '1');
+      window.__ctx = [];
+      const AC = window.AudioContext;
+      window.AudioContext = class extends AC { constructor(...a) { super(...a); window.__ctx.push(this); } };
+      testAloud = (words, step) => new Promise(() => {
+        const src = new AC(); const dest = src.createMediaStreamDestination();
+        step(0); step(1); step(2, dest.stream);
+      });
+    });
+    await begin(page);
+    await expect(page.locator('.al-wake')).toHaveClass(/hearing/);
+    await page.locator('#fc-x').click();
+    await expect.poll(() => page.evaluate(() => window.__ctx.map(c => c.state))).toEqual(['closed']);
   });
 
   /* Fault: closing the deck mid-test leaves the line open and the microphone live. */

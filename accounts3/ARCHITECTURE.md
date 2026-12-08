@@ -1168,6 +1168,16 @@ strict quiz, and an examiner who helps — and the third was chosen; the mock is
 - **Nothing is ticked unless asked.** The results list every word with its mark and the
   examiner's reason; *Tick the N I got* ticks only the first-time answers, through
   `setLearned()`. A hint is not a ✓.
+- **The wait before the first question is a circle that wakes.** It was one word,
+  *Connecting*, which hid the one wait the reader controls: the phone asking for the
+  microphone. A list of three ticked steps replaced it and was itself replaced the same day as
+  plain. Now one line under a circle in the field's ink names the step, a ring fills a third
+  per step, and *Your phone is asking* shows only after 600 ms on that step. Once the
+  microphone is open the circle moves with what it hears, so a muted or wrong microphone is
+  seen before the examiner waits on it. The reader is not asked to speak, because anything
+  said as the call connects is answered instead of word 1. When the voice starts, the circle
+  flies into the *Speaking* bars. The microphone level is tested with a silent stream; whether
+  it moves well with a real voice has only been seen with a test tone.
 - **The reader is told once, before the microphone is asked for,** that their voice and those
   cards go to OpenAI. One sentence and *Not now*; remembered per device.
 - **Offered only where it can work.** `/me` reports `tts.aloud` — the voice is on and its model
