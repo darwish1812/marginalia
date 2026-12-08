@@ -7,6 +7,9 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests',
+  /* Only the browser suite. readAloud.test.ts is a Deno test for the speak function and
+     imports from jsr:, which Playwright would try, and fail, to load as one of its own. */
+  testMatch: '**/*.spec.js',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,

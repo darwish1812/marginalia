@@ -475,9 +475,13 @@ on conflict do nothing;</div>
       </div>
       <div style="margin-top:12px"><label for="ttsinstructions">Voice instructions <span id="ttscount" style="color:var(--dimmer)"></span></label>
         <textarea id="ttsinstructions" spellcheck="false" rows="5" maxlength="1000"
-          placeholder="How the voice delivers — e.g. a clear, patient English teacher…"></textarea></div>
-      <p class="note">Sent with every synthesis. Only gpt-4o-mini-tts follows it — a tts-1
-        model answers with an error, which the error log will show.</p>
+          placeholder="How the voice delivers — e.g. clear and unhurried, British, warm but not theatrical…"></textarea></div>
+      <!-- This used to say only gpt-4o-mini-tts followed the instructions. That model shuts
+           off on 6 January 2027, and on the Realtime model that replaces it the gateway puts a
+           fixed reading rule ahead of this text, so it can shape how a card sounds but never
+           what is said. The note says that, in the reader's terms. -->
+      <p class="note">Shapes how the voice sounds. Cards are always read exactly as written —
+        nothing here can change the words or make the voice reply to a card.</p>
       <p class="note">Readers choose their own voice; this is the one a new reader hears
         first. Whether readers get it at all is settled under <b>What is on</b>.</p>
     </section>
@@ -894,8 +898,12 @@ const kindOf = id => (KINDS.find(([re]) => re.test(String(id)))||[])[1] || '';
 
 /* Speaking and listening are both `audio` to the rule above, and only one of them can read
    a card. whisper-1 matches `audio` and would otherwise be offered as a voice — a mistake
-   found only by pressing play, which is the worst moment to find it. */
-const speaks = id => /\btts\b|speech/i.test(String(id)) && !/whisper|transcribe/i.test(String(id));
+   found only by pressing play, which is the worst moment to find it.
+   Realtime models speak too, and once OpenAI's speech models shut off on 6 January 2027 one
+   of them is the only voice OpenAI has: gpt-realtime-2.1-mini is not served on
+   /audio/speech at all. Before this line knew that, the one model that could still read a
+   card was listed under "cannot read a card aloud". */
+const speaks = id => /\btts\b|speech|realtime/i.test(String(id)) && !/whisper|transcribe/i.test(String(id));
 
 /* The two model fields, and the only two things that differ between them: which half of
    the catalogue counts as usable, and what the seam between the halves says. One fetch
@@ -1198,8 +1206,12 @@ $('endpoint').addEventListener('input', ()=>{
 
 /* The OpenAI catalogue. Fixed here rather than fetched, so the admin page works
    before any key exists — and so a voice the API has never heard of cannot be
-   saved by a typo and then offered to every reader. */
-const TTS_VOICES = ['alloy','ash','ballad','coral','echo','fable','onyx','nova',
+   saved by a typo and then offered to every reader.
+   Ten: fable, onyx and nova belonged to OpenAI's speech models, which shut off on
+   6 January 2027, and the Realtime model that replaces them refuses those names. A default
+   still saved as one of them shows here as Cedar, and the gateway speaks Cedar for it,
+   until a voice that exists is saved. */
+const TTS_VOICES = ['alloy','ash','ballad','coral','echo',
                     'sage','shimmer','verse','marin','cedar'];
 
 function paintVoice(c){
@@ -1302,7 +1314,9 @@ $('ttssay').addEventListener('click', async ()=>{
       let said = ''; try{ said = (await r.json())?.error || ''; }catch(_){}
       throw new Error(said || ('it answered ' + r.status));
     }
-    const url = URL.createObjectURL(new Blob([await r.arrayBuffer()], {type: 'audio/mpeg'}));
+    /* The gateway names the type: WAV from a Realtime model, MP3 from /audio/speech. */
+    const type = (r.headers.get('Content-Type') || 'audio/mpeg').split(';')[0];
+    const url = URL.createObjectURL(new Blob([await r.arrayBuffer()], {type}));
     await new Audio(url).play();
     /* Folded away on success only. A failure leaves it open with the word still in it,
        because the next thing wanted is another go, not to find the button again. */

@@ -18,6 +18,8 @@
 // cap below is sentences, not chapters.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { isRealtime, readAloud, realtimeUrl } from './readAloud.ts';
+import { voiceFor } from './voices.ts';
 
 const APP_ID = 'marginalia';
 
@@ -40,13 +42,6 @@ const json = (body: unknown, status = 200) =>
     status,
     headers: { ...CORS, 'Content-Type': 'application/json' },
   });
-
-// The voices OpenAI sells. Anything else is either a typo or a different
-// provider's name smuggled in, and neither should reach the key.
-const VOICES = new Set([
-  'alloy', 'ash', 'ballad', 'coral', 'echo', 'fable',
-  'onyx', 'nova', 'sage', 'shimmer', 'verse', 'marin', 'cedar',
-]);
 
 // Sentences, not chapters. An example sentence with room to spare is under two
 // hundred characters; two thousand is generosity, and more importantly a ceiling
@@ -105,7 +100,7 @@ async function ttsKey(_cfg: unknown): Promise<{ key: string; endpoint: string; m
   const { data: p } = await db.from('providers').select('*').eq('id', cap.provider_id).maybeSingle();
   if (!p) return { error: 'the provider holding the voice no longer exists' };
   if (p.adapter !== 'openai') {
-    return { error: 'that provider does not speak the OpenAI shape, and has no /audio/speech to call' };
+    return { error: 'that provider does not speak the OpenAI shape, so it has no voice to call' };
   }
   if (!p.voice_model) {
     return { error: 'that provider has no voice model set — edit it and choose one' };
@@ -135,15 +130,35 @@ Deno.serve(async (req) => {
   const { data: cfg } = await db.from('app_config').select('*').eq('app_id', APP_ID).maybeSingle();
 
   // The OpenAI call itself, shared by both routes below. Throws with the
-  // upstream's own words; the caller decides what the failure means.
-  async function callSpeech(text: string, voice: string): Promise<ArrayBuffer> {
+  // upstream's own words; the caller decides what the failure means. Returns the
+  // bytes with their type, because the two paths below do not produce the same
+  // kind of file: a Realtime model gives WAV, /audio/speech gives MP3.
+  async function callSpeech(text: string, voice: string): Promise<{ bytes: ArrayBuffer; type: string }> {
     const resolved = await ttsKey(cfg);
     if ('error' in resolved) throw new Error(resolved.error);
-    // The delivery direction, written in the console's Voice block. Sent only
-    // when set — and only the gpt-4o-mini-tts family follows it. A tts-1 model
-    // answers with an error, which the Test voice button surfaces before any
-    // reader is offered the voice.
+    // The delivery direction, written in the console's Voice block.
     const instructions = String((cfg as any)?.tts_instructions ?? '').trim().slice(0, 1000);
+
+    // OpenAI's own speech models shut off on 6 January 2027, and the model named in their
+    // place is served only over a Realtime connection — see readAloud.ts. On that path the
+    // instructions are no longer optional taste: a fixed reading rule goes first and the
+    // console's text follows it as delivery only.
+    if (isRealtime(resolved.model)) {
+      const spoken = await readAloud({
+        url: realtimeUrl(resolved.endpoint, resolved.model),
+        key: resolved.key,
+        voice,
+        text,
+        style: instructions,
+      });
+      // wav() builds a fresh array over its own buffer, so the buffer is exactly the file.
+      return { bytes: spoken.audio.buffer as ArrayBuffer, type: 'audio/wav' };
+    }
+
+    // Any other model is asked on /audio/speech, which an OpenAI-shaped provider other than
+    // OpenAI may still serve. Instructions are sent only when set; a model that does not
+    // take them answers with an error, which the Test voice button surfaces before any
+    // reader is offered the voice.
     const res = await fetch(resolved.endpoint + '/audio/speech', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + resolved.key },
@@ -160,7 +175,7 @@ Deno.serve(async (req) => {
       try { said = (await res.json())?.error?.message || ''; } catch { /* not json */ }
       throw new Error('it answered ' + res.status + (said ? ' — ' + said : ''));
     }
-    return await res.arrayBuffer();
+    return { bytes: await res.arrayBuffer(), type: 'audio/mpeg' };
   }
 
   async function logSpeech(chars: number, voice: string, error: string | null) {
@@ -187,17 +202,15 @@ Deno.serve(async (req) => {
     if (!(await isAdmin(userId))) return json({ error: 'not an administrator' }, 403);
     const body = await req.json().catch(() => null);
     const text = typeof body?.text === 'string' && body.text.trim() ? body.text.trim() : 'fealty';
-    let voice = typeof body?.voice === 'string' ? body.voice.toLowerCase() : '';
-    if (!VOICES.has(voice)) voice = String(cfg?.tts_voice || 'cedar');
-    if (!VOICES.has(voice)) voice = 'cedar';
+    const voice = voiceFor(typeof body?.voice === 'string' ? body.voice.toLowerCase() : '', cfg);
     if (!text || !TEXT.test(text)) return json({ error: 'bad request' }, 400);
     try {
       const audio = await callSpeech(text, voice);
       await logSpeech([...text].length, voice, null);
       await db.from('app_config').update({ tts_tested_at: new Date().toISOString() }).eq('app_id', APP_ID);
-      return new Response(audio, {
+      return new Response(audio.bytes, {
         status: 200,
-        headers: { ...CORS, 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' },
+        headers: { ...CORS, 'Content-Type': audio.type, 'Cache-Control': 'no-store' },
       });
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
@@ -213,16 +226,16 @@ Deno.serve(async (req) => {
   if (route === '/' && req.method === 'POST') {
     const body = await req.json().catch(() => null);
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
-    const voice = typeof body?.voice === 'string' ? body.voice.toLowerCase() : '';
+    if (typeof body?.voice !== 'string') return json({ error: 'bad request' }, 400);
+    const voice = voiceFor(body.voice.toLowerCase(), cfg);
     if (!text || !TEXT.test(text)) return json({ error: 'bad request' }, 400);
-    if (!VOICES.has(voice)) return json({ error: 'bad request' }, 400);
 
     try {
       const audio = await callSpeech(text, voice);
       await logSpeech([...text].length, voice, null);
-      return new Response(audio, {
+      return new Response(audio.bytes, {
         status: 200,
-        headers: { ...CORS, 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' },
+        headers: { ...CORS, 'Content-Type': audio.type, 'Cache-Control': 'no-store' },
       });
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);

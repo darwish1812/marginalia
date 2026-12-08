@@ -921,7 +921,7 @@ changes, and a banner comment is not. Search for the name.
 |---|---|
 | **accounts** | The two Supabase constants, the `ACCOUNTS` flag, `FN_BASE`, the client, and the globals `FIELDS`, `W`, `SEED`, `CORRECTIONS`. |
 | **faults** | `VERSION`, `fault()`, and the two window listeners. Writes what broke to the `faults` table: uncaught errors, unhandled rejections, the two sync failures the reader is already shown, and a booklet that would not open. Signed in only, twelve rows a session, deduplicated, and never a word of anybody's content. Never throws and never blocks: a reporter that can break the app is a second fault, not a first. |
-| **speech** | Voice discovery and filtering, the remembered choice, rate, and `speak()`. `refreshVoices()` re-reads the list when the app returns to the front and when You opens — it was read twice in the life of a page, which is not enough on a phone that downloads voices and resumes rather than reloads. `pickVoice()` also has to call `showVoiceRow(true)`: the row only ever knew how to take itself away, and Chrome answers the first `getVoices()` with an empty list, so the row hid itself during load and stayed hidden for the life of the page while `refreshVoices()` refilled a `<select>` nobody could see. Degrades to nothing where `speechSynthesis` is absent. When the administrator enables the voice, `speak()` hands off to `speakCloud()`: MP3 bytes through the `speak` function, cached per text, voice and rate, played on one shared `<audio>` element with the same toggle-and-`.speaking` contract, and the reader's OpenAI voice is their own choice kept in `vocab-voice-ai`. |
+| **speech** | Voice discovery and filtering, the remembered choice, rate, and `speak()`. `refreshVoices()` re-reads the list when the app returns to the front and when You opens — it was read twice in the life of a page, which is not enough on a phone that downloads voices and resumes rather than reloads. `pickVoice()` also has to call `showVoiceRow(true)`: the row only ever knew how to take itself away, and Chrome answers the first `getVoices()` with an empty list, so the row hid itself during load and stayed hidden for the life of the page while `refreshVoices()` refilled a `<select>` nobody could see. Degrades to nothing where `speechSynthesis` is absent. When the administrator enables the voice, `speak()` hands off to `speakCloud()`: audio through the `speak` function, labelled with the type the server sends (WAV from a Realtime model, MP3 from `/audio/speech`), cached in `tts-v3` per text, voice and rate, played on one shared `<audio>` element with the same toggle-and-`.speaking` contract, and the reader's OpenAI voice is their own choice kept in `vocab-voice-ai`. |
 | **You, where the panel is narrow** | `isPhone()`, `ctlLabel()`, `relabel()`, `youCard()`, `youDescribe()`. Below 1024px the settings panel is a card and three open groups of one-line rows; the stylesheet draws it and this does the three things a stylesheet cannot — one control name in two lengths, the card's contents, and the hidden reasons kept reachable through `aria-describedby`. The width lives in `narrowQuery()` and must match the media query. |
 | **render** | `esc()`, `posTags()`, `render()`, and the ink index. Rebuilds the whole book from `W`. |
 | **what is on the page** | `applyFilters()`, `markFilter`, `fieldFilter`, and the `.seg` control. The single owner of card `display`: the search text, the ✓ filter and the chosen field, answered together. |
@@ -1100,6 +1100,45 @@ worked, which is what a quota would bill when one is wanted; a failure row is al
 broken provider is found. Nothing enforces a limit today, and the text cap in `speak` —
 sentences, not chapters — is what currently bounds one call's spending.
 
+**The voice moved to a Realtime model (December 2026).** OpenAI shuts off `tts-1`,
+`tts-1-hd` and `gpt-4o-mini-tts` on 6 January 2027 and names `gpt-realtime-2.1-mini` in
+their place, which is not served on `/audio/speech` at all — only over a Realtime
+connection. So for a Realtime model `speak` no longer makes one request: `readAloud.ts`
+opens a WebSocket, sends the session settings and the text, collects the audio as it
+streams, and closes. What that cost, and what was decided:
+
+- **The instructions stopped being optional.** The old models could only read; a Realtime
+  model is built to converse, and given *Why would anyone wait?* it is built to answer. A
+  fixed rule — read exactly, never answer — is written into `readAloud.ts` and always goes
+  first; `tts_instructions` from the console follows it as delivery only. Keeping the rule in
+  the editable box would have let one careless edit turn the reader into a chatbot. Tested
+  23 times on 2026-12-08: 13 reads with the console's seeded "English teacher" text, 3 with
+  none, and 7 from an earlier draft of the rule. A question and an instruction were among
+  them, and every read was word for word by the model's own transcript. That is a sample,
+  not a guarantee; a slip once in hundreds would not have shown.
+- **WAV, not MP3.** Realtime gives 16-bit PCM at 24 kHz and nothing compressed, so `speak`
+  wraps it in a WAV header and says `audio/wav`. About 48 KB a second against roughly 8 for
+  the MP3 it replaces. The booklet and the console now take the type from the response
+  rather than assuming MP3, and the booklet's store moved to `tts-v3` (clearing `tts-v2`) so a
+  reader does not hear the old voice on words already played and the new one on the rest.
+- **Ten voices, not thirteen.** `fable`, `onyx` and `nova` are refused by name by the
+  Realtime model, checked with `scripts/voiceCheck.ts`. They came off all three lists. A
+  booklet loaded before that still sends them; `speak` swaps in the administrator's default
+  (`voices.ts`) rather than refusing, because a refusal sent the reader to the device voice
+  with no word as to why.
+- **`/audio/speech` stays, for anything that is not a Realtime model.** The choice is made by
+  the model's name. That is not a flag kept for the old design: an OpenAI-shaped provider
+  other than OpenAI may still serve `/audio/speech`, and the console's Voice column is how one
+  would be chosen. If none ever is, that branch is what to delete.
+- **Billing is in tokens now**, about twenty audio tokens a second at $20 a million, and a
+  ceiling of 4,096 output tokens per call bounds a model that starts talking. `tts_log` still
+  counts characters; a quota written against it would bill the wrong unit.
+- **Measured:** 1.5–2.6 s to the first audio, a whole sentence done in 2–3 s, about $0.0004
+  a word and $0.001–0.002 an example sentence, from a desktop on 2026-12-08. Not measured: the
+  old model on the same texts, and anything from the deployed function — whether the edge
+  runtime's outbound WebSocket behaves as Deno's does locally is known only once deployed.
+  The key travels in the WebSocket subprotocol rather than a header for that reason.
+
 ### What exists, in one place
 
 The reasoning for each of these is above; this is the index. Nothing here is a
@@ -1140,7 +1179,7 @@ worked. No policies, same reasoning.
 |---|---|---|
 | `enrich` | `GET/POST /me`, `POST /run` | any reader |
 | | `GET/POST /admin/config`, `POST /admin/capability`, `GET /admin/errors`, `POST /admin/provider/{delete,models,forget-key}` | administrators |
-| `speak` | `POST /` — MP3 bytes for a word or a sentence | any reader |
+| `speak` | `POST /` — audio for a word or a sentence: WAV from a Realtime model, MP3 from an `/audio/speech` one | any reader |
 | | `POST /test` — the same, and marks the voice tested | administrators |
 | `delete-account` | the one irreversible thing a reader can do to themselves | the reader |
 

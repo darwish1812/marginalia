@@ -259,3 +259,36 @@ test('typing in the search does not ask the gateway again', async ({ page }) => 
   });
   expect(calls, 'the search is re-fetching the reader list on every keystroke').toBe(0);
 });
+
+/* The fault: the voice-model list decided what can speak by looking for "tts" or "speech"
+   in the name. Once OpenAI shut off its speech models on 6 January 2027, the only model it
+   has that can read a card is gpt-realtime-2.1-mini, and that rule filed it under "cannot
+   read a card aloud" while still offering the three dead ones. */
+test('a Realtime model is offered as a voice, a transcriber is not', async ({ page }) => {
+  await console_(page);
+  const r = await page.evaluate(() => ({
+    realtime: speaks('gpt-realtime-2.1-mini'),
+    tts: speaks('gpt-4o-mini-tts'),
+    whisper: speaks('whisper-1'),
+    transcribe: speaks('gpt-4o-transcribe'),
+    chat: speaks('gpt-5.4-mini'),
+  }));
+  expect(r.realtime, 'the replacement voice model is not offered').toBe(true);
+  expect(r.tts).toBe(true);
+  expect(r.whisper, 'a listener is offered as a voice').toBe(false);
+  expect(r.transcribe, 'a listener is offered as a voice').toBe(false);
+  expect(r.chat, 'a chat model is offered as a voice').toBe(false);
+});
+
+/* The fault: a default voice saved before the list shrank (the fixture's is nova) must not
+   be offered back, or saved again, as if it still existed. */
+test('a default voice that no longer exists shows as Cedar', async ({ page }) => {
+  await console_(page);
+  const r = await page.evaluate(() => ({
+    value: document.getElementById('ttsvoice').value,
+    options: [...document.getElementById('ttsvoice').options].map(o => o.value),
+  }));
+  expect(r.options).not.toContain('nova');
+  expect(r.options).toHaveLength(10);
+  expect(r.value).toBe('cedar');
+});

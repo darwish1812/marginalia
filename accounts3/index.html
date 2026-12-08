@@ -2195,7 +2195,10 @@ let voice = null, rate = 0.9, current = null;
    through fillVoices() has to be initialised already. The functions below can
    stay where they read best — declarations hoist, consts do not. */
 const AIKEY='vocab-voice-ai';
-const AI_VOICES=['alloy','ash','ballad','coral','echo','fable','onyx','nova','sage','shimmer','verse','marin','cedar'];
+/* Ten: fable, onyx and nova went with OpenAI's speech models, and the Realtime model that
+   replaced them refuses those names. A reader who had chosen one is dropped to the default
+   by the line under this list, the same as any name that is not on it. */
+const AI_VOICES=['alloy','ash','ballad','coral','echo','sage','shimmer','verse','marin','cedar'];
 let aiVoice = null;
 try{ aiVoice = localStorage.getItem(AIKEY) || null; }catch(e){}
 if(aiVoice && !AI_VOICES.includes(aiVoice)) aiVoice = null;
@@ -2273,7 +2276,7 @@ function fillVoices(en){
     vSel.appendChild(o);
   });
   /* one voice is not a choice: hide the whole settings row, label and all —
-     unless the cloud list is on, which is always a choice of thirteen */
+     unless the cloud list is on, which is always a choice of ten */
   showVoiceRow(en.length>1 || cloudOn());
 }
 function showVoiceRow(on){
@@ -2382,11 +2385,16 @@ function ttsHash(s){
 /* Repeats are the whole game here — a learner replays the same words for
    months — so bytes are kept in Cache Storage and the network is only ever
    asked once per text, voice and rate. v2: the voice instructions changed what
-   the same text sounds like, so bytes cached under v1 must be fetched again. */
+   the same text sounds like, so bytes cached under v1 must be fetched again.
+   v3: OpenAI retired the speech model behind v2, and its replacement sounds
+   different; a reader would otherwise hear the old voice on every word they had
+   already played and the new one on the rest. The v2 store is cleared below. */
+const TTS_STORE = 'tts-v3';
+try{ caches.delete('tts-v2').catch(()=>{}); }catch(e){ /* no Cache Storage here */ }
 async function cloudUrl(text, voice, rate){
-  const key = '/__tts__/v2/' + voice + '/' + rate + '/' + ttsHash(text);
+  const key = '/__tts__/v3/' + voice + '/' + rate + '/' + ttsHash(text);
   try{
-    const c = await caches.open('tts-v2');
+    const c = await caches.open(TTS_STORE);
     const hit = await c.match(key);
     if(hit) return URL.createObjectURL(await hit.blob());
   }catch(e){ /* no cache, no problem — fetch direct */ }
@@ -2399,11 +2407,16 @@ async function cloudUrl(text, voice, rate){
   });
   if(!r.ok) throw new Error('it answered ' + r.status);
   const bytes = await r.arrayBuffer();
+  /* The type comes from the server, not from here. It used to be written as MP3, which
+     stopped being true when the voice moved to a model that only gives WAV; a WAV
+     labelled MP3 is a gamble on the browser sniffing it, and Safari is the one that may
+     not. MP3 is still the guess when no type comes back. */
+  const type = (r.headers.get('Content-Type') || 'audio/mpeg').split(';')[0];
   try{
-    const c = await caches.open('tts-v2');
-    await c.put(key, new Response(bytes, {headers:{'Content-Type':'audio/mpeg'}}));
+    const c = await caches.open(TTS_STORE);
+    await c.put(key, new Response(bytes, {headers:{'Content-Type':type}}));
   }catch(e){ /* caching is a kindness, not a promise */ }
-  return URL.createObjectURL(new Blob([bytes], {type:'audio/mpeg'}));
+  return URL.createObjectURL(new Blob([bytes], {type}));
 }
 async function speakCloud(text, btn){
   /* The server says no to the same shapes; asking anyway would spend a request
@@ -2447,7 +2460,7 @@ function fillAiVoices(){
   });
 }
 /* Called once the gateway has answered, and again if it ever changes: the
-   reader's saved voice wins, then the administrator's default, then Nova.
+   reader's saved voice wins, then the administrator's default, then Cedar.
    When the engine is off the cloud list is removed and device voices return,
    so disabling in admin is immediately heard on open clients. */
 function applyCloudVoice(){

@@ -1,6 +1,8 @@
 # speak — OpenAI text-to-speech through the gateway
 
-`POST /speak` with `{text, voice}` and a reader Bearer token; MP3 bytes back.
+`POST /speak` with `{text, voice}` and a reader Bearer token; audio back, with its type:
+`audio/wav` from a Realtime model (`gpt-realtime-2.1-mini`), `audio/mpeg` from any model
+served on `/audio/speech`.
 `GET` nothing; anything else is 404.
 
 ## Deploy
@@ -29,6 +31,22 @@ voice is switched on, because passing it is what earns the right to switch it
 on. Hearing *fealty* means the key, the endpoint, the voice and the log row all
 worked. Then press **Enable** on the row.
 
+## How a Realtime model is asked
+
+OpenAI shuts off its speech models on 6 January 2027, and the one it names in their place
+is not served on `/audio/speech`. For a model with *realtime* in its name, `readAloud.ts`
+opens a WebSocket, sends the settings and the text, collects the audio and closes. A fixed
+reading rule — read exactly, never answer — always goes ahead of `tts_instructions`, which
+shapes delivery only. The reasoning and the measurements are in `ARCHITECTURE.md`, under
+*The voice moved to a Realtime model*.
+
+```bash
+npm run test:speak          # readAloud against a stand-in server: no key, no network
+```
+
+`scripts/voiceCheck.ts` runs every voice through the same code against OpenAI itself,
+and needs a key; its header says how. Run it before changing the voice model.
+
 ## Which provider speaks
 
 The one holding the **Voice** column in the console — the `speech` row of
@@ -45,10 +63,15 @@ was about to be charged. The model is that provider's `voice_model`.
 - Text outside 1–2000 characters, or outside letters, marks, digits and
   sentence punctuation → 400. A 2000-character ceiling is generosity and a
   spending cap in one number.
-- Voice outside the thirteen OpenAI names → 400. The list is fixed in the
-  function so a typo can never reach the key.
+- Voice outside the ten names in `voices.ts` → the administrator's default voice, or
+  Cedar. Not a 400: `fable`, `onyx` and `nova` left the list with the old models, and a
+  booklet loaded before that still sends them. Only a listed name ever reaches the key.
+  On `/test` the same. A missing voice field is still a 400.
 - Upstream failure → 502 with the reason, and the reader's app falls back to
   the device voice without saying anything. A failed call still writes its
   `tts_log` row, marked with the error.
 - No quota is enforced — the reader chose none. Every call is logged with its
-  character count for the day one is wanted.
+  character count for the day one is wanted. A Realtime model bills in tokens, not
+  characters, so a quota should count those; each call is capped at 4,096 output tokens.
+- A Realtime answer cut short, silent, or closed before it finished → 502. Half a
+  sentence is worse than the device voice saying all of it.
