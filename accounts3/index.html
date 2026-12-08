@@ -1536,6 +1536,24 @@
   .al-hold{color:var(--paper)}
   .al-hold:hover,.al-finish:hover{color:var(--paper)}
   .al-finish{margin-top:auto}
+  /* Getting ready: the three steps of connecting, each ticked as it is done. The tick
+     only pops on the step just finished, or every repaint would pop them all again. */
+  .al-ready{margin:auto 0; display:flex; flex-direction:column; align-items:center; gap:18px}
+  .al-ready ul{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:16px}
+  .al-ready li{display:flex; align-items:flex-start; gap:14px; font-size:17px; line-height:24px; color:var(--dim)}
+  .al-ready li.now,.al-ready li.done{color:var(--paper)}
+  .al-tick{flex:none; width:24px; height:24px; border-radius:50%; border:1.5px solid var(--rule); position:relative}
+  .al-ready li.now .al-tick{border-color:var(--c,var(--ink-1)); border-top-color:transparent; animation:al-spin .9s linear infinite}
+  .al-ready li.done .al-tick{background:var(--c,var(--ink-1)); border-color:var(--c,var(--ink-1))}
+  .al-ready li.done .al-tick::after{content:""; position:absolute; left:7.5px; top:3.5px; width:5px; height:10px;
+    border:solid var(--night); border-width:0 2px 2px 0; transform:rotate(45deg)}
+  .al-ready li.just .al-tick::after{animation:al-pop .25s ease}
+  @keyframes al-spin{to{transform:rotate(360deg)}}
+  @keyframes al-pop{from{transform:rotate(45deg) scale(0)}}
+  .al-ask{display:block; font-size:14px; font-style:italic; color:var(--dim)}
+  @media (prefers-reduced-motion:reduce){
+    .al-ready li.now .al-tick{animation:none; border-top-color:var(--c,var(--ink-1)); opacity:.6}
+  }
   .al-notice{width:min(480px,100%); text-align:center}
   .al-notice p:not(.fc-h){font-size:16px; line-height:1.55}
   .al-notice .fc-acts{margin-top:18px}
@@ -3511,7 +3529,8 @@ function aloudStart(){
   fcInk = only ? only.ink : 'var(--ink-1)';
   fcEl.style.setProperty('--c', fcInk);
   A = {words, at:0, marks:{}, why:{}, said:'', you:'', note:'', state:'connecting',
-       call:null, hold:false, timer:null, cap:null, byeT:null, t:null, ended:false, bye:false};
+       call:null, hold:false, timer:null, cap:null, byeT:null, t:null, ended:false, bye:false,
+       step:0, askMic:false, micT:null};
   let seen = false; try{ seen = localStorage.getItem(AOK) === '1'; }catch(e){}
   seen ? aloudConnect() : aloudNotice();
 }
@@ -3543,7 +3562,8 @@ async function aloudConnect(){
   fcBody.classList.add('answering');
   a.state = 'connecting'; aloudPaint();
   let t;
-  try{ t = testAloud ? await testAloud(a.words) : await aloudDial(a.words); }
+  const step = n=>aloudStep(a, n);
+  try{ t = testAloud ? await testAloud(a.words, step) : await aloudDial(a.words, step); }
   catch(e){ if(A === a) aloudFail(e && e.message ? e.message : String(e)); return; }
   /* closed while connecting: hang up what just arrived rather than leave it listening */
   if(A !== a || a.ended){ try{ t.close(); }catch(e){} return; }
@@ -3553,7 +3573,8 @@ async function aloudConnect(){
 
 /* The call itself. The pass comes from speak; the offer goes to the address speak named, not
    to one this page made up, so a provider change on the server is the only change needed. */
-async function aloudDial(words){
+async function aloudDial(words, step){
+  step(0);
   const session = await cloudSession();
   if(!session) throw new Error('Sign in again to be tested aloud.');
   const r = await fetch(FN_BASE + '/functions/v1/speak/aloud', {
@@ -3568,8 +3589,10 @@ async function aloudDial(words){
   if(!r.ok || !got || !got.pass) throw new Error((got && got.error) || ('The voice answered ' + r.status + '.'));
 
   let mic;
+  step(1);
   try{ mic = await navigator.mediaDevices.getUserMedia({audio:true}); }
   catch(e){ throw new Error('The test needs the microphone, and it was not allowed.'); }
+  step(2);
 
   const pc = new RTCPeerConnection();
   const audio = new Audio(); audio.autoplay = true;
@@ -3670,9 +3693,24 @@ function aloudHold(){
   aloudPaint();
 }
 
+/* Where the connecting has got to. The one word "Connecting" hid the only wait the reader
+   controls: the phone's own question about the microphone. So the wait is three named steps,
+   ticked off as they happen, and the microphone step says the phone is asking — but only
+   once it has taken long enough to be the phone asking. Once allowed, the phone remembers,
+   that step ticks in an instant, and a line about asking would be false. */
+const AL_STEPS = ['Getting your words ready', 'Opening the microphone', 'Calling the voice'];
+function aloudStep(a, n){
+  if(A !== a || a.ended || a.state !== 'connecting') return;
+  a.step = n; clearTimeout(a.micT);
+  if(n === 1) a.micT = setTimeout(()=>{
+    if(A === a && a.state === 'connecting' && a.step === 1){ a.askMic = true; aloudPaint(); }
+  }, 600);
+  aloudPaint();
+}
+
 function aloudHangUp(a){
   if(!a) return;
-  clearTimeout(a.timer); clearTimeout(a.cap); clearTimeout(a.byeT);
+  clearTimeout(a.timer); clearTimeout(a.cap); clearTimeout(a.byeT); clearTimeout(a.micT);
   if(a.t){ try{ a.t.close(); }catch(e){} a.t = null; }
 }
 /* Gone entirely: closing the deck, or going back to the fields. */
@@ -3710,7 +3748,7 @@ function aloudPaint(){
   fcBar.style.width = Math.max(2, (a.at + (a.call ? 1 : 0)) / n * 100) + '%';
 
   const state = {
-    connecting: `<p class="al-state">Connecting</p>`,
+    connecting: '',
     speaking:   `<p class="al-state"><span class="al-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Speaking</p>`,
     listening:  `<p class="al-state al-live"><span class="al-dot" aria-hidden="true"></span>Listening</p>`,
     hearing:    `<p class="al-state al-live"><span class="al-dot" aria-hidden="true"></span>Hearing you</p>`,
@@ -3733,6 +3771,22 @@ function aloudPaint(){
     : `<div class="al-move"><span class="al-movenote">${last ? 'Nearly done' : 'Next word in a moment'}</span>
          <span class="al-wait" aria-hidden="true"><i style="animation-duration:${aloudPause}ms"></i></span>
          <button class="al-hold" data-al="hold">Stay on this card</button></div>`;
+
+  if(a.state === 'connecting'){
+    fcBody.innerHTML =
+      `<div class="al-ready" role="status">
+         <p class="fc-h">Getting ready</p>
+         <ul>${AL_STEPS.map((label, i)=>{
+           const st = i < a.step ? 'done' : i === a.step ? 'now' : '';
+           const ask = i === 1 && i === a.step && a.askMic
+             ? '<span class="al-ask">Your phone is asking to use it</span>' : '';
+           return `<li class="${st}${i === a.step - 1 ? ' just' : ''}"><span class="al-tick" aria-hidden="true"></span>
+                     <span>${label}${ask}</span></li>`;
+         }).join('')}</ul>
+       </div>
+       <button class="al-finish" data-al="finish">Finish here</button>`;
+    return;
+  }
 
   fcBody.innerHTML =
     `<div class="al-talk">
