@@ -20,6 +20,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { isRealtime, readAloud, realtimeUrl } from './readAloud.ts';
 import { voiceFor } from './voices.ts';
+import { cleanWords, PASS_SECONDS, PER_DAY, sessionFor } from './aloud.ts';
 
 const APP_ID = 'marginalia';
 
@@ -244,5 +245,80 @@ Deno.serve(async (req) => {
     }
   }
 
+  // ---- POST /aloud ----------------------------------------------------
+  // A pass for a spoken test on up to eight of the reader's own cards. Behind the same gate
+  // as the reader's voice — on, and tested — because it is the same voice. See aloud.ts for
+  // why the browser gets a pass and not a key, and why the rules are written here.
+  if (route === '/aloud' && req.method === 'POST') {
+    const body = await req.json().catch(() => null);
+    const cleaned = cleanWords(body?.words);
+    if ('error' in cleaned) return json({ error: cleaned.error }, 400);
+    const voice = voiceFor(typeof body?.voice === 'string' ? body.voice.toLowerCase() : '', cfg);
+    const chars = cleaned.words.reduce((n, c) => n + c.w.length + c.d.length, 0);
+
+    // Today's sessions, counted from midnight UTC. A failed mint is logged too but does not
+    // count against the reader: they were not given a session.
+    const since = new Date(); since.setUTCHours(0, 0, 0, 0);
+    const { count } = await db.from('tts_log').select('id', { count: 'exact', head: true })
+      .eq('subject', userId).eq('kind', 'aloud').is('error', null).gte('started_at', since.toISOString());
+    if ((count ?? 0) >= PER_DAY) {
+      return json({ error: `that is today's ${PER_DAY} spoken tests — more tomorrow` }, 429);
+    }
+
+    const resolved = await ttsKey(cfg);
+    if ('error' in resolved) return json({ error: resolved.error }, 502);
+    // Only a Realtime model can hold a conversation. The gateway tells the booklet the same
+    // thing (enrich /me, tts.aloud), so a reader should never get here with the wrong one.
+    if (!isRealtime(resolved.model)) {
+      return json({ error: 'the voice reads cards but cannot hold a conversation' }, 409);
+    }
+
+    const log = async (error: string | null) => {
+      try {
+        await db.from('tts_log').insert({ app_id: APP_ID, subject: userId, chars, voice, error, kind: 'aloud' });
+      } catch { /* logging must never fail the request */ }
+    };
+    try {
+      const res = await fetch(resolved.endpoint + '/realtime/client_secrets', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + resolved.key,
+          // Lets OpenAI tell one reader from another if one misuses it, without telling it
+          // who anybody is: a hash of the account id, never the id or an address.
+          'OpenAI-Safety-Identifier': await safetyId(userId),
+        },
+        body: JSON.stringify({
+          expires_after: { anchor: 'created_at', seconds: PASS_SECONDS },
+          session: sessionFor({
+            model: resolved.model, voice, words: cleaned.words,
+            style: String((cfg as any)?.tts_instructions ?? '').slice(0, 1000),
+          }),
+        }),
+      });
+      const out = await res.json().catch(() => null);
+      if (!res.ok || !out?.value) {
+        throw new Error('it answered ' + res.status + (out?.error?.message ? ' — ' + out.error.message : ''));
+      }
+      await log(null);
+      return new Response(JSON.stringify({
+        pass: out.value,
+        expires_at: out.expires_at ?? null,
+        // Where the browser sends its half of the call. Built from the provider's own
+        // endpoint, not trusted from the request.
+        calls: resolved.endpoint + '/realtime/calls',
+      }), { status: 200, headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      await log(why);
+      return json({ error: 'the voice did not answer — ' + why }, 502);
+    }
+  }
+
   return json({ error: 'not found' }, 404);
 });
+
+async function safetyId(id: string): Promise<string> {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('marginalia:' + id));
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 64);
+}

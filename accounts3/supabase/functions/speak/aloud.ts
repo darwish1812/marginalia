@@ -1,0 +1,131 @@
+// Being tested on a field, out loud: what the speak function hands OpenAI so that a
+// reader's browser can hold a spoken session with an examiner.
+//
+// The browser talks to OpenAI directly over WebRTC — audio does not pass through here. What
+// passes through here is the pass: a client secret that lasts a minute, minted with the
+// administrator's key, carrying a session whose rules were written on this side. The key
+// never reaches the browser, and neither does the power to rewrite the rules: everything the
+// examiner is told comes from this file and from the reader's own eight cards.
+//
+// Kept apart from index.ts so it can be tested without a database or a key.
+
+export const MAX_WORDS = 8;
+
+// Ten sessions a reader a day. Provisional: what a session costs has not been measured, and
+// until it has, this is what bounds it. It counts sessions started, not finished.
+export const PER_DAY = 10;
+
+// Limits on what a reader can send as a card. A card from the booklet is far inside these;
+// they exist so a hand-made request cannot turn the brief into an essay.
+const LIMIT = { w: 80, p: 40, d: 400, e: 400, n: 400, a: 300 };
+
+export type Card = { w: string; p?: string; d: string; e?: string; n?: string; a?: string };
+
+// The reader's cards, checked and trimmed, or an error saying what was wrong with them.
+export function cleanWords(raw: unknown): { words: Card[] } | { error: string } {
+  if (!Array.isArray(raw) || raw.length === 0) return { error: 'no words to test' };
+  if (raw.length > MAX_WORDS) return { error: `at most ${MAX_WORDS} words a session` };
+  const words: Card[] = [];
+  for (const x of raw) {
+    if (!x || typeof x !== 'object') return { error: 'a word is not a card' };
+    const c: Record<string, string> = {};
+    for (const k of Object.keys(LIMIT) as (keyof typeof LIMIT)[]) {
+      const v = (x as any)[k];
+      if (v == null || v === '') continue;
+      if (typeof v !== 'string') return { error: `a card's ${k} is not text` };
+      if (v.length > LIMIT[k]) return { error: `a card's ${k} is too long` };
+      // The booklet marks the word in its example with asterisks; spoken, they are noise.
+      c[k] = (k === 'e' ? v.replace(/\*/g, '') : v).trim();
+    }
+    if (!c.w || !c.d) return { error: 'every card needs its word and its meaning' };
+    words.push(c as Card);
+  }
+  return { words };
+}
+
+// The examiner's rules. Fixed here for the same reason the reading rule is fixed in
+// readAloud.ts: a Realtime model converses, and the console's instructions box is for how it
+// sounds, not for what it does. Two rules were asked for by name and are worth keeping
+// visible: questions are asked in English, never through the Arabic; and the Arabic is the
+// last help after two failed tries, not the first.
+export const EXAMINER = `You are a patient, exact English vocabulary examiner. You are testing one learner, out loud, on the words below, which come from their own booklet. Speak English only.
+
+How to test each word:
+- Ask one short question about the current word. Vary the kind of question across the words: what it means; use it in a sentence of their own; which word fits a description you give of its meaning; how it differs from a near word, using the card's note when there is one.
+- Never ask a question whose answer is the Arabic, and never ask the question in Arabic.
+- Judge the meaning, not the English. A right meaning in clumsy English is right; correct the English in a few words without marking it down.
+- Right the first time: confirm in one short sentence, then call mark_word with result "got".
+- Wrong or only half right: do not give the answer. Give one hint taken from the card's example or note, and let them try once more.
+- Right on the second try: confirm, then call mark_word with result "hint".
+- Wrong again, or they say they do not know: say the Arabic from the card, then the meaning in one short sentence, then call mark_word with result "missed".
+- After calling mark_word, say nothing until its result arrives. The result names the next word, or says the test is over. When it is over, say one short goodbye sentence and nothing else.
+- Only ever test the word the last result named. Do not skip ahead or go back.
+- If the learner asks you to wait, repeat or slow down, do it. If they talk about something else, bring them back to the current word in one sentence.
+- Keep every turn to one or two sentences.
+
+Start with word 1 as soon as the session begins.`;
+
+export function cardsBlock(words: Card[]): string {
+  return words.map((c, i) => [
+    `${i + 1}. ${c.w}${c.p ? ` (${c.p})` : ''}`,
+    `   Meaning: ${c.d}`,
+    c.e ? `   Example: ${c.e}` : '',
+    c.n ? `   Note: ${c.n}` : '',
+    c.a ? `   Arabic (last help only): ${c.a}` : '',
+  ].filter(Boolean).join('\n')).join('\n');
+}
+
+export function briefFor(words: Card[], style: string): string {
+  const s = String(style ?? '').trim();
+  return EXAMINER + '\n\nThe words, in order:\n' + cardsBlock(words) +
+    (s ? '\n\nHow to sound. This shapes the delivery only and never changes the rules above:\n' + s : '');
+}
+
+// The one tool. Its result is withheld by the booklet until the reader has had a moment
+// with the card — or as long as they like, if they hold it — and only then names the next
+// word. That is what makes the move to the next word automatic but stoppable, and it is why
+// the booklet, not the model, decides which word comes next.
+export const MARK_TOOL = {
+  type: 'function',
+  name: 'mark_word',
+  description: 'Record how the learner did on the current word. Call it once per word, when the word is finished.',
+  parameters: {
+    type: 'object',
+    properties: {
+      word: { type: 'string', description: 'The word being marked, exactly as listed.' },
+      result: { type: 'string', enum: ['got', 'hint', 'missed'],
+        description: 'got: right first time. hint: right after one hint. missed: not right after the hint.' },
+      reason: { type: 'string', description: 'One short sentence for the learner on why, shown on their results.' },
+    },
+    required: ['word', 'result', 'reason'],
+  },
+};
+
+// The session the pass is minted for. Turn detection is semantic and slow to decide the
+// learner has finished, because a learner pauses to find a word and an examiner that jumps in
+// at the first pause is no examiner. Barge-in stays on so "wait" works.
+export function sessionFor(o: { model: string; voice: string; words: Card[]; style: string }) {
+  return {
+    type: 'realtime',
+    model: o.model,
+    instructions: briefFor(o.words, o.style),
+    output_modalities: ['audio'],
+    tools: [MARK_TOOL],
+    tool_choice: 'auto',
+    // A turn is a sentence or two. The ceiling bounds a model that starts talking.
+    max_output_tokens: 1024,
+    audio: {
+      input: {
+        turn_detection: { type: 'semantic_vad', eagerness: 'low', create_response: true, interrupt_response: true },
+        // What the learner said, written down, so the screen can show it back. gpt-transcribe
+        // rather than gpt-4o-mini-transcribe, which OpenAI retires on 26 February 2027.
+        transcription: { model: 'gpt-transcribe', language: 'en' },
+      },
+      output: { voice: o.voice },
+    },
+  };
+}
+
+// The pass lasts a minute: long enough to connect, and useless to anybody who finds it later.
+// A session already connected keeps running after the pass expires.
+export const PASS_SECONDS = 60;

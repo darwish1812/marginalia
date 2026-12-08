@@ -1499,6 +1499,60 @@
   .fc-keys{display:none; font-family:"Archivo",sans-serif; font-size:10.5px; letter-spacing:.13em;
            text-transform:uppercase; color:var(--dim); text-align:center; flex:none}
 
+  /* --- tested aloud ---
+     The voice speaking is captions, not a card: the app talking must not be built from the
+     same material as the words it is talking about. The card appears only once a word is
+     marked, and then it is the word's own card. */
+  .al-talk{width:min(560px,100%); display:flex; flex-direction:column; gap:12px}
+  .al-state{display:flex; align-items:center; gap:10px; margin:0; font-family:"Archivo",sans-serif;
+            font-size:10.5px; font-weight:700; letter-spacing:.16em; text-transform:uppercase; color:var(--dim)}
+  .al-live{color:var(--ink-7)}
+  .al-bars{display:inline-flex; gap:3px; align-items:flex-end; height:14px}
+  .al-bars i{width:3px; height:4px; border-radius:2px; background:var(--c,var(--ink-1)); animation:al-b 1s ease-in-out infinite}
+  .al-bars i:nth-child(2){animation-delay:.15s} .al-bars i:nth-child(3){animation-delay:.3s}
+  .al-bars i:nth-child(4){animation-delay:.45s}
+  @keyframes al-b{0%,100%{height:4px} 50%{height:14px}}
+  .al-dot{width:9px; height:9px; border-radius:50%; background:var(--ink-7); animation:al-p 1.2s ease-in-out infinite}
+  @keyframes al-p{0%,100%{opacity:.35} 50%{opacity:1}}
+  .al-said{font-family:"Newsreader",Georgia,serif; font-size:21px; line-height:1.45; margin:0; color:var(--paper)}
+  .al-you{font-size:15px; line-height:1.45; color:var(--dim); margin:0; font-style:italic}
+  .al-you b{font-style:normal; font-family:"Archivo",sans-serif; font-size:10px; letter-spacing:.14em;
+            text-transform:uppercase; margin-right:8px}
+  .al-note{font-size:13px; color:var(--ink-3); margin:0}
+  /* In the deck the stamp floats over a card being dragged. Nothing is dragged here, and a
+     floating stamp sat on the word itself, so it stands in the flow above it. */
+  .al-card{cursor:default}
+  .al-card .fc-stamp{opacity:1; position:static; display:inline-block; transform:none; margin:0 0 12px}
+  .fc-stamp.al-hint{color:var(--ink-1); border-color:var(--ink-1)}
+  .al-move{width:min(560px,100%); display:flex; align-items:center; gap:12px; flex-wrap:wrap}
+  .al-movenote{font-family:"Archivo",sans-serif; font-size:10.5px; font-weight:700; letter-spacing:.14em;
+               text-transform:uppercase; color:var(--dim)}
+  .al-wait{flex:1; min-width:60px; height:3px; background:var(--rule); border-radius:99px; overflow:hidden}
+  .al-wait i{display:block; height:100%; width:0; background:var(--c,var(--ink-1)); animation:al-fill linear forwards}
+  @keyframes al-fill{to{width:100%}}
+  .al-move .fc-know{flex:none; margin-left:auto}
+  .al-hold,.al-finish{background:none; border:0; padding:6px 0; cursor:pointer; font-family:"Archivo",sans-serif;
+                      font-size:11px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--dim)}
+  .al-hold{color:var(--paper)}
+  .al-hold:hover,.al-finish:hover{color:var(--paper)}
+  .al-finish{margin-top:auto}
+  .al-notice{width:min(480px,100%); text-align:center}
+  .al-notice p:not(.fc-h){font-size:16px; line-height:1.55}
+  .al-notice .fc-acts{margin-top:18px}
+  .al-res{width:min(560px,100%)}
+  .al-res .fc-sub{margin:4px 0 14px}
+  .al-res ol{list-style:none; margin:0 0 18px; padding:0; border-top:1px solid var(--rule)}
+  .al-res li{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 12px; padding:10px 2px;
+             border-bottom:1px solid var(--rule)}
+  .al-w{font-family:"Fraunces",Georgia,serif; font-size:18px; font-weight:600}
+  .al-m{font-family:"Archivo",sans-serif; font-size:10px; font-weight:700; letter-spacing:.14em;
+        text-transform:uppercase; align-self:center}
+  /* m- prefixed: a bare .hint is the booklet's "tap to reveal" line, display:none, and it
+     hid every "With a hint" on this list */
+  .al-m.m-got{color:var(--ink-7)} .al-m.m-hint{color:var(--ink-1)} .al-m.m-missed{color:var(--ink-3)}
+  .al-m.m-none{color:var(--dim)}
+  .al-why{grid-column:1/-1; font-size:13.5px; color:var(--dim); line-height:1.4}
+
   /* A tablet is held at the edges, so the targets go to the corners where the thumbs
      already are. A phone is held in one hand, so they stay a row across the bottom. */
   @media(min-width:700px){
@@ -1516,7 +1570,7 @@
     .fc-body.answering .fc-acts{position:static; justify-content:center}
     .fc-body.answering .fc-again,.fc-body.answering .fc-know{width:190px; padding:14px 0}
     .fc-keys{display:block}
-    .fc-deck{width:min(620px,100%)}
+    .fc-deck,.al-talk,.al-move{width:min(620px,100%)}
   }
 
   /* ---------- the splash ----------
@@ -3094,7 +3148,11 @@ function fcTotal(){
   const go = document.getElementById('fc-go');
   if(!go) return;
   const n = fcPool(fcSel).length;
-  go.textContent = n ? `Start · ${n} word${n===1?'':'s'}` : 'Start';
+  /* Aloud takes eight at a time, and says so before you press: "Start · 20 words" would be a
+     promise the session does not keep. */
+  go.textContent = !n ? 'Start'
+    : fcFront === 'aloud' && n > ALOUD_MAX ? `Start · ${ALOUD_MAX} of ${n} words`
+    : `Start · ${n} word${n===1?'':'s'}`;
   go.disabled = !n;
 }
 
@@ -3106,15 +3164,19 @@ function fcPickScreen(){
   /* a field emptied by the skip setting cannot be tested, so it cannot stay ticked */
   const live = new Set(rows.filter(r=>r.n).map(r=>r.id));
   fcSel.forEach(id=>{ if(!live.has(id)) fcSel.delete(id); });
-  if(!fcCanHear()) fcFront = 'word';
+  if(fcFront === 'ear' && !fcCanHear()) fcFront = 'word';
+  if(fcFront === 'aloud' && !aloudOn()) fcFront = 'word';
+  /* Aloud is a third way of being asked, not a screen of its own: the same fields, the same
+     skip setting, the same Start. It is offered only where it can work — see aloudOn(). */
+  const fronts = [['word','The word', true], ['ear','By ear', fcCanHear()], ['aloud','Aloud', aloudOn()]]
+    .filter(f=>f[2]);
 
   fcBody.innerHTML =
     `<p class="fc-h">What shall I test you on?</p>
-     <p class="fc-sub">Shuffled together. Turn each card over, then say whether you had it.</p>
-     ${fcCanHear() ? `<p class="fc-ask">Ask me with</p>
-     <span class="seg" role="group" aria-label="How to ask">
-       <button class="btn" data-front="word" aria-pressed="${fcFront==='word'}">The word</button>
-       <button class="btn" data-front="ear"  aria-pressed="${fcFront==='ear'}">By ear</button>
+     <p class="fc-sub" id="fc-subline">${fcSubline()}</p>
+     ${fronts.length > 1 ? `<p class="fc-ask">Ask me with</p>
+     <span class="seg" role="group" aria-label="How to ask">${fronts.map(([k,label])=>
+       `<button class="btn" data-front="${k}" aria-pressed="${fcFront===k}">${label}</button>`).join('')}
      </span>` : ''}
      <div class="fc-frame">
        <div class="fc-head">
@@ -3143,10 +3205,19 @@ function fcPickScreen(){
   fcTotal();
 }
 
+/* The line under the heading says how the round will go, so it changes with the way of asking. */
+function fcSubline(){
+  return fcFront === 'aloud'
+    ? `A voice asks about each word and listens to your answer. ${ALOUD_MAX} words at a time.`
+    : 'Shuffled together. Turn each card over, then say whether you had it.';
+}
+
 /* Ticking is not starting any more, so the deck is built from whatever is ticked when the
    button is pressed. One field keeps its own ink; a mixed deck belongs to no field, and
    takes the house ochre rather than borrowing a colour that would be a lie. */
+
 function fcStart(){
+  if(fcFront === 'aloud') return aloudStart();
   const only = fcSel.size === 1 ? fcRows().find(r=>fcSel.has(r.id)) : null;
   fcInk = only ? only.ink : 'var(--ink-1)';
   fcEl.style.setProperty('--c', fcInk);
@@ -3401,6 +3472,328 @@ function fcDone(){
   document.getElementById('fc-close2').addEventListener('click', fcClose);
 }
 
+/* ---------- tested aloud ----------
+   A third way of being asked: a voice examines you on up to eight of the ticked words, you
+   answer by speaking, and each word gets a mark. The voice is OpenAI's Realtime model, reached
+   straight from here over WebRTC with a pass the speak function mints (supabase/functions/
+   speak/aloud.ts, where the examiner's rules are written). Nothing here holds a key.
+
+   Who decides what. The model asks and judges, and reports each verdict by calling
+   mark_word. This page decides which word comes next and when: it holds back the answer to
+   that call until the reader has had a moment with the card, and the answer names the next
+   word. So the move on is automatic, can be held, and the model cannot skip a word — a mark
+   it sends is always taken as the mark for the word on screen.
+
+   No swipe. In the deck a swipe is the reader's verdict, Know or Again; here the verdict is
+   the examiner's, and the same gesture meaning something else would be a trap. */
+const ALOUD_MAX = 8;
+let aloudPause = 4000;          /* the moment with a card before the next word; tests shorten it */
+const ALOUD_CAP = 15 * 60 * 1000;   /* a session that runs this long is ended, whatever it is doing */
+const AOK = 'vocab-aloud-ok';   /* the notice is read once per device */
+let A = null;                   /* the session, or null */
+/* Seam for the suite, as testSession is for the voice: tests lend a transport, so the
+   session can be driven without a key, a microphone or a network. Production never sets it. */
+let testAloud = null;
+
+/* Offered only where it can work: the voice is on and tested, the gateway says its model can
+   hold a conversation, and this device can make the call. A button that cannot work is not
+   offered — the same rule the voice list keeps. */
+function aloudOn(){
+  if(testAloud) return true;
+  return !!(cloudOn() && GATEWAY.tts && GATEWAY.tts.aloud && window.RTCPeerConnection
+            && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+}
+
+function aloudStart(){
+  const words = fcShuffle(fcPool(fcSel).slice()).slice(0, ALOUD_MAX);
+  if(!words.length) return fcPickScreen();
+  const only = fcSel.size === 1 ? fcRows().find(r=>fcSel.has(r.id)) : null;
+  fcInk = only ? only.ink : 'var(--ink-1)';
+  fcEl.style.setProperty('--c', fcInk);
+  A = {words, at:0, marks:{}, why:{}, said:'', you:'', note:'', state:'connecting',
+       call:null, hold:false, timer:null, cap:null, byeT:null, t:null, ended:false, bye:false};
+  let seen = false; try{ seen = localStorage.getItem(AOK) === '1'; }catch(e){}
+  seen ? aloudConnect() : aloudNotice();
+}
+
+/* Said once, before the microphone is ever asked for: what is about to happen and where the
+   voice goes. Not a consent form — one plain sentence, and a way out. */
+function aloudNotice(){
+  const n = A.words.length;
+  /* not "answering": between tablet and laptop widths that pins .fc-acts to the bottom
+     corners for thumbs on a card, and pulled these two buttons away from their sentence */
+  fcBody.classList.remove('answering');
+  fcCount.textContent = ''; fcBar.style.width = '0';
+  fcBody.innerHTML =
+    `<div class="al-notice">
+       <p class="fc-h">Before it starts</p>
+       <p>A voice will ask you about ${n} word${n===1?'':'s'} and listen to your answers. Your voice
+          and ${n===1?'that card':'those cards'} are sent to OpenAI to run the test.</p>
+       <p class="fc-sub">You will be asked to allow the microphone next. You can finish at any time.</p>
+       <div class="fc-acts">
+         <button class="fc-again" data-al="back">Not now</button>
+         <button class="fc-know" data-al="begin">Start the test</button>
+       </div>
+     </div>`;
+}
+
+async function aloudConnect(){
+  try{ localStorage.setItem(AOK, '1'); }catch(e){}
+  const a = A;
+  fcBody.classList.add('answering');
+  a.state = 'connecting'; aloudPaint();
+  let t;
+  try{ t = testAloud ? await testAloud(a.words) : await aloudDial(a.words); }
+  catch(e){ if(A === a) aloudFail(e && e.message ? e.message : String(e)); return; }
+  /* closed while connecting: hang up what just arrived rather than leave it listening */
+  if(A !== a || a.ended){ try{ t.close(); }catch(e){} return; }
+  a.t = t;
+  a.cap = setTimeout(()=>aloudFinish('time'), ALOUD_CAP);
+}
+
+/* The call itself. The pass comes from speak; the offer goes to the address speak named, not
+   to one this page made up, so a provider change on the server is the only change needed. */
+async function aloudDial(words){
+  const session = await cloudSession();
+  if(!session) throw new Error('Sign in again to be tested aloud.');
+  const r = await fetch(FN_BASE + '/functions/v1/speak/aloud', {
+    method:'POST',
+    headers:{Authorization:'Bearer ' + session.access_token, 'Content-Type':'application/json'},
+    body: JSON.stringify({
+      voice: aiVoice || (GATEWAY.tts && GATEWAY.tts.voice) || 'cedar',
+      words: words.map(x=>({w:x.w, p:x.p||'', d:x.d||'', e:x.e||'', n:x.n||'', a:x.a||''})),
+    }),
+  });
+  const got = await r.json().catch(()=>null);
+  if(!r.ok || !got || !got.pass) throw new Error((got && got.error) || ('The voice answered ' + r.status + '.'));
+
+  let mic;
+  try{ mic = await navigator.mediaDevices.getUserMedia({audio:true}); }
+  catch(e){ throw new Error('The test needs the microphone, and it was not allowed.'); }
+
+  const pc = new RTCPeerConnection();
+  const audio = new Audio(); audio.autoplay = true;
+  pc.ontrack = e=>{ audio.srcObject = e.streams[0]; };
+  mic.getTracks().forEach(tr=>pc.addTrack(tr, mic));
+  const dc = pc.createDataChannel('oai-events');
+  const close = ()=>{
+    try{ dc.close(); }catch(e){} try{ pc.close(); }catch(e){}
+    mic.getTracks().forEach(tr=>tr.stop());
+    try{ audio.pause(); audio.srcObject = null; }catch(e){}
+  };
+  try{
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    const ans = await fetch(got.calls, {method:'POST', body: offer.sdp,
+      headers:{Authorization:'Bearer ' + got.pass, 'Content-Type':'application/sdp'}});
+    if(!ans.ok) throw new Error('The voice answered ' + ans.status + '.');
+    await pc.setRemoteDescription({type:'answer', sdp: await ans.text()});
+  }catch(e){ close(); throw e; }
+
+  const t = {send: ev=>{ if(dc.readyState === 'open') dc.send(JSON.stringify(ev)); }, close};
+  /* the examiner speaks first: its brief says to start with word 1 */
+  dc.onopen = ()=> t.send({type:'response.create'});
+  dc.onmessage = e=>{ let ev; try{ ev = JSON.parse(e.data); }catch(err){ return; } aloudEvent(ev); };
+  pc.onconnectionstatechange = ()=>{
+    if(pc.connectionState === 'failed' && A && !A.ended) aloudFinish('lost');
+  };
+  return t;
+}
+
+/* Everything the voice says arrives here, from the data channel or from a test. */
+function aloudEvent(ev){
+  const a = A;
+  if(!a) return;
+  if(a.ended){
+    /* the goodbye has been said: now the line can go */
+    if(a.bye && ev.type === 'response.done') aloudHangUp(a);
+    return;
+  }
+  switch(ev.type){
+    case 'response.created':
+      a.said = ''; a.state = 'speaking'; break;
+    case 'response.output_audio_transcript.delta':
+      a.said += ev.delta || ''; a.state = 'speaking'; break;
+    case 'input_audio_buffer.speech_started':
+      a.state = 'hearing'; break;
+    case 'conversation.item.input_audio_transcription.completed':
+      a.you = String(ev.transcript || '').trim(); break;
+    case 'response.done': {
+      const out = (ev.response && ev.response.output) || [];
+      const call = out.find(o=>o && o.type === 'function_call' && o.name === 'mark_word');
+      if(call) return aloudMark(call);
+      a.state = 'listening'; break;
+    }
+    case 'error':
+      a.note = (ev.error && ev.error.message) || 'The voice reported a problem.'; break;
+    default: return;
+  }
+  aloudPaint();
+}
+
+/* A verdict. Always for the word on screen, whatever word the model named. */
+function aloudMark(call){
+  const a = A;
+  if(!a || a.call) return;              /* one verdict at a time */
+  const x = a.words[a.at];
+  if(!x) return;
+  let args = {}; try{ args = JSON.parse(call.arguments || '{}'); }catch(e){}
+  const res = ['got','hint','missed'].includes(args.result) ? args.result : 'missed';
+  a.marks[x.w] = res;
+  a.why[x.w] = String(args.reason || '').slice(0, 300);
+  a.call = call.call_id; a.state = 'marked'; a.hold = false;
+  clearTimeout(a.timer);
+  a.timer = setTimeout(aloudNext, aloudPause);
+  aloudPaint();
+}
+
+/* Answer the verdict, which names the next word, and let the examiner go on. */
+function aloudNext(){
+  const a = A;
+  if(!a || !a.call || a.ended) return;
+  clearTimeout(a.timer);
+  const call = a.call; a.call = null; a.hold = false;
+  a.at++;
+  const next = a.words[a.at];
+  a.t.send({type:'conversation.item.create', item:{type:'function_call_output', call_id: call,
+    output: JSON.stringify(next ? {next_word: next.w, number: a.at + 1, of: a.words.length} : {done: true})}});
+  a.t.send({type:'response.create'});
+  a.said = ''; a.you = ''; a.state = 'speaking';
+  if(!next){ a.bye = true; return aloudFinish('done'); }
+  aloudPaint();
+}
+
+function aloudHold(){
+  const a = A;
+  if(!a || !a.call) return;
+  a.hold = true; clearTimeout(a.timer);
+  aloudPaint();
+}
+
+function aloudHangUp(a){
+  if(!a) return;
+  clearTimeout(a.timer); clearTimeout(a.cap); clearTimeout(a.byeT);
+  if(a.t){ try{ a.t.close(); }catch(e){} a.t = null; }
+}
+/* Gone entirely: closing the deck, or going back to the fields. */
+function aloudStop(){ const a = A; A = null; aloudHangUp(a); }
+
+function aloudFinish(why){
+  const a = A;
+  if(!a || a.ended) return;
+  a.ended = true; a.end = why;
+  clearTimeout(a.timer); clearTimeout(a.cap);
+  /* after the last word the examiner says goodbye; give it the time to, then hang up */
+  if(why === 'done' && a.t) a.byeT = setTimeout(()=>aloudHangUp(a), 8000);
+  else aloudHangUp(a);
+  aloudResults();
+}
+
+function aloudFail(msg){
+  const a = A;
+  if(a){ a.ended = true; aloudHangUp(a); }
+  fcBody.classList.remove('answering');      /* as in aloudNotice */
+  fcCount.textContent = ''; fcBar.style.width = '0';
+  fcBody.innerHTML =
+    `<p class="fc-h">The test could not start</p>
+     <p class="fc-sub">${esc(msg)}</p>
+     <div class="fc-acts"><button class="fc-know" data-al="back">Back to the fields</button></div>`;
+}
+
+const AL_MARK = {got:'Got it', hint:'With a hint', missed:'Missed'};
+
+function aloudPaint(){
+  const a = A;
+  if(!a || a.ended) return;
+  const n = a.words.length, x = a.words[a.at], last = a.at + 1 >= n;
+  fcCount.textContent = `${Math.min(a.at + 1, n)} / ${n}`;
+  fcBar.style.width = Math.max(2, (a.at + (a.call ? 1 : 0)) / n * 100) + '%';
+
+  const state = {
+    connecting: `<p class="al-state">Connecting</p>`,
+    speaking:   `<p class="al-state"><span class="al-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Speaking</p>`,
+    listening:  `<p class="al-state al-live"><span class="al-dot" aria-hidden="true"></span>Listening</p>`,
+    hearing:    `<p class="al-state al-live"><span class="al-dot" aria-hidden="true"></span>Hearing you</p>`,
+    marked:     '',
+  }[a.state] || '';
+
+  const m = a.call && x ? a.marks[x.w] : null;
+  const ex = x && x.e ? esc(x.e).replace(/\*(.+?)\*/g, '<span class="t">$1</span>') : '';
+  const card = m ? `<div class="fc-deck"><article class="fc-card al-card" style="--c:${esc(fcInk)}">
+       <span class="fc-stamp ${m === 'got' ? 'know' : m === 'hint' ? 'al-hint' : 'again'}">${AL_MARK[m]}</span>
+       <h2 class="fc-w">${esc(x.w)}</h2>
+       <div class="fc-rev"><p class="def">${esc(x.d || '')}</p>
+         ${x.a ? `<p class="ar" lang="ar" dir="rtl">${esc(x.a)}</p>` : ''}
+         ${ex ? `<p class="ex">${ex}</p>` : ''}</div>
+     </article></div>` : '';
+
+  const move = !a.call ? '' : a.hold
+    ? `<div class="al-move"><span class="al-movenote">Staying on this card</span>
+         <button class="fc-know" data-al="next">${last ? 'See how it went' : 'Next word'}</button></div>`
+    : `<div class="al-move"><span class="al-movenote">${last ? 'Nearly done' : 'Next word in a moment'}</span>
+         <span class="al-wait" aria-hidden="true"><i style="animation-duration:${aloudPause}ms"></i></span>
+         <button class="al-hold" data-al="hold">Stay on this card</button></div>`;
+
+  fcBody.innerHTML =
+    `<div class="al-talk">
+       ${a.you ? `<p class="al-you"><b>You</b>${esc(a.you)}</p>` : ''}
+       ${state}
+       ${a.said ? `<p class="al-said">${esc(a.said)}</p>` : ''}
+       ${a.note ? `<p class="al-note">${esc(a.note)}</p>` : ''}
+     </div>
+     ${card}${move}
+     <button class="al-finish" data-al="finish">Finish here</button>`;
+}
+
+function aloudResults(){
+  const a = A;
+  if(!a) return;
+  fcCount.textContent = ''; fcBar.style.width = '100%';
+  fcBody.classList.remove('answering');
+  const got = a.words.filter(x=>a.marks[x.w] === 'got');
+  const tally = ['got','hint','missed'].map(k=>[k, a.words.filter(x=>a.marks[x.w] === k).length])
+    .filter(([,c])=>c).map(([k,c])=>`${c} ${AL_MARK[k].toLowerCase()}`);
+  const unasked = a.words.filter(x=>!a.marks[x.w]).length;
+  if(unasked) tally.push(`${unasked} not asked`);
+  const head = a.end === 'lost' ? 'The line dropped' : a.end === 'time' ? 'That is the time' : 'How it went';
+  fcBody.innerHTML =
+    `<div class="al-res">
+       <p class="fc-h">${head}</p>
+       <p class="fc-sub">${tally.join(' · ') || 'Nothing was asked.'}</p>
+       <ol>${a.words.map(x=>{
+         const m = a.marks[x.w];
+         return `<li><span class="al-w">${esc(x.w)}</span>
+                   <span class="al-m m-${m || 'none'}">${m ? AL_MARK[m] : 'Not asked'}</span>
+                   ${a.why[x.w] ? `<span class="al-why">${esc(a.why[x.w])}</span>` : ''}</li>`;
+       }).join('')}</ol>
+       <div class="fc-acts">
+         <button class="fc-again" data-al="back">Back to the fields</button>
+         <button class="fc-know" data-al="tick"${got.length ? '' : ' disabled'}>${
+           got.length ? `Tick the ${got.length} I got` : 'Nothing to tick'}</button>
+       </div>
+     </div>`;
+}
+
+/* The ✓ goes on only when asked for, and through the one place a ✓ ever moves. */
+function aloudTick(btn){
+  const a = A;
+  if(!a) return;
+  const got = a.words.filter(x=>a.marks[x.w] === 'got');
+  got.forEach(x=>{ if(!done.has(x.w)) setLearned(x.w, true); });
+  btn.textContent = `Ticked ${got.length}`; btn.disabled = true;
+}
+
+function aloudAct(b){
+  switch(b.dataset.al){
+    case 'begin':  return aloudConnect();
+    case 'back':   aloudStop(); return fcPickScreen();
+    case 'hold':   return aloudHold();
+    case 'next':   return aloudNext();
+    case 'finish': return aloudFinish('early');
+    case 'tick':   return aloudTick(b);
+  }
+}
+
 function fcOpen(){
   fcEl.hidden = false;
   document.body.classList.add('fc-on');
@@ -3413,6 +3806,7 @@ function fcClose(){
   fcEl.hidden = true;
   document.body.classList.remove('fc-on');
   fcDeck = [];
+  aloudStop();      /* closing the deck must never leave a microphone open */
   if(TTS) speechSynthesis.cancel();
   /* The deck is a room too — closed by its own ✕, by the rail, or by back. */
   histSync();
@@ -3432,6 +3826,8 @@ fcBody.addEventListener('change', e=>{
   fcTotal();
 });
 fcBody.addEventListener('click', e=>{
+  const al = e.target.closest('[data-al]');
+  if(al) return aloudAct(al);
   if(e.target.closest('#fc-go')) return fcStart();
   if(e.target.closest('#fc-all') || e.target.closest('#fc-none')){
     const on = !!e.target.closest('#fc-all');
@@ -3448,6 +3844,9 @@ fcBody.addEventListener('click', e=>{
     fcFront = g.dataset.front;
     fcBody.querySelectorAll('[data-front]').forEach(b=>
       b.setAttribute('aria-pressed', String(b === g)));
+    const sub = document.getElementById('fc-subline');
+    if(sub) sub.textContent = fcSubline();
+    fcTotal();
   }
 });
 document.addEventListener('keydown', e=>{

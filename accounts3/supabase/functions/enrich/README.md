@@ -113,6 +113,8 @@ curl -s "$FN/me" -H "Authorization: Bearer $TOKEN"
 Expect `{"admin":true,"enabled":false,…}`. `enabled` is false until a provider, a model, a
 template and one successful test all exist — that is correct on a fresh install, and
 `enabled` staying false while the switch is on means one of those four is missing.
+`tts` is `{enabled, voice, aloud}`: `aloud` is true only when the voice is on and its model
+has *realtime* in the name, which is when the booklet offers the spoken test.
 
 ```bash
 curl -s "$FN/run" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{

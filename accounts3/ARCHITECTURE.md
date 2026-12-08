@@ -925,7 +925,7 @@ changes, and a banner comment is not. Search for the name.
 | **You, where the panel is narrow** | `isPhone()`, `ctlLabel()`, `relabel()`, `youCard()`, `youDescribe()`. Below 1024px the settings panel is a card and three open groups of one-line rows; the stylesheet draws it and this does the three things a stylesheet cannot — one control name in two lengths, the card's contents, and the hidden reasons kept reachable through `aria-describedby`. The width lives in `narrowQuery()` and must match the media query. |
 | **render** | `esc()`, `posTags()`, `render()`, and the ink index. Rebuilds the whole book from `W`. |
 | **what is on the page** | `applyFilters()`, `markFilter`, `fieldFilter`, and the `.seg` control. The single owner of card `display`: the search text, the ✓ filter and the chosen field, answered together. |
-| **flash cards** | `fcOpen()`, `fcPool()`, `fcDraw()`, `fcNext()`. `fcSel` holds the ticked fields; `fcPool()` takes a set of them. A deck built on start and dropped on close; it marks through `setLearned()`, never its own store. |
+| **flash cards** | `fcOpen()`, `fcPool()`, `fcDraw()`, `fcNext()`. `fcSel` holds the ticked fields; `fcPool()` takes a set of them. A deck built on start and dropped on close; it marks through `setLearned()`, never its own store. `aloudStart()` and the `aloud…` functions after it are the spoken test; `testAloud` is its seam. |
 | **holding the scroll still** | `keepStill()` and `topCard()`. Any toggle that changes a card's height goes through it. |
 | **the card menu** | The `⋯` on a card — not the one in the bar, below. Filing and unfiling, the in-card removal confirm, and the delegated click handler covering speak / Arabic / ✓ / study-mode reveal. |
 | **the shell** | `go()`, `openPanel()`, `renderIndex()`, `setField()`, and the View lens. Four destinations, the ink index that is also the filter, and the one function that decides what is on screen. |
@@ -1139,6 +1139,51 @@ streams, and closes. What that cost, and what was decided:
   runtime's outbound WebSocket behaves as Deno's does locally is known only once deployed.
   The key travels in the WebSocket subprotocol rather than a header for that reason.
 
+**Tested aloud (December 2026).** The same Realtime model, used for what it is built for: a
+conversation. In the flash-card picker, *Aloud* is a third way of being asked, beside *The
+word* and *By ear*: the same fields, the same skip setting, the same Start. A voice asks about
+up to eight of the ticked words, one at a time, listens to the answer, and marks each one
+*Got it*, *With a hint* or *Missed*. Three designs were mocked — a free conversation, a
+strict quiz, and an examiner who helps — and the third was chosen; the mock is not kept.
+
+- **The browser talks to OpenAI directly, over WebRTC.** Audio both ways through an Edge
+  Function would be a long-lived relay the platform is not built for. Instead `speak`'s
+  `POST /aloud` mints a *pass* — an OpenAI client secret that lasts 60 seconds — with the
+  administrator's key, carrying a session whose rules are written in `aloud.ts`. The key
+  never reaches the browser, and neither does the power to change the rules: the pass fixes
+  them. A session already connected outlives the pass.
+- **The rules are fixed, as the reading rule is.** English only; vary the kind of question;
+  judge the meaning, not the English; a wrong answer gets one hint from the card's example
+  or note and a second try; the Arabic is said only after the second miss. *Never ask a
+  question whose answer is the Arabic* is there because it was asked for by name: the first
+  mock asked "what is this in Arabic?" and the reader did not want it. `tts_instructions`
+  goes last, as delivery only, as it does for reading.
+- **The booklet decides the order and the timing, not the model.** The model reports each
+  verdict by calling one tool, `mark_word`. The booklet holds back the answer to that call
+  while the reader looks at the card — four seconds, or as long as they like with *Stay on
+  this card* — and the answer names the next word. So the move on is automatic and can be
+  held, the model cannot skip or repeat a word, and a mark it sends always lands on the word
+  on screen whatever word it names. There is no swipe: in the deck a swipe is the reader's
+  verdict, and here the verdict is the examiner's.
+- **Nothing is ticked unless asked.** The results list every word with its mark and the
+  examiner's reason; *Tick the N I got* ticks only the first-time answers, through
+  `setLearned()`. A hint is not a ✓.
+- **The reader is told once, before the microphone is asked for,** that their voice and those
+  cards go to OpenAI. One sentence and *Not now*; remembered per device.
+- **Offered only where it can work.** `/me` reports `tts.aloud` — the voice is on and its model
+  has *realtime* in the name — and the device must have WebRTC and a microphone.
+- **What bounds the spend:** eight words a session, a 60-second pass, a 15-minute cap in the
+  booklet, `max_output_tokens` of 1,024 a turn, and ten sessions a reader a day, counted
+  from `tts_log` rows of `kind = 'aloud'` (`aloud.sql`). Ten is provisional. **Not
+  measured:** what a session costs. By the token rates (audio in at $10 a million, out at $20,
+  about 20 tokens a second out and 10 in) a five-minute session with the voice speaking half
+  the time would be in the order of $0.05–0.10, but no real session has been run and billed,
+  and the instructions are re-read as input on every turn, which this estimate leaves out.
+- **Not verified anywhere but on paper:** the WebRTC call itself. The page's side is tested
+  with a stand-in transport (`tests/aloud.spec.js`) and the brief with Deno
+  (`tests/aloud.test.ts`); whether the model follows the brief — asks in English, holds the
+  Arabic back, waits for the tool's answer — is known only once a person has been tested by it.
+
 ### What exists, in one place
 
 The reasoning for each of these is above; this is the index. Nothing here is a
@@ -1171,7 +1216,8 @@ role, which exists only inside an Edge Function:
 | `runs` | quota accounting. Never prompts or replies | no |
 
 `tts-voice.sql` holds `tts_log` — what each synthesis cost and whether it
-worked. No policies, same reasoning.
+worked. No policies, same reasoning. `aloud.sql` gives it a `kind`, `read` or `aloud`, so the
+day's spoken tests can be counted apart from words read out.
 
 **Edge functions.** Three, each deployed separately:
 
@@ -1180,6 +1226,7 @@ worked. No policies, same reasoning.
 | `enrich` | `GET/POST /me`, `POST /run` | any reader |
 | | `GET/POST /admin/config`, `POST /admin/capability`, `GET /admin/errors`, `POST /admin/provider/{delete,models,forget-key}` | administrators |
 | `speak` | `POST /` — audio for a word or a sentence: WAV from a Realtime model, MP3 from an `/audio/speech` one | any reader |
+| | `POST /aloud` — a 60-second pass for a spoken test on up to eight cards | any reader |
 | | `POST /test` — the same, and marks the voice tested | administrators |
 | `delete-account` | the one irreversible thing a reader can do to themselves | the reader |
 

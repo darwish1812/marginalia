@@ -47,6 +47,27 @@ npm run test:speak          # readAloud against a stand-in server: no key, no ne
 `scripts/voiceCheck.ts` runs every voice through the same code against OpenAI itself,
 and needs a key; its header says how. Run it before changing the voice model.
 
+## Tested aloud: `POST /aloud`
+
+`{words:[{w,p,d,e,n,a}], voice}` with a reader Bearer token; back comes
+`{pass, expires_at, calls}`. The pass is an OpenAI client secret good for 60 seconds, minted
+with the administrator's key; the booklet sends its WebRTC offer to `calls` with it, and from
+then on the reader's browser and OpenAI talk directly — no audio passes through here. The
+examiner's rules and the session are in `aloud.ts`; why they are fixed is in
+`ARCHITECTURE.md`, under *Tested aloud*.
+
+Needs `aloud.sql` run once in the SQL editor first: it gives `tts_log` the `kind` column the
+daily count reads. Without it every pass fails to log and the count is wrong.
+
+Refusals: words missing, more than eight, a card without its word and meaning, or a field
+over its limit → 400. The voice off or untested → 409, and a model without *realtime* in its
+name → 409. Ten passes already today (UTC) → 429. OpenAI refusing the pass → 502 with its
+reason.
+
+```bash
+npm run test:speak          # also runs tests/aloud.test.ts: the brief and the session
+```
+
 ## Which provider speaks
 
 The one holding the **Voice** column in the console — the `speech` row of

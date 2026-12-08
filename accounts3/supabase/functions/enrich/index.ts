@@ -373,9 +373,17 @@ Deno.serve(async (req) => {
     // These stay on app_config. They describe how the voice sounds and whether it is on,
     // which is not the same question as which provider produces it — that one moved to
     // app_capabilities, and it is the only part of speech that did.
-    const tts = cfg.tts_enabled && cfg.tts_tested_at
-      ? { enabled: true, voice: String(cfg.tts_voice || 'cedar') }
-      : { enabled: false, voice: String(cfg.tts_voice || 'cedar') };
+    //
+    // `aloud` says whether the same voice can also hold a spoken test. Only a Realtime model
+    // can (speak/aloud.ts), and without this the booklet would offer Aloud to every reader
+    // the moment the voice was on, whatever model was behind it — the button that cannot work.
+    const on = !!(cfg.tts_enabled && cfg.tts_tested_at);
+    const scap = on ? await capability('speech') : null;
+    const tts = {
+      enabled: on,
+      voice: String(cfg.tts_voice || 'cedar'),
+      aloud: on && /realtime/i.test(scap?.model || ''),
+    };
     return json({
       admin,
       // A reader is offered the button only when there is something behind it AND it has

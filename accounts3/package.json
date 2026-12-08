@@ -11,7 +11,7 @@
     "serve": "node tests/local-build.mjs && node tests/serve.mjs",
     "shots": "node scripts/shots.mjs",
     "check": "node scripts/check-published.mjs",
-    "test:speak": "deno test --allow-net tests/readAloud.test.ts"
+    "test:speak": "deno test --allow-net tests/readAloud.test.ts tests/aloud.test.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.49.0"
