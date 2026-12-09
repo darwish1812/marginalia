@@ -75,6 +75,10 @@ export type ReadAloud = {
   // the reader hears the first word while the rest is still being made. Without it the
   // caller waited for the whole sentence, and then the booklet waited for the whole file.
   onAudio?: (pcm: Uint8Array) => void;
+  // The moment the socket to OpenAI is open, so the wait can be split into connecting and
+  // making the first sound. One test showed 2.7 s for both together, and the fix for each
+  // is different: a held connection for the first, nothing of ours for the second.
+  onOpen?: () => void;
 };
 
 export type Spoken = {
@@ -160,6 +164,7 @@ export function readAloud(o: ReadAloud): Promise<Spoken> {
     const send = (e: unknown) => ws.send(JSON.stringify(e));
 
     ws.onopen = () => {
+      try { o.onOpen?.(); } catch { /* timing only */ }
       send({
         type: 'session.update',
         session: {

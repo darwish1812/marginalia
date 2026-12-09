@@ -133,10 +133,18 @@ Deno.serve(async (req) => {
   // fetched before the caller is known, but nothing is done with it until they are.
   const t0 = Date.now();
   const speaking = (route === '/' || route === '/test') && req.method === 'POST';
+  // Each lookup's own time, for Server-Timing. One test showed 3.2 s of ours before OpenAI was
+  // asked anything, and nothing said which lookup it was.
+  const took: Record<string, number> = {};
+  // Promise.resolve first: a Supabase query is only thenable, with no .finally of its own.
+  // Calling it directly threw on every request — readers included — for the minutes this
+  // was deployed without it.
+  const timed = <T>(name: string, p: PromiseLike<T>) =>
+    Promise.resolve(p).finally(() => { took[name] = Date.now() - t0; });
   const [user, { data: cfg }, early] = await Promise.all([
-    caller(req),
-    db.from('app_config').select('*').eq('app_id', APP_ID).maybeSingle(),
-    speaking ? ttsKey(null).catch((e) => ({ error: String(e) })) : Promise.resolve(null),
+    timed('auth', caller(req)),
+    timed('config', db.from('app_config').select('*').eq('app_id', APP_ID).maybeSingle()),
+    speaking ? timed('key', ttsKey(null).catch((e) => ({ error: String(e) }))) : Promise.resolve(null),
   ]);
   const tReady = Date.now();
   if (!user) return json({ error: 'not signed in' }, 401);
@@ -167,11 +175,12 @@ Deno.serve(async (req) => {
       if (isRealtime(resolved.model)) {
         streamed = true;
         const tAsk = Date.now();
-        let tFirst = 0;
+        let tFirst = 0, tOpen = 0;
         const stream = await firstSound(
           (onAudio) => readAloud({
             url: realtimeUrl(resolved.endpoint, resolved.model),
             key: resolved.key, voice, text, style: instructions, speed,
+            onOpen: () => { tOpen = Date.now(); },
             onAudio: (pcm) => { if (!tFirst) tFirst = Date.now(); onAudio(pcm); },
           }),
           async () => { await logSpeech(chars, voice, null); await done?.(); },
@@ -181,7 +190,13 @@ Deno.serve(async (req) => {
           status: 200,
           headers: {
             ...CORS, 'Content-Type': `audio/pcm;rate=${RATE}`, 'Cache-Control': 'no-store',
-            'Server-Timing': `gateway;dur=${tAsk - t0}, voice;dur=${tFirst - tAsk}`,
+            // gateway and voice are the two the console sums up; the rest split them. auth,
+            // config and key ran side by side, so each is its finish time, not a share.
+            'Server-Timing': [
+              `gateway;dur=${tAsk - t0}`, `voice;dur=${tFirst - tAsk}`,
+              ...Object.entries(took).map(([k, v]) => `${k};dur=${v}`),
+              `connect;dur=${tOpen - tAsk}`, `sound;dur=${tFirst - tOpen}`,
+            ].join(', '),
           },
         });
       }
