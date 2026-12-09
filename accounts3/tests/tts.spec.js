@@ -267,6 +267,7 @@ test('a streamed word starts at its first piece and joins the pieces without a g
   expect(r.starts[1].first, 'the split sample was put back together wrong').toBeCloseTo(0.5, 5);
   expect(r.starts[1].at, 'the second piece does not start where the first ends').toBeCloseTo(r.starts[0].at + 1 / 24000, 6);
   expect(r.sent.rate, "the reader's speed was not asked for").toBe(0.9);
+  expect(r.sent.stream, 'never asked for a stream, so the gateway sends a whole file').toBe(true);
   expect(r.mark, 'kept without saying it is already at speed').toBe('1');
   expect(r.size, 'kept copy is not the whole word as a WAV').toBe(44 + 6);
   expect(r.speaking, 'still showing speaking after the word ended').toBe(false);
@@ -336,4 +337,34 @@ test('a second tap stops a streamed word, and keeps nothing of it', async ({ pag
   expect(r.stopped, 'the scheduled sound was not stopped').toBe(1);
   expect(r.kept).toBe(0);
   expect(r.playing).toBe(null);
+});
+
+/* Fault: for about an hour the gateway streamed to every page, and the booklet from before
+   streaming — which a reader's first open after a publish still runs, from the service
+   worker — stored the bare sound. No browser plays bare sound, so the word went to the device
+   voice on every tap after. The new booklet must give it a header and play it, slowed like any
+   other word kept from before, without going back to the network. */
+test('a word kept as bare sound plays as WAV at the reader speed, from the store', async ({ page }) => {
+  await withStream(page);
+  const r = await page.evaluate(async () => {
+    const c = await caches.open('tts-v3');
+    await c.put('/__tts__/v3/cedar/0.9/' + ttsHash('alchemy'),
+      new Response(new Uint8Array([1, 0, 2, 0]), { headers: { 'Content-Type': 'audio/pcm;rate=24000' } }));
+    let src = null;
+    const proto = window.HTMLAudioElement.prototype;
+    const was = proto.play;
+    proto.play = function () { src = this.src; window.__played.push({ rate: this.playbackRate }); return Promise.resolve(); };
+    const b = document.createElement('button'); document.body.appendChild(b);
+    await speakCloud('alchemy', b);
+    proto.play = was;
+    const bytes = src ? new Uint8Array(await (await fetch(src)).arrayBuffer()) : null;
+    stopSpeech(); current = null;
+    return { head: bytes && String.fromCharCode(...bytes.slice(0, 4)), size: bytes && bytes.length,
+      rate: window.__played[0] && window.__played[0].rate, fetched: window.__sent.length, device: window.__os };
+  });
+  expect(r.head, 'the bare sound was handed to the player as it was').toBe('RIFF');
+  expect(r.size).toBe(44 + 4);
+  expect(r.rate, 'made at ordinary speed, so it must be slowed here').toBe(0.9);
+  expect(r.fetched).toBe(0);
+  expect(r.device, 'the device voice read it instead').toBe(0);
 });

@@ -1141,6 +1141,18 @@ streams, and closes. What that cost, and what was decided:
     Web Audio where it did not mute the old `<audio>` element.
   - A reader who taps away mid-word stops the sound, but the gateway's connection to
     OpenAI runs on to the end of the word; it is paid for either way.
+  - *Wrong, and found in the real booklet: "publish first, then deploy" was not enough.* The
+    reasoning was that the new booklet would reach readers before the new gateway. It does
+    not: the service worker answers with the copy it has and fetches the new one for next
+    time, so every reader's first open after any publish runs the previous booklet. For
+    about an hour that booklet was sent bare sound it could not play, read new words with
+    the device voice, and stored the bare sound, which kept those words on the device voice
+    for good. Found by tapping words in the published booklet, not by any test, because the
+    tests run one booklet against one gateway. Now the gateway streams only to a page that
+    sends `stream: true` (`wantsStream`); anything else gets one whole WAV, as before.
+    The booklet gives a stored bare sound its header and plays it at the reader's speed.
+    The rule for any future change to what the gateway sends: the previous booklet must
+    still work with the new gateway, because readers run it once after every publish.
   - The console's Test voice reads the stream whole and says how soon a reader would have
     heard it, split by `Server-Timing` into ours and the voice's. **Not measured yet:**
     the wait before and after; that line is how to measure it.

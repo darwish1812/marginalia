@@ -1407,7 +1407,8 @@ $('ttssay').addEventListener('click', async ()=>{
     const r = await fetch(FN_SPK + '/test', {
       method: 'POST',
       headers: {Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json'},
-      body: JSON.stringify({text, voice}),
+      /* stream: this page reads the sound piece by piece; see the reading below. */
+      body: JSON.stringify({text, voice, stream: true}),
     });
     if(!r.ok){
       let said = ''; try{ said = (await r.json())?.error || ''; }catch(_){}

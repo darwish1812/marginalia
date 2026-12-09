@@ -98,6 +98,16 @@ const MAX_OUTPUT_TOKENS = 4096;
 // post-processing adjustment). Only the booklet's four speeds are passed through; anything
 // else is ordinary speed, so a forged value cannot ask for something odd.
 export const SPEEDS = [0.6, 0.75, 0.9, 1];
+
+// Streamed sound only for a page that says it can play it. The booklet is kept by a service
+// worker that shows the copy it has and fetches the new one for next time, so every reader's
+// first open after a publish runs the previous booklet. When the gateway streamed to every
+// caller, that previous booklet got bare sound it could not play, read the word with the
+// device voice, and stored the bare sound — so the word stayed on the device voice for good.
+// Anything that does not ask gets one whole WAV, as it always did.
+export function wantsStream(body: unknown): boolean {
+  return (body as any)?.stream === true;
+}
 export function speedFor(x: unknown): number {
   return typeof x === 'number' && SPEEDS.includes(x) ? x : 1;
 }

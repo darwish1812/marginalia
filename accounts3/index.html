@@ -2513,6 +2513,16 @@ async function cloudHit(key, rate){
     const hit = await c.match(key);
     if(!hit) return null;
     const mark = parseFloat(hit.headers.get('X-Play-Rate'));
+    /* Bare sound, kept by the booklet from before streaming during the hour or so the gateway
+       streamed to every page: no player here or in any browser plays it, so the word went to
+       the device voice every time. It was made at ordinary speed, since that booklet never
+       sent one; given its header it plays like any other word kept from before. */
+    const type = (hit.headers.get('Content-Type') || '').split(';')[0];
+    if(type === 'audio/pcm'){
+      const hz = parseInt((/rate=(\d+)/.exec(hit.headers.get('Content-Type') || '') || [])[1], 10) || 24000;
+      const wav = pcmWav(new Uint8Array(await hit.arrayBuffer()), hz);
+      return { url: URL.createObjectURL(new Blob([wav], {type:'audio/wav'})), playRate: rate };
+    }
     return { url: URL.createObjectURL(await hit.blob()), playRate: mark > 0 ? mark : rate };
   }catch(e){ return null; /* no cache, no problem — fetch direct */ }
 }
@@ -2530,7 +2540,9 @@ async function cloudAsk(text, voice, rate){
     headers:{Authorization:'Bearer '+session.access_token, 'Content-Type':'application/json'},
     /* The rate goes too: a streamed word is made at the reader's speed by OpenAI, because the
        only way to slow a stream here would lower its pitch. */
-    body: JSON.stringify({text, voice, rate}),
+    /* stream: this booklet can play sound piece by piece. A booklet from before streaming
+       does not say so, and the gateway sends it one whole WAV, which it can play. */
+    body: JSON.stringify({text, voice, rate, stream: true}),
   });
   if(!r.ok) throw new Error('it answered ' + r.status);
   return r;

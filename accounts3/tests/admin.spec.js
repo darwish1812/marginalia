@@ -394,8 +394,8 @@ test('test voice plays a streamed word whole and says how soon a reader would he
     window.Audio = function (url) { return { play: async () => { played = new Uint8Array(await (await fetch(url)).arrayBuffer()); } }; };
     const _fetch = window.fetch;
     window.fetch = (url, opts) => String(url).endsWith('/speak/test')
-      ? Promise.resolve(new Response(new Uint8Array([1, 0, 2, 0]), { headers: {
-          'Content-Type': 'audio/pcm;rate=24000', 'Server-Timing': 'gateway;dur=300, voice;dur=400' } }))
+      ? (window.__testBody = JSON.parse(opts.body), Promise.resolve(new Response(new Uint8Array([1, 0, 2, 0]), { headers: {
+          'Content-Type': 'audio/pcm;rate=24000', 'Server-Timing': 'gateway;dur=300, voice;dur=400' } })))
       : _fetch(url, opts);
     paint(st);
     document.getElementById('ttstest').click();
@@ -403,8 +403,9 @@ test('test voice plays a streamed word whole and says how soon a reader would he
     for (let i = 0; i < 50 && !played; i++) await new Promise((res) => setTimeout(res, 20));
     await new Promise((res) => setTimeout(res, 50));
     return { head: played && String.fromCharCode(...played.slice(0, 4)), size: played && played.length,
-      note: document.getElementById('ttsnote').textContent };
+      note: document.getElementById('ttsnote').textContent, asked: window.__testBody && window.__testBody.stream };
   }, s);
+  expect(r.asked, 'the console did not ask for a stream, so it would time a whole file').toBe(true);
   expect(r.head, 'the bare sound was played without a WAV header').toBe('RIFF');
   expect(r.size).toBe(44 + 4);
   expect(r.note).toContain('Readers would hear it after');

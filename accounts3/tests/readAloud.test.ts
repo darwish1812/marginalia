@@ -6,7 +6,7 @@
 
 import { assert, assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@1';
 import {
-  firstSound, instructionsFor, isRealtime, linePool, READ_RULE, readAloud, realtimeUrl, speedFor,
+  firstSound, instructionsFor, isRealtime, linePool, READ_RULE, readAloud, realtimeUrl, speedFor, wantsStream,
 } from '../supabase/functions/speak/readAloud.ts';
 import { VOICES, voiceFor } from '../supabase/functions/speak/voices.ts';
 
@@ -340,4 +340,12 @@ Deno.test('two words at once go down two lines', async () => {
     assert(Date.now() - t < 2000, 'one word waited out the timeout on a line the other had taken');
     assertEquals(seen.connections, 2);
   });
+});
+
+// Fault: the gateway streamed to every page, and a booklet from before streaming — which every
+// reader runs once after a publish, from the service worker — could not play it. Only a page
+// that says so in so many words gets a stream.
+Deno.test('only a page that asks for a stream gets one', () => {
+  assertEquals([wantsStream({ stream: true }), wantsStream({}), wantsStream({ stream: 'true' }), wantsStream(null)],
+    [true, false, false, false]);
 });

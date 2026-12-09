@@ -18,7 +18,7 @@
 // cap below is sentences, not chapters.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { firstSound, isRealtime, linePool, RATE, realtimeUrl, speedFor } from './readAloud.ts';
+import { firstSound, isRealtime, linePool, RATE, realtimeUrl, speedFor, wantsStream } from './readAloud.ts';
 import { voiceFor } from './voices.ts';
 import { keepFor } from './keep.ts';
 import { cleanWords, PASS_SECONDS, PER_DAY, sessionFor } from './aloud.ts';
@@ -186,12 +186,26 @@ Deno.serve(async (req) => {
   //
   // Server-Timing says where the wait went: `gateway` is ours (who is asking, settings, key),
   // `voice` is OpenAI's, from asking to the first piece of sound.
-  async function answer(text: string, voice: string, speed: number, done?: () => Promise<void>): Promise<Response> {
+  async function answer(text: string, voice: string, speed: number, stream: boolean, done?: () => Promise<void>): Promise<Response> {
     const chars = [...text].length;
     let streamed = false;
     try {
       const resolved = early ?? await ttsKey(cfg);
       if ('error' in resolved) throw new Error(resolved.error);
+      if (isRealtime(resolved.model) && !stream) {
+        // A page that did not ask for a stream: the whole word, as one WAV, still down a held
+        // line. A booklet that never asked also never sent a speed, so this is ordinary speed.
+        const spoken = await lines.read({
+          url: realtimeUrl(resolved.endpoint, resolved.model),
+          key: resolved.key, voice, text, style: instructions, speed,
+        });
+        await logSpeech(chars, voice, null);
+        await done?.();
+        return new Response(spoken.audio.buffer as ArrayBuffer, {
+          status: 200,
+          headers: { ...CORS, 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' },
+        });
+      }
       if (isRealtime(resolved.model)) {
         streamed = true;
         const tAsk = Date.now();
@@ -291,7 +305,7 @@ Deno.serve(async (req) => {
     const voice = voiceFor(typeof body?.voice === 'string' ? body.voice.toLowerCase() : '', cfg);
     if (!text || !TEXT.test(text)) return json({ error: 'bad request' }, 400);
     // Ordinary speed: the test is of the voice, not of a reader's setting.
-    return answer(text, voice, 1, async () => {
+    return answer(text, voice, 1, wantsStream(body), async () => {
       await db.from('app_config').update({ tts_tested_at: new Date().toISOString() }).eq('app_id', APP_ID);
       keptConfig.forget();
     });
@@ -310,7 +324,7 @@ Deno.serve(async (req) => {
     if (typeof body?.voice !== 'string') return json({ error: 'bad request' }, 400);
     const voice = voiceFor(body.voice.toLowerCase(), cfg);
     if (!text || !TEXT.test(text)) return json({ error: 'bad request' }, 400);
-    return answer(text, voice, speedFor(body?.rate));
+    return answer(text, voice, speedFor(body?.rate), wantsStream(body));
   }
 
   // ---- POST /aloud ----------------------------------------------------
