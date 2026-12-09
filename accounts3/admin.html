@@ -1350,6 +1350,17 @@ $('aloudtoggle').addEventListener('click', async ()=>{
   }finally{ btn.disabled = false; }
 });
 
+/* The WAV header the gateway used to write, for the bare sound a Realtime voice now streams. */
+function pcmWav(pcm, hz){
+  const out = new Uint8Array(44 + pcm.length), dv = new DataView(out.buffer);
+  const tag = (at, t)=>{ for(let i=0;i<4;i++) out[at+i] = t.charCodeAt(i); };
+  tag(0,'RIFF'); dv.setUint32(4, 36 + pcm.length, true); tag(8,'WAVE'); tag(12,'fmt ');
+  dv.setUint32(16,16,true); dv.setUint16(20,1,true); dv.setUint16(22,1,true);
+  dv.setUint32(24,hz,true); dv.setUint32(28,hz*2,true); dv.setUint16(32,2,true); dv.setUint16(34,16,true);
+  tag(36,'data'); dv.setUint32(40, pcm.length, true); out.set(pcm, 44);
+  return out;
+}
+
 /* The delivery direction, counted as it is typed. Over the cap the Test
    button explains itself rather than offering a press that trims silently. */
 function syncTtsCount(){
@@ -1387,6 +1398,7 @@ $('ttssay').addEventListener('click', async ()=>{
   const text = $('ttsword').value.trim() || 'fealty';
   btn.disabled = true; btn.classList.add('loading'); btn.setAttribute('aria-busy','true');
   btn.textContent = 'Saying…';
+  const t0 = performance.now();
   /* Spoken here, in the Voice section — not in Enrichment's shared line. */
   say('ttsnote','Saying \u201c' + text + '\u201d…');
   try{
@@ -1401,15 +1413,42 @@ $('ttssay').addEventListener('click', async ()=>{
       let said = ''; try{ said = (await r.json())?.error || ''; }catch(_){}
       throw new Error(said || ('it answered ' + r.status));
     }
-    /* The gateway names the type: WAV from a Realtime model, MP3 from /audio/speech. */
-    const type = (r.headers.get('Content-Type') || 'audio/mpeg').split(';')[0];
-    const url = URL.createObjectURL(new Blob([await r.arrayBuffer()], {type}));
+    /* A Realtime voice now arrives as a stream of bare sound, so readers hear the first word
+       while the rest is still being made. Read here whole and given a WAV header, because the
+       point of this button is to hear the whole word; but the moment the first piece arrived
+       is noted, since that is when a reader would have started hearing it. */
+    const full = (r.headers.get('Content-Type') || 'audio/mpeg');
+    const type = full.split(';')[0];
+    const reader = r.body.getReader(), parts = [];
+    let first = 0;
+    for(;;){
+      const {value, done} = await reader.read();
+      if(done) break;
+      if(!first) first = performance.now();
+      parts.push(value);
+    }
+    const end = performance.now();
+    let bytes = new Uint8Array(parts.reduce((n,p)=>n+p.length,0));
+    { let o = 0; for(const p of parts){ bytes.set(p, o); o += p.length; } }
+    if(type === 'audio/pcm') bytes = pcmWav(bytes, parseInt((/rate=(\d+)/.exec(full)||[])[1],10) || 24000);
+    const url = URL.createObjectURL(new Blob([bytes], {type: type === 'audio/pcm' ? 'audio/wav' : type}));
     await new Audio(url).play();
     /* Folded away on success only. A failure leaves it open with the word still in it,
        because the next thing wanted is another go, not to find the button again. */
     showTester(false);
     await refresh();
-    /* refresh() repaints the Voice note with the new "Last tested" stamp. */
+    /* refresh() repaints the Voice note with the new "Last tested" stamp; the timing goes
+       after it. Server-Timing splits the wait: ours (who is asking, settings, key) and the
+       voice's (from asking OpenAI to its first piece of sound). */
+    const st = {};
+    (r.headers.get('Server-Timing') || '').split(',').forEach(x=>{
+      const m = /^\s*(\w+);dur=([\d.]+)/.exec(x); if(m) st[m[1]] = +m[2]; });
+    const sec = ms => (ms / 1000).toFixed(1) + ' s';
+    if(type === 'audio/pcm' && first){
+      say('ttsnote', $('ttsnote').textContent + ' · Readers would hear it after ' + sec(first - t0)
+        + (st.gateway != null ? ' (ours ' + sec(st.gateway) + ', the voice ' + sec(st.voice) + ')' : '')
+        + '; the whole word took ' + sec(end - t0) + '.');
+    }
   }catch(e){ say('ttsnote','The voice did not answer — '+e.message,'bad'); }
   finally{
     /* Re-enabled explicitly. This used to read the Engine select, and when that select went

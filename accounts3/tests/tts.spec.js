@@ -200,3 +200,140 @@ test('audio kept for the retired voice is cleared', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => caches.has('tts-v2')),
     { message: 'the old voice store is still there' }).toBe(false);
 });
+
+/* ---- streamed words ------------------------------------------------------------------
+   The gateway answers a Realtime voice with bare PCM, piece by piece, as OpenAI makes it.
+   Here the network is a stream the test feeds by hand, and Web Audio is a recorder, so
+   what is checked is when each piece is scheduled, not what it sounds like. */
+async function withStream(page) {
+  await page.addInitScript(() => {
+    window.__starts = []; window.__stopped = 0; window.__sent = []; window.__os = 0;
+    class FakeCtx {
+      constructor() { this.currentTime = 0; this.state = 'running'; this.destination = {}; }
+      resume() {}
+      createBuffer(ch, n, hz) { const d = new Float32Array(n); return { duration: n / hz, length: n, getChannelData: () => d }; }
+      createBufferSource() {
+        const s = { buffer: null, connect() {}, start(at) { window.__starts.push({ at, n: s.buffer.length, first: s.buffer.getChannelData(0)[0] }); }, stop() { window.__stopped++; } };
+        return s;
+      }
+    }
+    window.AudioContext = FakeCtx;
+    const _fetch = window.fetch;
+    window.fetch = function (url, opts) {
+      if (!String(url).includes('/functions/v1/speak')) return _fetch.call(this, url, opts);
+      window.__sent.push(JSON.parse(opts.body));
+      const body = new ReadableStream({ start(c) { window.__ctl = c; } });
+      return Promise.resolve(new Response(body, { status: 200, headers: { 'Content-Type': 'audio/pcm;rate=24000' } }));
+    };
+    const proto = window.HTMLAudioElement.prototype;
+    window.__played = [];
+    proto.play = function () { window.__played.push({ rate: this.playbackRate }); return Promise.resolve(); };
+  });
+  await stock(page);
+  await page.evaluate(() => {
+    testSession = async () => ({ access_token: 'test' });
+    aiVoice = 'cedar';
+    speakOS = () => { window.__os++; };
+  });
+}
+const tick = (page, ms = 30) => page.waitForTimeout(ms);
+
+/* Fault: the pause before every new word. The booklet waited for the whole file, after the
+   gateway had waited for the whole sentence. The first piece must sound while the rest is
+   still on its way, and pieces split mid-sample by the network must join, not click. */
+test('a streamed word starts at its first piece and joins the pieces without a gap', async ({ page }) => {
+  await withStream(page);
+  await page.evaluate(() => {
+    window.__btn = document.createElement('button'); document.body.appendChild(window.__btn);
+    window.__done = speakCloud('fealty', window.__btn);
+  });
+  await tick(page);
+  /* Three bytes: one whole sample (0x4000 = 0.5) and half of the next. */
+  await page.evaluate(() => window.__ctl.enqueue(new Uint8Array([0x00, 0x40, 0x00])));
+  await tick(page);
+  const early = await page.evaluate(() => ({ starts: window.__starts.length, speaking: window.__btn.classList.contains('speaking') }));
+  expect(early.starts, 'nothing sounded until the whole word arrived').toBe(1);
+  expect(early.speaking, 'the button did not show speaking at the first sound').toBe(true);
+  await page.evaluate(() => { window.__ctl.enqueue(new Uint8Array([0x40, 0x00, 0xC0])); window.__ctl.close(); });
+  const r = await page.evaluate(async () => {
+    await window.__done;
+    const c = await caches.open('tts-v3');
+    const [hit] = await c.matchAll();
+    return { starts: window.__starts, sent: window.__sent[0],
+      mark: hit && hit.headers.get('X-Play-Rate'), size: hit && (await hit.arrayBuffer()).byteLength,
+      speaking: window.__btn.classList.contains('speaking') };
+  });
+  expect(r.starts.map((s) => s.n), 'a sample split across two pieces was lost or doubled').toEqual([1, 2]);
+  expect(r.starts[1].first, 'the split sample was put back together wrong').toBeCloseTo(0.5, 5);
+  expect(r.starts[1].at, 'the second piece does not start where the first ends').toBeCloseTo(r.starts[0].at + 1 / 24000, 6);
+  expect(r.sent.rate, "the reader's speed was not asked for").toBe(0.9);
+  expect(r.mark, 'kept without saying it is already at speed').toBe('1');
+  expect(r.size, 'kept copy is not the whole word as a WAV').toBe(44 + 6);
+  expect(r.speaking, 'still showing speaking after the word ended').toBe(false);
+});
+
+/* Fault: a word made at the reader's speed, slowed again on replay, plays at 0.81; and a word
+   kept before streaming, made at ordinary speed, must still be slowed. */
+test('a kept word plays at the speed it needs: streamed as it is, older ones slowed', async ({ page }) => {
+  await withStream(page);
+  const r = await page.evaluate(async () => {
+    const c = await caches.open('tts-v3');
+    const key = (t) => '/__tts__/v3/cedar/0.9/' + ttsHash(t);
+    await c.put(key('new'), new Response(new Uint8Array(4), { headers: { 'Content-Type': 'audio/wav', 'X-Play-Rate': '1' } }));
+    await c.put(key('old'), new Response(new Uint8Array(4), { headers: { 'Content-Type': 'audio/wav' } }));
+    const b = document.createElement('button'); document.body.appendChild(b);
+    await speakCloud('new', b); stopSpeech(); current = null;
+    await speakCloud('old', b); stopSpeech(); current = null;
+    return { rates: window.__played.map((p) => p.rate), fetched: window.__sent.length };
+  });
+  expect(r.fetched, 'a kept word went back to the network').toBe(0);
+  expect(r.rates).toEqual([1, 0.9]);
+});
+
+/* Faults: a break before any sound must let the device read the word; a break after sound
+   must not read it a second time from the top, and must keep nothing of the half. */
+test('a stream that breaks: before sound the device reads it, after sound nothing is kept', async ({ page }) => {
+  await withStream(page);
+  const before = await page.evaluate(async () => {
+    const b = document.createElement('button'); document.body.appendChild(b);
+    const p = speakCloud('one', b);
+    await new Promise((r) => setTimeout(r, 30));
+    window.__ctl.error(new Error('cut'));
+    await p;
+    return window.__os;
+  });
+  expect(before, 'the device voice did not take over').toBe(1);
+  const after = await page.evaluate(async () => {
+    const b = document.createElement('button'); document.body.appendChild(b);
+    const p = speakCloud('two', b);
+    await new Promise((r) => setTimeout(r, 30));
+    window.__ctl.enqueue(new Uint8Array([0, 0, 0, 0]));
+    await new Promise((r) => setTimeout(r, 30));
+    window.__ctl.error(new Error('cut'));
+    await p;
+    const c = await caches.open('tts-v3');
+    return { os: window.__os, kept: (await c.keys()).length, speaking: b.classList.contains('speaking') };
+  });
+  expect(after.os, 'the device read it again after the voice had begun').toBe(1);
+  expect(after.kept, 'half a word was kept for every replay').toBe(0);
+  expect(after.speaking).toBe(false);
+});
+
+/* Fault: tapping another word while one streams left the first one talking underneath. */
+test('a second tap stops a streamed word, and keeps nothing of it', async ({ page }) => {
+  await withStream(page);
+  const r = await page.evaluate(async () => {
+    const b = document.createElement('button'); document.body.appendChild(b);
+    const p = speakCloud('three', b);
+    await new Promise((res) => setTimeout(res, 30));
+    window.__ctl.enqueue(new Uint8Array([0, 0, 0, 0]));
+    await new Promise((res) => setTimeout(res, 30));
+    stopSpeech(); current = null;
+    await p;
+    const c = await caches.open('tts-v3');
+    return { stopped: window.__stopped, kept: (await c.keys()).length, playing: aiPlaying };
+  });
+  expect(r.stopped, 'the scheduled sound was not stopped').toBe(1);
+  expect(r.kept).toBe(0);
+  expect(r.playing).toBe(null);
+});

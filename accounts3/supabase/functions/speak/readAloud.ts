@@ -70,6 +70,11 @@ export type ReadAloud = {
   text: string;
   style?: string;       // the administrator's delivery instructions
   timeoutMs?: number;
+  speed?: number;       // the reader's reading speed, from speedFor()
+  // Each piece of sound as it arrives, before the whole is known to be good. For streaming:
+  // the reader hears the first word while the rest is still being made. Without it the
+  // caller waited for the whole sentence, and then the booklet waited for the whole file.
+  onAudio?: (pcm: Uint8Array) => void;
 };
 
 export type Spoken = {
@@ -82,6 +87,53 @@ export type Spoken = {
 // characters, a little over two minutes read aloud, which is under three thousand tokens. A
 // ceiling above that bounds what one call can spend if the model ever starts talking.
 const MAX_OUTPUT_TOKENS = 4096;
+
+// The reader's speed, as OpenAI's own setting rather than the booklet slowing the file. A
+// stream is played piece by piece through the Web Audio API, which can only slow sound by
+// lowering its pitch; OpenAI applies speed after making the sound (its docs: a
+// post-processing adjustment). Only the booklet's four speeds are passed through; anything
+// else is ordinary speed, so a forged value cannot ask for something odd.
+export const SPEEDS = [0.6, 0.75, 0.9, 1];
+export function speedFor(x: unknown): number {
+  return typeof x === 'number' && SPEEDS.includes(x) ? x : 1;
+}
+
+// Starts `run` and answers as soon as it has made a sound: with a stream the caller can hand
+// to a reader at once, carrying every piece `run` produces from then on. Answers with the
+// failure instead if `run` fails before any sound, so the caller can still say no in the
+// ordinary way and the booklet can fall back to the device voice. `after` and `failed` run
+// before the stream ends, so a log row or a tested mark is written before the reader's side
+// learns the sound is complete.
+//
+// A failure after sound has started can no longer be a refusal: half the sentence has been
+// heard. The stream is broken instead, and the booklet keeps nothing of it. The old rule —
+// a cut-off answer is worse than the device voice reading all of it — now holds only until
+// the first piece; the alternative was to wait for the whole, which is the wait being removed.
+export function firstSound(
+  run: (onAudio: (pcm: Uint8Array) => void) => Promise<Spoken>,
+  after?: (s: Spoken) => Promise<void>,
+  failed?: (e: Error) => Promise<void>,
+): Promise<ReadableStream<Uint8Array>> {
+  let ctl!: ReadableStreamDefaultController<Uint8Array>;
+  const stream = new ReadableStream<Uint8Array>({ start(c) { ctl = c; } });
+  return new Promise((resolve, reject) => {
+    let started = false;
+    run((pcm) => {
+      if (!started) { started = true; resolve(stream); }
+      // A reader who has moved on has cancelled the stream; the rest is simply not wanted.
+      try { ctl.enqueue(pcm); } catch { /* cancelled */ }
+    }).then(async (s) => {
+      try { await after?.(s); } catch { /* never fails the sound */ }
+      if (!started) return reject(new Error('the voice answered with no sound'));
+      try { ctl.close(); } catch { /* cancelled */ }
+    }, async (e) => {
+      const err = e instanceof Error ? e : new Error(String(e));
+      try { await failed?.(err); } catch { /* ignore */ }
+      if (!started) return reject(err);
+      try { ctl.error(err); } catch { /* cancelled */ }
+    });
+  });
+}
 
 export function readAloud(o: ReadAloud): Promise<Spoken> {
   return new Promise((resolve, reject) => {
@@ -115,7 +167,11 @@ export function readAloud(o: ReadAloud): Promise<Spoken> {
           instructions: instructionsFor(o.style ?? ''),
           output_modalities: ['audio'],
           max_output_tokens: MAX_OUTPUT_TOKENS,
-          audio: { output: { voice: o.voice, format: { type: 'audio/pcm', rate: RATE } } },
+          audio: { output: {
+            voice: o.voice, format: { type: 'audio/pcm', rate: RATE },
+            // Left out at ordinary speed, so a session that has always worked is sent as it was.
+            ...(o.speed && o.speed !== 1 ? { speed: o.speed } : {}),
+          } },
         },
       });
       send({
@@ -129,9 +185,12 @@ export function readAloud(o: ReadAloud): Promise<Spoken> {
       let e: any;
       try { e = JSON.parse(String(m.data)); } catch { return; }
       switch (e.type) {
-        case 'response.output_audio.delta':
-          chunks.push(fromBase64(e.delta));
+        case 'response.output_audio.delta': {
+          const pcm = fromBase64(e.delta);
+          chunks.push(pcm);
+          try { o.onAudio?.(pcm); } catch { /* a listener's fault is not the voice's */ }
           break;
+        }
         case 'response.output_audio_transcript.delta':
           said += e.delta;
           break;

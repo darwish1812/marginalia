@@ -921,7 +921,7 @@ changes, and a banner comment is not. Search for the name.
 |---|---|
 | **accounts** | The two Supabase constants, the `ACCOUNTS` flag, `FN_BASE`, the client, and the globals `FIELDS`, `W`, `SEED`, `CORRECTIONS`. |
 | **faults** | `VERSION`, `fault()`, and the two window listeners. Writes what broke to the `faults` table: uncaught errors, unhandled rejections, the two sync failures the reader is already shown, and a booklet that would not open. Signed in only, twelve rows a session, deduplicated, and never a word of anybody's content. Never throws and never blocks: a reporter that can break the app is a second fault, not a first. |
-| **speech** | Voice discovery and filtering, the remembered choice, rate, and `speak()`. `refreshVoices()` re-reads the list when the app returns to the front and when You opens — it was read twice in the life of a page, which is not enough on a phone that downloads voices and resumes rather than reloads. `pickVoice()` also has to call `showVoiceRow(true)`: the row only ever knew how to take itself away, and Chrome answers the first `getVoices()` with an empty list, so the row hid itself during load and stayed hidden for the life of the page while `refreshVoices()` refilled a `<select>` nobody could see. Degrades to nothing where `speechSynthesis` is absent. When the administrator enables the voice, `speak()` hands off to `speakCloud()`: audio through the `speak` function, labelled with the type the server sends (WAV from a Realtime model, MP3 from `/audio/speech`), cached in `tts-v3` per text, voice and rate, played on one shared `<audio>` element with the same toggle-and-`.speaking` contract, and the reader's OpenAI voice is their own choice kept in `vocab-voice-ai`. |
+| **speech** | Voice discovery and filtering, the remembered choice, rate, and `speak()`. `refreshVoices()` re-reads the list when the app returns to the front and when You opens — it was read twice in the life of a page, which is not enough on a phone that downloads voices and resumes rather than reloads. `pickVoice()` also has to call `showVoiceRow(true)`: the row only ever knew how to take itself away, and Chrome answers the first `getVoices()` with an empty list, so the row hid itself during load and stayed hidden for the life of the page while `refreshVoices()` refilled a `<select>` nobody could see. Degrades to nothing where `speechSynthesis` is absent. When the administrator enables the voice, `speak()` hands off to `speakCloud()`: audio through the `speak` function — a Realtime voice streamed and played piece by piece through Web Audio (`aiStream`), MP3 from `/audio/speech` played whole — cached in `tts-v3` per text, voice and rate with an `X-Play-Rate` mark saying whether it is already at speed, replayed on one shared `<audio>` element with the same toggle-and-`.speaking` contract, and the reader's OpenAI voice is their own choice kept in `vocab-voice-ai`. |
 | **You, where the panel is narrow** | `isPhone()`, `ctlLabel()`, `relabel()`, `youCard()`, `youDescribe()`. Below 1024px the settings panel is a card and three open groups of one-line rows; the stylesheet draws it and this does the three things a stylesheet cannot — one control name in two lengths, the card's contents, and the hidden reasons kept reachable through `aria-describedby`. The width lives in `narrowQuery()` and must match the media query. |
 | **render** | `esc()`, `posTags()`, `render()`, and the ink index. Rebuilds the whole book from `W`. |
 | **what is on the page** | `applyFilters()`, `markFilter`, `fieldFilter`, and the `.seg` control. The single owner of card `display`: the search text, the ✓ filter and the chosen field, answered together. |
@@ -1116,8 +1116,36 @@ streams, and closes. What that cost, and what was decided:
   none, and 7 from an earlier draft of the rule. A question and an instruction were among
   them, and every read was word for word by the model's own transcript. That is a sample,
   not a guarantee; a slip once in hundreds would not have shown.
-- **WAV, not MP3.** Realtime gives 16-bit PCM at 24 kHz and nothing compressed, so `speak`
-  wraps it in a WAV header and says `audio/wav`. About 48 KB a second against roughly 8 for
+- **Streamed, not whole (December 2026).** This section first said `speak` collects the
+  audio and sends a WAV, and that design was the pause the owner heard before every new
+  word: the gateway waited for the whole sentence, then the booklet waited for the whole
+  file, while OpenAI's own demo started speaking at once. Now `speak` answers at OpenAI's
+  first piece of sound (`firstSound` in `readAloud.ts`) and passes each piece on as bare
+  PCM (`audio/pcm;rate=24000`); the booklet plays them through the Web Audio API as they
+  come, each scheduled where the last ends, and keeps the whole as a WAV once it has ended.
+  The gateway's three start-up lookups (who is asking, settings, key) also run together now,
+  where they were five round trips in a row. What this costs:
+  - *Speed moved to OpenAI.* Web Audio can only slow a stream by lowering its pitch, so the
+    reader's speed (0.6, 0.75, 0.9 or 1; anything else is 1) is sent and asked of OpenAI as
+    `session.audio.output.speed`, which its own type definitions call a post-processing
+    adjustment. A word made that way is kept marked `X-Play-Rate: 1`; words kept before
+    have no mark and are still slowed on the device, so nothing already heard is fetched
+    again. **Not verified:** how OpenAI's slowing sounds. Its documentation says nothing
+    about pitch, and readers default to 0.9.
+  - *A cut-off answer is now half heard.* The old rule — a sentence cut short is worse than
+    the device reading all of it — holds only until the first piece. A failure before then
+    is still a refusal and the device reads the word; after it the stream breaks, the voice
+    stops short, nothing is kept, and the device does not start again from the top.
+  - *iPhone.* The AudioContext is woken inside the tap, because Safari will not start one
+    later. **Not verified on a device:** that, and whether the ring/silent switch mutes
+    Web Audio where it did not mute the old `<audio>` element.
+  - A reader who taps away mid-word stops the sound, but the gateway's connection to
+    OpenAI runs on to the end of the word; it is paid for either way.
+  - The console's Test voice reads the stream whole and says how soon a reader would have
+    heard it, split by `Server-Timing` into ours and the voice's. **Not measured yet:**
+    the wait before and after; that line is how to measure it.
+- **WAV, not MP3.** Realtime gives 16-bit PCM at 24 kHz and nothing compressed, so the
+  booklet keeps it in a WAV header as `audio/wav`. About 48 KB a second against roughly 8 for
   the MP3 it replaces. The booklet and the console now take the type from the response
   rather than assuming MP3, and the booklet's store moved to `tts-v3` (clearing `tts-v2`) so a
   reader does not hear the old voice on words already played and the new one on the rest.
@@ -1269,7 +1297,7 @@ day's spoken tests can be counted apart from words read out.
 |---|---|---|
 | `enrich` | `GET/POST /me`, `POST /run` | any reader |
 | | `GET/POST /admin/config`, `POST /admin/capability`, `GET /admin/errors`, `POST /admin/provider/{delete,models,forget-key}` | administrators |
-| `speak` | `POST /` — audio for a word or a sentence: WAV from a Realtime model, MP3 from an `/audio/speech` one | any reader |
+| `speak` | `POST /` — audio for a word or a sentence: streamed bare PCM from a Realtime model, at the reader's `rate`; MP3 from an `/audio/speech` one | any reader |
 | | `POST /aloud` — a 60-second pass for a spoken test on up to eight cards | any reader |
 | | `POST /test` — the same, and marks the voice tested | administrators |
 | `delete-account` | the one irreversible thing a reader can do to themselves | the reader |

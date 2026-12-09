@@ -2311,6 +2311,8 @@ let aiVoice = null;
 try{ aiVoice = localStorage.getItem(AIKEY) || null; }catch(e){}
 if(aiVoice && !AI_VOICES.includes(aiVoice)) aiVoice = null;
 let aiAudio = null;
+/* A word being streamed: its sources, and how to stop them. See aiStream() below. */
+let aiPlaying = null;
 /* Seam for the suite, which has no account backend and therefore no session:
    tests lend one by assigning testSession; production never sets it, and the
    real path below stays exactly what ships. */
@@ -2475,6 +2477,7 @@ function speakOS(text, btn){
 function stopSpeech(){
   try{ speechSynthesis.cancel(); }catch(e){}
   if(aiAudio){ try{ aiAudio.pause(); }catch(e){} }
+  if(aiPlaying){ aiPlaying.stop(); aiPlaying = null; }
   if(current){ current.classList.remove('speaking'); current.classList.remove('loading'); try{ current.removeAttribute('aria-busy'); }catch(e){} }
 }
 async function cloudSession(){
@@ -2499,38 +2502,135 @@ function ttsHash(s){
    already played and the new one on the rest. The v2 store is cleared below. */
 const TTS_STORE = 'tts-v3';
 try{ caches.delete('tts-v2').catch(()=>{}); }catch(e){ /* no Cache Storage here */ }
-async function cloudUrl(text, voice, rate){
-  const key = '/__tts__/v3/' + voice + '/' + rate + '/' + ttsHash(text);
+/* A word already heard, from the store. `playRate` is how fast to play it: a word kept before
+   the voice was streamed was made at ordinary speed and slowed here, so it carries no mark and
+   still plays at the reader's rate; a streamed word was made at that speed by OpenAI and is
+   marked to play as it is. Without the mark a reader at 0.9 would have heard every new word at
+   0.9 twice over, 0.81, and every word kept from before at ordinary speed. */
+async function cloudHit(key, rate){
   try{
     const c = await caches.open(TTS_STORE);
     const hit = await c.match(key);
-    if(hit) return URL.createObjectURL(await hit.blob());
-  }catch(e){ /* no cache, no problem — fetch direct */ }
+    if(!hit) return null;
+    const mark = parseFloat(hit.headers.get('X-Play-Rate'));
+    return { url: URL.createObjectURL(await hit.blob()), playRate: mark > 0 ? mark : rate };
+  }catch(e){ return null; /* no cache, no problem — fetch direct */ }
+}
+async function cloudKeep(key, bytes, type, playRate){
+  try{
+    const c = await caches.open(TTS_STORE);
+    await c.put(key, new Response(bytes, {headers:{'Content-Type':type, 'X-Play-Rate':String(playRate)}}));
+  }catch(e){ /* caching is a kindness, not a promise */ }
+}
+async function cloudAsk(text, voice, rate){
   const session = await cloudSession();
   if(!session) throw new Error('signed out');
   const r = await fetch(FN_BASE + '/functions/v1/speak', {
     method:'POST',
     headers:{Authorization:'Bearer '+session.access_token, 'Content-Type':'application/json'},
-    body: JSON.stringify({text, voice}),
+    /* The rate goes too: a streamed word is made at the reader's speed by OpenAI, because the
+       only way to slow a stream here would lower its pitch. */
+    body: JSON.stringify({text, voice, rate}),
   });
   if(!r.ok) throw new Error('it answered ' + r.status);
-  const bytes = await r.arrayBuffer();
-  /* The type comes from the server, not from here. It used to be written as MP3, which
-     stopped being true when the voice moved to a model that only gives WAV; a WAV
-     labelled MP3 is a gamble on the browser sniffing it, and Safari is the one that may
-     not. MP3 is still the guess when no type comes back. */
-  const type = (r.headers.get('Content-Type') || 'audio/mpeg').split(';')[0];
-  try{
-    const c = await caches.open(TTS_STORE);
-    await c.put(key, new Response(bytes, {headers:{'Content-Type':type}}));
-  }catch(e){ /* caching is a kindness, not a promise */ }
-  return URL.createObjectURL(new Blob([bytes], {type}));
+  return r;
 }
+
+/* One AudioContext for the page, made or woken inside the tap: iPhone Safari will not let one
+   start sound outside a tap, and the tap is gone by the time the network answers. */
+let aiCtx = null;
+function aiAudioCtx(){
+  try{
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if(!AC) return null;
+    aiCtx = aiCtx || new AC();
+    if(aiCtx.state === 'suspended') aiCtx.resume();
+    return aiCtx;
+  }catch(e){ return null; }
+}
+
+/* 16-bit little-endian PCM to the floats Web Audio plays. `bytes` is whole samples only; the
+   caller carries an odd trailing byte into the next piece, because the network splits the
+   stream wherever it likes, and a sample cut in half is a click. */
+function pcmFloats(bytes){
+  const n = bytes.length >> 1, out = new Float32Array(n);
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, n * 2);
+  for(let i = 0; i < n; i++) out[i] = dv.getInt16(i * 2, true) / 32768;
+  return out;
+}
+/* The same WAV header the gateway used to write, so a streamed word can be kept and played
+   back from the store like any other. */
+function pcmWav(pcm, hz){
+  const out = new Uint8Array(44 + pcm.length), dv = new DataView(out.buffer);
+  const tag = (at, t)=>{ for(let i=0;i<4;i++) out[at+i] = t.charCodeAt(i); };
+  tag(0,'RIFF'); dv.setUint32(4, 36 + pcm.length, true); tag(8,'WAVE'); tag(12,'fmt ');
+  dv.setUint32(16,16,true); dv.setUint16(20,1,true); dv.setUint16(22,1,true);
+  dv.setUint32(24,hz,true); dv.setUint32(28,hz*2,true); dv.setUint16(32,2,true); dv.setUint16(34,16,true);
+  tag(36,'data'); dv.setUint32(40, pcm.length, true); out.set(pcm, 44);
+  return out;
+}
+
+/* Plays a streamed word piece by piece, as the gateway passes it on. This is the fix for the
+   pause before every new word: the booklet used to wait for the whole file, after the gateway
+   had waited for the whole sentence. Each piece is scheduled to start where the last one ends,
+   so they join without a gap; a piece that arrives late starts as soon as it can.
+
+   Resolves with the whole of it once the stream has ended and the last piece has played, or
+   with null if it was stopped. Rejects if the stream breaks — and `heard` says whether any
+   sound had started, because before that the device voice can still read the word, and after
+   it a second reading would be stranger than a short one. */
+async function aiStream(res, ctx, onFirst){
+  const hz = parseInt((/rate=(\d+)/.exec(res.headers.get('Content-Type') || '') || [])[1], 10) || 24000;
+  const reader = res.body.getReader();
+  const parts = [], srcs = [];
+  let carry = null, at = 0, heard = false, stopped = false;
+  /* The lead before the first piece: enough to absorb a late second piece without a gap. */
+  const LEAD = 0.08;
+  const me = { stop(){ stopped = true; try{ reader.cancel(); }catch(e){}
+    srcs.forEach(src=>{ try{ src.stop(); }catch(e){} }); } };
+  aiPlaying = me;
+  try{
+    for(;;){
+      const { value, done } = await reader.read();
+      if(stopped) return null;
+      if(done) break;
+      parts.push(value);
+      let bytes = value;
+      if(carry){ bytes = new Uint8Array(carry.length + value.length); bytes.set(carry); bytes.set(value, carry.length); }
+      const whole = bytes.length & ~1;
+      carry = whole < bytes.length ? bytes.slice(whole) : null;
+      if(!whole) continue;
+      const f = pcmFloats(bytes.subarray(0, whole));
+      const buf = ctx.createBuffer(1, f.length, hz);
+      buf.getChannelData(0).set(f);
+      const src = ctx.createBufferSource();
+      src.buffer = buf; src.connect(ctx.destination);
+      if(!heard){ at = ctx.currentTime + LEAD; heard = true; onFirst(); }
+      else if(at < ctx.currentTime) at = ctx.currentTime + 0.02;
+      src.start(at); at += buf.duration; srcs.push(src);
+    }
+  }catch(e){
+    me.stop(); if(aiPlaying === me) aiPlaying = null;
+    e.heard = heard; throw e;
+  }
+  /* Wait for the last piece to finish before calling the word done, so the button stops
+     showing "speaking" when the sound does and not when the download does. */
+  const left = Math.max(0, at - ctx.currentTime);
+  await new Promise(r=>setTimeout(r, left * 1000));
+  if(stopped) return null;
+  if(aiPlaying === me) aiPlaying = null;
+  const pcm = new Uint8Array(parts.reduce((n,p)=>n+p.length, 0));
+  let o = 0; for(const p of parts){ pcm.set(p, o); o += p.length; }
+  return pcmWav(pcm, hz);
+}
+
 async function speakCloud(text, btn){
   /* The server says no to the same shapes; asking anyway would spend a request
      to hear it. Anything the gateway would refuse goes straight to the device. */
   if(!text || !aiVoice || text.length > 2000 || /[<>]/.test(text)){ speakOS(text, btn); return; }
   current = btn;
+  /* Woken now, inside the tap, or iPhone Safari keeps it silent. */
+  const ctx = aiAudioCtx();
   /* Loading shows only when the fetch is actually slow: cache hits resolve
      before the delay and go straight to speaking with no flash. */
   const show = ()=>{ if(current !== btn || !btn) return;
@@ -2541,17 +2641,58 @@ async function speakCloud(text, btn){
       try{ btn.removeAttribute('aria-busy'); }catch(e){} } };
   const clear = ()=>{ unmark(); if(current===btn) current = null; };
   const play = ()=>{ clearTimeout(timer);
-    if(btn){ btn.classList.remove('loading'); btn.classList.add('speaking'); } };
-  try{
-    const url = await cloudUrl(text, aiVoice, rate);
-    if(current !== btn){ clearTimeout(timer); return; }   // stopped while fetching
+    if(btn){ btn.classList.remove('loading'); btn.classList.add('speaking'); try{ btn.removeAttribute('aria-busy'); }catch(e){} } };
+  const playUrl = async (url, playRate)=>{
     stopAudioOnly();
     aiAudio = aiAudio || new Audio();
-    aiAudio.src = url; aiAudio.playbackRate = rate;
+    aiAudio.src = url; aiAudio.playbackRate = playRate;
     aiAudio.onended = aiAudio.onerror = ()=>clear();
     play();
     await aiAudio.play();
-  }catch(e){ clear(); speakOS(text, btn); }
+  };
+  const key = '/__tts__/v3/' + aiVoice + '/' + rate + '/' + ttsHash(text);
+  let heard = false;
+  try{
+    const hit = await cloudHit(key, rate);
+    if(hit){
+      if(current !== btn){ clearTimeout(timer); return; }
+      await playUrl(hit.url, hit.playRate); return;
+    }
+    const r = await cloudAsk(text, aiVoice, rate);
+    if(current !== btn){ clearTimeout(timer); try{ r.body && r.body.cancel(); }catch(e){} return; }
+    const type = (r.headers.get('Content-Type') || 'audio/mpeg').split(';')[0];
+    if(type === 'audio/pcm' && ctx && r.body){
+      stopAudioOnly();
+      const wavBytes = await aiStream(r, ctx, ()=>{ heard = true; if(current === btn) play(); });
+      if(!wavBytes) return;                       // stopped by another tap
+      /* Made at the reader's speed, so it is kept marked to play as it is. */
+      await cloudKeep(key, wavBytes, 'audio/wav', 1);
+      clear();
+      return;
+    }
+    if(type === 'audio/pcm'){
+      /* A stream this device cannot play piece by piece: take it whole. Made at speed. */
+      const pcm = new Uint8Array(await r.arrayBuffer());
+      const hz = parseInt((/rate=(\d+)/.exec(r.headers.get('Content-Type') || '') || [])[1], 10) || 24000;
+      const wav = pcmWav(pcm, hz);
+      await cloudKeep(key, wav, 'audio/wav', 1);
+      if(current !== btn){ clearTimeout(timer); return; }
+      await playUrl(URL.createObjectURL(new Blob([wav], {type:'audio/wav'})), 1);
+      return;
+    }
+    /* A whole file — MP3 from a provider without a Realtime model, made at ordinary speed and
+       slowed here. The type comes from the server, not from here: a WAV labelled MP3 is a
+       gamble on the browser sniffing it, and Safari is the one that may not. */
+    const bytes = await r.arrayBuffer();
+    await cloudKeep(key, bytes, type, rate);
+    if(current !== btn){ clearTimeout(timer); return; }
+    await playUrl(URL.createObjectURL(new Blob([bytes], {type})), rate);
+  }catch(e){
+    clear();
+    /* Once a word has started in the voice, the device saying it again from the top would be
+       stranger than the voice stopping short. Before that, the device reads it. */
+    if(!heard && !(e && e.heard)) speakOS(text, btn);
+  }
 }
 function stopAudioOnly(){
   if(aiAudio){ try{ aiAudio.pause(); }catch(e){} }

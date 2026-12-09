@@ -6,7 +6,7 @@
 
 import { assert, assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@1';
 import {
-  instructionsFor, isRealtime, READ_RULE, readAloud, realtimeUrl,
+  firstSound, instructionsFor, isRealtime, READ_RULE, readAloud, realtimeUrl, speedFor,
 } from '../supabase/functions/speak/readAloud.ts';
 import { VOICES, voiceFor } from '../supabase/functions/speak/voices.ts';
 
@@ -160,4 +160,82 @@ Deno.test('a voice that no longer exists becomes the default, and only listed na
   assertEquals(voiceFor('nova', { tts_voice: 'nova' }), 'cedar', 'a retired default was passed on');
   assertEquals(voiceFor('<b>', null), 'cedar');
   for (const v of ['fable', 'onyx', 'nova']) assert(!VOICES.has(v), v + ' is still listed');
+});
+
+// ---- streaming ---------------------------------------------------------------------------
+
+// Fault: the gateway waited for the whole sentence before sending a byte, which was the pause
+// before every new word. Each piece must reach the listener as it arrives, before the end.
+Deno.test('each piece of sound reaches the listener before the answer is complete', async () => {
+  await withServer(onResponseCreate((send) => {
+    send({ type: 'response.output_audio.delta', delta: b64([1, 2]) });
+    setTimeout(() => {
+      send({ type: 'response.output_audio.delta', delta: b64([3, 4]) });
+      send({ type: 'response.done', response: { status: 'completed' } });
+    }, 150);
+  }), async (url) => {
+    const heard: number[][] = [];
+    let doneAt = 0, firstAt = 0;
+    await readAloud({ ...base, url, onAudio: (p) => { if (!firstAt) firstAt = Date.now(); heard.push([...p]); } })
+      .then(() => { doneAt = Date.now(); });
+    assertEquals(heard, [[1, 2], [3, 4]]);
+    assert(doneAt - firstAt >= 100, 'the first piece came only with the end');
+  });
+});
+
+// Fault: a stream played through Web Audio can only be slowed by lowering its pitch, so the
+// reader's speed has to be asked of OpenAI. And a forged value must not be passed on.
+Deno.test("the reader's speed is asked of OpenAI, and only the booklet's own speeds", async () => {
+  assertEquals([speedFor(0.6), speedFor(0.9), speedFor(1), speedFor(0.3), speedFor('0.9'), speedFor(undefined)],
+    [0.6, 0.9, 1, 1, 1, 1]);
+  for (const [speed, want] of [[0.75, 0.75], [1, undefined]] as const) {
+    await withServer(onResponseCreate((send) => {
+      send({ type: 'response.output_audio.delta', delta: b64([1, 2]) });
+      send({ type: 'response.done', response: { status: 'completed' } });
+    }), async (url, seen) => {
+      await readAloud({ ...base, url, speed });
+      const upd = seen.msgs.find((m) => m.type === 'session.update');
+      assertEquals(upd.session.audio.output.speed, want);
+    });
+  }
+});
+
+const spoken = { audio: new Uint8Array(), said: '', usage: null };
+const read = async (s: ReadableStream<Uint8Array>) => {
+  const out: number[] = []; const r = s.getReader();
+  for (;;) { const { value, done } = await r.read(); if (done) return out; out.push(...value); }
+};
+
+// Fault: the reply has to begin at the first sound, carry everything after it, and end only
+// once the log row (or the console's tested mark) has been written.
+Deno.test('a stream answers at the first sound and ends after the record is written', async () => {
+  const order: string[] = [];
+  let push!: (p: Uint8Array) => void, finish!: () => void;
+  const s = await firstSound(
+    (on) => new Promise((res) => { push = on; finish = () => res(spoken); on(new Uint8Array([1, 2])); }),
+    // Slow on purpose: a write that finishes at once would pass whether or not it is awaited.
+    async () => { await new Promise((r) => setTimeout(r, 30)); order.push('after'); },
+  );
+  push(new Uint8Array([3, 4]));
+  setTimeout(finish, 10);
+  const bytes = await read(s);
+  order.push('end');
+  assertEquals(bytes, [1, 2, 3, 4]);
+  assertEquals(order, ['after', 'end']);
+});
+
+// Fault: a failure before any sound must still be a plain refusal, so the booklet can use the
+// device voice; one after sound must break the stream, so the booklet keeps nothing of it.
+Deno.test('a failure before sound refuses; after sound it breaks the stream', async () => {
+  const logged: string[] = [];
+  await assertRejects(
+    () => firstSound(() => Promise.reject(new Error('no key')), undefined, async (e) => { logged.push(e.message); }),
+    Error, 'no key');
+  assertEquals(logged, ['no key']);
+
+  const s = await firstSound((on) => new Promise((_, rej) => {
+    on(new Uint8Array([1, 2]));
+    setTimeout(() => rej(new Error('stopped early')), 10);
+  }));
+  await assertRejects(() => read(s), Error, 'stopped early');
 });

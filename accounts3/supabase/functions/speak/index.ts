@@ -18,7 +18,7 @@
 // cap below is sentences, not chapters.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { isRealtime, readAloud, realtimeUrl } from './readAloud.ts';
+import { firstSound, isRealtime, RATE, readAloud, realtimeUrl, speedFor } from './readAloud.ts';
 import { voiceFor } from './voices.ts';
 import { cleanWords, PASS_SECONDS, PER_DAY, sessionFor } from './aloud.ts';
 
@@ -36,6 +36,9 @@ const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, content-type',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  // The timing below is for the console's voice test to show; a browser hides any header
+  // not named here from the page that asked.
+  'Access-Control-Expose-Headers': 'Server-Timing',
 };
 
 const json = (body: unknown, status = 200) =>
@@ -124,38 +127,85 @@ Deno.serve(async (req) => {
   // Deployed, the path is /functions/v1/speak/... ; served locally it is /speak/... .
   const route = url.pathname.replace(/^.*\/speak/, '') || '/';
 
-  const user = await caller(req);
+  // Who is asking, the settings and (when a word is to be spoken) the key are three separate
+  // lookups that need nothing from each other. They ran one after another, five round trips
+  // to the database before OpenAI was even called, on every word a reader tapped. The key is
+  // fetched before the caller is known, but nothing is done with it until they are.
+  const t0 = Date.now();
+  const speaking = (route === '/' || route === '/test') && req.method === 'POST';
+  const [user, { data: cfg }, early] = await Promise.all([
+    caller(req),
+    db.from('app_config').select('*').eq('app_id', APP_ID).maybeSingle(),
+    speaking ? ttsKey(null).catch((e) => ({ error: String(e) })) : Promise.resolve(null),
+  ]);
+  const tReady = Date.now();
   if (!user) return json({ error: 'not signed in' }, 401);
   const userId = user.id;
 
-  const { data: cfg } = await db.from('app_config').select('*').eq('app_id', APP_ID).maybeSingle();
+  // The delivery direction, written in the console's Voice block.
+  const instructions = String((cfg as any)?.tts_instructions ?? '').trim().slice(0, 1000);
 
-  // The OpenAI call itself, shared by both routes below. Throws with the
-  // upstream's own words; the caller decides what the failure means. Returns the
-  // bytes with their type, because the two paths below do not produce the same
-  // kind of file: a Realtime model gives WAV, /audio/speech gives MP3.
-  async function callSpeech(text: string, voice: string): Promise<{ bytes: ArrayBuffer; type: string }> {
-    const resolved = await ttsKey(cfg);
-    if ('error' in resolved) throw new Error(resolved.error);
-    // The delivery direction, written in the console's Voice block.
-    const instructions = String((cfg as any)?.tts_instructions ?? '').trim().slice(0, 1000);
-
-    // OpenAI's own speech models shut off on 6 January 2027, and the model named in their
-    // place is served only over a Realtime connection — see readAloud.ts. On that path the
-    // instructions are no longer optional taste: a fixed reading rule goes first and the
-    // console's text follows it as delivery only.
-    if (isRealtime(resolved.model)) {
-      const spoken = await readAloud({
-        url: realtimeUrl(resolved.endpoint, resolved.model),
-        key: resolved.key,
-        voice,
-        text,
-        style: instructions,
+  // One spoken answer, for both routes below. `done` runs once the whole of it has been
+  // made, before the reader's side hears that it is complete: it is how /test marks the voice
+  // tested only when the whole word came through.
+  //
+  // OpenAI's own speech models shut off on 6 January 2027, and the model named in their place
+  // is served only over a Realtime connection — see readAloud.ts. That path is streamed: the
+  // reply starts as soon as OpenAI makes its first piece of sound, as bare 16-bit PCM, and the
+  // booklet plays each piece as it comes. It used to wait here for the whole sentence, build a
+  // WAV, and send that; the booklet then waited for the whole file. That was the pause before
+  // every new word, and the reason OpenAI's own demo sounded so much quicker.
+  //
+  // Server-Timing says where the wait went: `gateway` is ours (who is asking, settings, key),
+  // `voice` is OpenAI's, from asking to the first piece of sound.
+  async function answer(text: string, voice: string, speed: number, done?: () => Promise<void>): Promise<Response> {
+    const chars = [...text].length;
+    let streamed = false;
+    try {
+      const resolved = early ?? await ttsKey(cfg);
+      if ('error' in resolved) throw new Error(resolved.error);
+      if (isRealtime(resolved.model)) {
+        streamed = true;
+        const tAsk = Date.now();
+        let tFirst = 0;
+        const stream = await firstSound(
+          (onAudio) => readAloud({
+            url: realtimeUrl(resolved.endpoint, resolved.model),
+            key: resolved.key, voice, text, style: instructions, speed,
+            onAudio: (pcm) => { if (!tFirst) tFirst = Date.now(); onAudio(pcm); },
+          }),
+          async () => { await logSpeech(chars, voice, null); await done?.(); },
+          async (e) => { await logSpeech(chars, voice, e.message); },
+        );
+        return new Response(stream, {
+          status: 200,
+          headers: {
+            ...CORS, 'Content-Type': `audio/pcm;rate=${RATE}`, 'Cache-Control': 'no-store',
+            'Server-Timing': `gateway;dur=${tAsk - t0}, voice;dur=${tFirst - tAsk}`,
+          },
+        });
+      }
+      // Any other model is read whole, at ordinary speed; the booklet slows it itself.
+      const audio = await callSpeech(resolved, text, voice);
+      await logSpeech(chars, voice, null);
+      await done?.();
+      return new Response(audio.bytes, {
+        status: 200,
+        headers: { ...CORS, 'Content-Type': audio.type, 'Cache-Control': 'no-store' },
       });
-      // wav() builds a fresh array over its own buffer, so the buffer is exactly the file.
-      return { bytes: spoken.audio.buffer as ArrayBuffer, type: 'audio/wav' };
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      // The streamed path has already logged its own failure through firstSound.
+      if (!streamed) await logSpeech(chars, voice, why);
+      return json({ error: 'the voice did not answer — ' + why }, 502);
     }
+  }
 
+  // /audio/speech, for a provider without a Realtime model. Throws with the upstream's own
+  // words; the caller decides what the failure means.
+  async function callSpeech(
+    resolved: { key: string; endpoint: string; model: string }, text: string, voice: string,
+  ): Promise<{ bytes: ArrayBuffer; type: string }> {
     // Any other model is asked on /audio/speech, which an OpenAI-shaped provider other than
     // OpenAI may still serve. Instructions are sent only when set; a model that does not
     // take them answers with an error, which the Test voice button surfaces before any
@@ -205,19 +255,10 @@ Deno.serve(async (req) => {
     const text = typeof body?.text === 'string' && body.text.trim() ? body.text.trim() : 'fealty';
     const voice = voiceFor(typeof body?.voice === 'string' ? body.voice.toLowerCase() : '', cfg);
     if (!text || !TEXT.test(text)) return json({ error: 'bad request' }, 400);
-    try {
-      const audio = await callSpeech(text, voice);
-      await logSpeech([...text].length, voice, null);
+    // Ordinary speed: the test is of the voice, not of a reader's setting.
+    return answer(text, voice, 1, async () => {
       await db.from('app_config').update({ tts_tested_at: new Date().toISOString() }).eq('app_id', APP_ID);
-      return new Response(audio.bytes, {
-        status: 200,
-        headers: { ...CORS, 'Content-Type': audio.type, 'Cache-Control': 'no-store' },
-      });
-    } catch (e) {
-      const why = e instanceof Error ? e.message : String(e);
-      await logSpeech([...text].length, voice, why);
-      return json({ error: 'the voice did not answer — ' + why }, 502);
-    }
+    });
   }
 
   // Both routes below need the provider to have answered the voice test once. Whether each
@@ -233,19 +274,7 @@ Deno.serve(async (req) => {
     if (typeof body?.voice !== 'string') return json({ error: 'bad request' }, 400);
     const voice = voiceFor(body.voice.toLowerCase(), cfg);
     if (!text || !TEXT.test(text)) return json({ error: 'bad request' }, 400);
-
-    try {
-      const audio = await callSpeech(text, voice);
-      await logSpeech([...text].length, voice, null);
-      return new Response(audio.bytes, {
-        status: 200,
-        headers: { ...CORS, 'Content-Type': audio.type, 'Cache-Control': 'no-store' },
-      });
-    } catch (e) {
-      const why = e instanceof Error ? e.message : String(e);
-      await logSpeech([...text].length, voice, why);
-      return json({ error: 'the voice did not answer — ' + why }, 502);
-    }
+    return answer(text, voice, speedFor(body?.rate));
   }
 
   // ---- POST /aloud ----------------------------------------------------

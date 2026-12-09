@@ -376,3 +376,37 @@ test('spoken tests refuse to switch on before the voice can hold a conversation'
   }
 });
 
+
+/* The console's Test voice, against a streamed voice. Faults: the stream is bare sound, which
+   an <audio> element cannot play, so the test heard nothing; and the wait it exists to show
+   was invisible, so whether streaming helped could only be guessed. */
+test('test voice plays a streamed word whole and says how soon a reader would hear it', async ({ page }) => {
+  const s = JSON.parse(JSON.stringify(STATE));
+  s.providers[2].voice_model = 'gpt-realtime-2.1-mini';
+  await page.goto('/admin.html');
+  await page.waitForFunction(() => typeof paint === 'function');
+  const r = await page.evaluate(async (st) => {
+    document.getElementById('gate').hidden = true;
+    document.getElementById('console').hidden = false;
+    sb.auth.getSession = async () => ({ data: { session: { access_token: 't' } } });
+    refresh = async () => { st.config.tts_tested_at = '2026-12-09T10:00:00Z'; paint(st); };
+    let played = null;
+    window.Audio = function (url) { return { play: async () => { played = new Uint8Array(await (await fetch(url)).arrayBuffer()); } }; };
+    const _fetch = window.fetch;
+    window.fetch = (url, opts) => String(url).endsWith('/speak/test')
+      ? Promise.resolve(new Response(new Uint8Array([1, 0, 2, 0]), { headers: {
+          'Content-Type': 'audio/pcm;rate=24000', 'Server-Timing': 'gateway;dur=300, voice;dur=400' } }))
+      : _fetch(url, opts);
+    paint(st);
+    document.getElementById('ttstest').click();
+    document.getElementById('ttssay').click();
+    for (let i = 0; i < 50 && !played; i++) await new Promise((res) => setTimeout(res, 20));
+    await new Promise((res) => setTimeout(res, 50));
+    return { head: played && String.fromCharCode(...played.slice(0, 4)), size: played && played.length,
+      note: document.getElementById('ttsnote').textContent };
+  }, s);
+  expect(r.head, 'the bare sound was played without a WAV header').toBe('RIFF');
+  expect(r.size).toBe(44 + 4);
+  expect(r.note).toContain('Readers would hear it after');
+  expect(r.note).toContain('ours 0.3 s, the voice 0.4 s');
+});
