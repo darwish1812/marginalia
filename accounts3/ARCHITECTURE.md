@@ -1163,6 +1163,26 @@ streams, and closes. What that cost, and what was decided:
   `forceFunctionRegion` and made no difference; whether that setting took effect is not
   known. What is left is OpenAI's: about 0.9 s to connect, which only a held connection
   removes, and about 0.9 s to the first sound.
+- **A held connection (2026-12-09).** The gateway now keeps its connection to OpenAI open for
+  a minute between taps (`Line` and `linePool` in `readAloud.ts`), one per voice, because
+  OpenAI will not change the voice of a connection that has spoken. Each text goes as an
+  out-of-band reply (`conversation: 'none'`, the text as its `input`), so nothing joins the
+  conversation and later words do not pay for earlier ones. Speed and delivery are sent
+  only when they change. Nobody knew in advance whether Supabase's runtime would keep a
+  socket open after its request was answered; it does. Twelve words, two seconds apart:
+  nine reused the connection (connecting 0 ms) and were first heard after 0.9 to 1.2 s,
+  with one outlier at 2.4 s. Three, the first and two that landed on another copy of the
+  gateway with nothing kept, paid everything at 3.0 to 4.4 s. So a reader tapping through
+  cards mostly hears a word in about a second, and sometimes waits three or four.
+  What it costs:
+  - A held line that has been closed without our noticing is tried once more on a fresh
+    one before any sound, so the reader pays the old 0.9 s rather than the device voice.
+  - A line that fails mid-answer is never used again, since it may still be sending the
+    end of the last word.
+  - Up to three lines per voice and key are held; a fourth word arriving at once gets a
+    line of its own, which is then closed.
+  - An idle line costs nothing that has been measured. OpenAI bills Realtime by tokens,
+    and an idle line sends none; that is OpenAI's pricing model, not a measurement.
 - **WAV, not MP3.** Realtime gives 16-bit PCM at 24 kHz and nothing compressed, so the
   booklet keeps it in a WAV header as `audio/wav`. About 48 KB a second against roughly 8 for
   the MP3 it replaces. The booklet and the console now take the type from the response

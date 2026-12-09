@@ -18,7 +18,7 @@
 // cap below is sentences, not chapters.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { firstSound, isRealtime, RATE, readAloud, realtimeUrl, speedFor } from './readAloud.ts';
+import { firstSound, isRealtime, linePool, RATE, realtimeUrl, speedFor } from './readAloud.ts';
 import { voiceFor } from './voices.ts';
 import { keepFor } from './keep.ts';
 import { cleanWords, PASS_SECONDS, PER_DAY, sessionFor } from './aloud.ts';
@@ -130,6 +130,8 @@ async function ttsKey(_cfg: unknown): Promise<{ key: string; endpoint: string; m
 // Kept for a minute between taps; see keep.ts for why and what it costs. A refusal is not
 // kept, so a key added in the console works on the next tap.
 const KEEP_MS = 60_000;
+// Connections to OpenAI, held open for a minute between taps. See linePool in readAloud.ts.
+const lines = linePool(KEEP_MS);
 const keptConfig = keepFor(KEEP_MS, async () =>
   (await db.from('app_config').select('*').eq('app_id', APP_ID).maybeSingle()).data, (v) => !!v);
 const keptKey = keepFor(KEEP_MS, () => ttsKey(null).catch((e) => ({ error: String(e) })),
@@ -195,7 +197,7 @@ Deno.serve(async (req) => {
         const tAsk = Date.now();
         let tFirst = 0, tOpen = 0;
         const stream = await firstSound(
-          (onAudio) => readAloud({
+          (onAudio) => lines.read({
             url: realtimeUrl(resolved.endpoint, resolved.model),
             key: resolved.key, voice, text, style: instructions, speed,
             onOpen: () => { tOpen = Date.now(); },

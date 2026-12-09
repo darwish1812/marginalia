@@ -6,7 +6,7 @@
 
 import { assert, assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@1';
 import {
-  firstSound, instructionsFor, isRealtime, READ_RULE, readAloud, realtimeUrl, speedFor,
+  firstSound, instructionsFor, isRealtime, linePool, READ_RULE, readAloud, realtimeUrl, speedFor,
 } from '../supabase/functions/speak/readAloud.ts';
 import { VOICES, voiceFor } from '../supabase/functions/speak/voices.ts';
 
@@ -14,12 +14,14 @@ type Script = (msgs: any[], send: (e: unknown) => void, close: () => void) => vo
 
 // One Realtime-shaped server per test. `script` is called after every client message with
 // everything received so far, and decides what the server says back.
-async function withServer(script: Script, run: (url: string, seen: { msgs: any[]; protocols: string; path: string }) => Promise<void>) {
-  const seen = { msgs: [] as any[], protocols: '', path: '' };
+async function withServer(script: Script, run: (url: string, seen: { msgs: any[]; protocols: string; path: string; connections: number; closed: number }) => Promise<void>) {
+  const seen = { msgs: [] as any[], protocols: '', path: '', connections: 0, closed: 0 };
   const server = Deno.serve({ port: 0, hostname: '127.0.0.1', onListen() {} }, (req) => {
     seen.protocols = req.headers.get('sec-websocket-protocol') ?? '';
     seen.path = new URL(req.url).pathname + new URL(req.url).search;
     const { socket, response } = Deno.upgradeWebSocket(req, { protocol: 'realtime' });
+    seen.connections++;
+    socket.onclose = () => { seen.closed++; };
     socket.onmessage = (m) => {
       seen.msgs.push(JSON.parse(String(m.data)));
       script(seen.msgs, (e) => socket.send(JSON.stringify(e)), () => socket.close());
@@ -72,8 +74,9 @@ Deno.test('the fixed reading rule always leads, and the console text only follow
     assert(session.instructions.indexOf(style) > READ_RULE.length, 'the console text is not after the rule');
     assertEquals(session.audio.output.voice, 'cedar');
     assertEquals(session.output_modalities, ['audio']);
-    const item = seen.msgs.find((m) => m.type === 'conversation.item.create').item;
-    assertEquals(item.content[0].text, base.text, 'the text was altered before it was sent');
+    const res = seen.msgs.find((m) => m.type === 'response.create').response;
+    assertEquals(res.input[0].content[0].text, base.text, 'the text was altered before it was sent');
+    assertEquals(res.conversation, 'none', 'the text joins the conversation, and every later word pays for it');
   });
   assertEquals(instructionsFor(''), READ_RULE, 'with no console text the rule stands alone');
 });
@@ -238,4 +241,103 @@ Deno.test('a failure before sound refuses; after sound it breaks the stream', as
     setTimeout(() => rej(new Error('stopped early')), 10);
   }));
   await assertRejects(() => read(s), Error, 'stopped early');
+});
+
+// ---- held lines ---------------------------------------------------------------------------
+
+const speakOnce: Script = onResponseCreate((send) => {
+  send({ type: 'response.output_audio.delta', delta: b64([1, 2]) });
+  send({ type: 'response.done', response: { status: 'completed' } });
+});
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Fault: every word opened its own connection, about 0.9 s of the 2 s before a reader heard
+// anything. A second word in the same voice must go down the line the first one opened, and
+// the settings sent only once.
+Deno.test('a second word in the same voice reuses the line, and sends the settings once', async () => {
+  await withServer(speakOnce, async (url, seen) => {
+    const pool = linePool(10_000);
+    await pool.read({ ...base, url });
+    let opened = 0;
+    await pool.read({ ...base, url, text: 'Second.', onOpen: () => { opened++; } });
+    assertEquals(seen.connections, 1, 'the second word opened a connection of its own');
+    assertEquals(opened, 1, 'the timing never learns the line was ready');
+    assertEquals(seen.msgs.filter((m) => m.type === 'session.update').length, 1);
+    assertEquals(seen.msgs.filter((m) => m.type === 'response.create').map((m) => m.response.conversation), ['none', 'none']);
+  });
+});
+
+// Faults: a changed speed not sent, so the reader hears the last reader's speed; and a voice
+// changed on a line that has spoken, which OpenAI refuses — another voice needs another line.
+Deno.test('a new speed is sent on the same line; a new voice gets its own line', async () => {
+  await withServer(speakOnce, async (url, seen) => {
+    const pool = linePool(10_000);
+    await pool.read({ ...base, url });
+    await pool.read({ ...base, url, speed: 0.75 });
+    const upd = seen.msgs.filter((m) => m.type === 'session.update');
+    assertEquals(upd.length, 2);
+    assertEquals(upd[1].session.audio, { output: { speed: 0.75 } }, 'the speed change carried more than the speed');
+    assertEquals(upd[1].session.instructions, undefined);
+    await pool.read({ ...base, url, voice: 'marin' });
+    assertEquals(seen.connections, 2, 'another voice was sent down a line that has already spoken');
+  });
+});
+
+// Fault: a held line closed between taps — by OpenAI or the runtime — failing the next word
+// and sending the reader to the device voice. Before any sound it must be tried again fresh.
+Deno.test('a line closed between taps is replaced without the reader noticing', async () => {
+  // The held line looks open when the second word is sent, and is closed by the other side
+  // the moment it arrives — the race the pool cannot see coming.
+  await withServer((msgs, send, close) => {
+    if (msgs.at(-1)?.type !== 'response.create') return;
+    if (msgs.filter((m) => m.type === 'response.create').length === 2) return close();
+    send({ type: 'response.output_audio.delta', delta: b64([1, 2]) });
+    send({ type: 'response.done', response: { status: 'completed' } });
+  }, async (url, seen) => {
+    const pool = linePool(10_000);
+    await pool.read({ ...base, url });
+    const r = await pool.read({ ...base, url, text: 'Again.' });
+    assertEquals([...r.audio.slice(44)], [1, 2]);
+    assert(seen.connections >= 2);
+  });
+});
+
+// Faults: a line held for ever, a connection per gateway that never closes; and a line that
+// failed mid-answer used again, so the next word hears the end of the last one.
+Deno.test('an idle line is closed, and one that failed mid-answer is not used again', async () => {
+  await withServer(speakOnce, async (url, seen) => {
+    const pool = linePool(40);
+    await pool.read({ ...base, url });
+    assertEquals(pool.open(), 1);
+    await wait(120);
+    assertEquals(pool.open(), 0, 'the idle line was never closed');
+    assertEquals(seen.closed, 1);
+  });
+  let n = 0;
+  await withServer((msgs, send) => {
+    if (msgs.at(-1)?.type !== 'response.create') return;
+    send({ type: 'response.output_audio.delta', delta: b64([1, 2]) });
+    if (n++ === 0) send({ type: 'error', error: { message: 'stopped' } });
+    else send({ type: 'response.done', response: { status: 'completed' } });
+  }, async (url, seen) => {
+    const pool = linePool(10_000);
+    await assertRejects(() => pool.read({ ...base, url }), Error, 'stopped');
+    assertEquals(seen.connections, 1, 'a failure after sound was retried, so the reader hears it twice');
+    await pool.read({ ...base, url });
+    assertEquals(seen.connections, 2, 'the failed line was used again');
+  });
+});
+
+// Fault: two readers at once on one line, each hearing half of the other's word.
+Deno.test('two words at once go down two lines', async () => {
+  await withServer(speakOnce, async (url, seen) => {
+    const pool = linePool(10_000);
+    await pool.read({ ...base, url });
+    // The held line is open now, so only its being busy can keep the second word off it.
+    const t = Date.now();
+    await Promise.all([pool.read({ ...base, url }), pool.read({ ...base, url, text: 'Other.' })]);
+    // Sharing a line loses one reply, and the retry only rescues it after the 30 s timeout.
+    assert(Date.now() - t < 2000, 'one word waited out the timeout on a line the other had taken');
+    assertEquals(seen.connections, 2);
+  });
 });

@@ -139,94 +139,218 @@ export function firstSound(
   });
 }
 
-export function readAloud(o: ReadAloud): Promise<Spoken> {
-  return new Promise((resolve, reject) => {
+// One connection to OpenAI that can read more than one text, one at a time.
+//
+// Why this exists: every word used to open its own connection, and opening one took about
+// 0.9 s of the 2 s before a reader heard anything (measured 2026-12-09, after the gateway's
+// own lookups were cut to nothing). A warm gateway keeps a line open between taps instead —
+// see linePool below.
+//
+// Each text is sent as an out-of-band reply (conversation: 'none', the text as its input), so
+// nothing is added to the session's conversation. Sent the old way, every word would join it,
+// and OpenAI bills each reply for everything already there: the hundredth word would pay for
+// the ninety-nine before it.
+//
+// A line is tied to one voice: OpenAI refuses to change the voice once it has spoken. Speed
+// and the delivery instructions may change between texts, and are sent only when they do.
+export class Line {
+  private readonly ws: WebSocket;
+  private readonly opened: Promise<void>;
+  private on: ((e: any) => void) | null = null;
+  private dropped: ((err: Error) => void) | null = null;
+  private spoke = false;
+  private style: string | null = null;
+  private speed = 1;
+  busy = false;
+  dead = false;
+
+  constructor(url: string, key: string, readonly voice: string) {
     // The key rides in the subprotocol list rather than an Authorization header. A Deno
     // WebSocket may take headers, but whether the edge runtime honours them is not
     // something to find out from a reader's silence; this form is the one OpenAI documents
     // for clients that cannot set headers, and it works everywhere.
-    const ws = new WebSocket(o.url, ['realtime', 'openai-insecure-api-key.' + o.key]);
+    this.ws = new WebSocket(url, ['realtime', 'openai-insecure-api-key.' + key]);
+    this.opened = new Promise((res, rej) => {
+      this.ws.onopen = () => res();
+      // A socket that closes before response.done has given us nothing whole. Without this
+      // the read would sit until the timeout and the reader would wait thirty seconds for
+      // the fallback.
+      this.ws.onclose = (ev) => {
+        this.dead = true;
+        const err = new Error('the connection closed before the voice finished' + (ev.reason ? ' — ' + ev.reason : ''));
+        rej(err);
+        this.dropped?.(err);
+      };
+    });
+    this.opened.catch(() => { /* reported by the read that was waiting, if any */ });
+    this.ws.onerror = () => { /* onclose follows and says so */ };
+    this.ws.onmessage = (m) => {
+      let e: any;
+      try { e = JSON.parse(String(m.data)); } catch { return; }
+      this.on?.(e);
+    };
+  }
+
+  // Open, idle, and not closed by either side since it was last used.
+  usable(): boolean {
+    return !this.dead && !this.busy && this.ws.readyState === WebSocket.OPEN;
+  }
+
+  close(): void {
+    this.dead = true;
+    try { this.ws.close(); } catch { /* already closed */ }
+  }
+
+  read(o: Omit<ReadAloud, 'url' | 'key' | 'voice'>): Promise<Spoken> {
+    this.busy = true;
     const chunks: Uint8Array[] = [];
     let said = '';
     let settled = false;
-
-    const finish = (err: Error | null, value?: Spoken) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      try { ws.close(); } catch { /* already closed */ }
-      err ? reject(err) : resolve(value!);
-    };
-    const timer = setTimeout(
-      () => finish(new Error('no answer within ' + Math.round((o.timeoutMs ?? 30000) / 1000) + 's')),
-      o.timeoutMs ?? 30000,
-    );
-    const send = (e: unknown) => ws.send(JSON.stringify(e));
-
-    ws.onopen = () => {
-      try { o.onOpen?.(); } catch { /* timing only */ }
-      send({
-        type: 'session.update',
-        session: {
-          type: 'realtime',
-          instructions: instructionsFor(o.style ?? ''),
-          output_modalities: ['audio'],
-          max_output_tokens: MAX_OUTPUT_TOKENS,
-          audio: { output: {
-            voice: o.voice, format: { type: 'audio/pcm', rate: RATE },
-            // Left out at ordinary speed, so a session that has always worked is sent as it was.
-            ...(o.speed && o.speed !== 1 ? { speed: o.speed } : {}),
-          } },
-        },
-      });
-      send({
-        type: 'conversation.item.create',
-        item: { type: 'message', role: 'user', content: [{ type: 'input_text', text: o.text }] },
-      });
-      send({ type: 'response.create' });
-    };
-
-    ws.onmessage = (m) => {
-      let e: any;
-      try { e = JSON.parse(String(m.data)); } catch { return; }
-      switch (e.type) {
-        case 'response.output_audio.delta': {
-          const pcm = fromBase64(e.delta);
-          chunks.push(pcm);
-          try { o.onAudio?.(pcm); } catch { /* a listener's fault is not the voice's */ }
-          break;
-        }
-        case 'response.output_audio_transcript.delta':
-          said += e.delta;
-          break;
-        case 'error':
-          // OpenAI's own words, so the console's error log says what it said.
-          finish(new Error(e.error?.message || 'the voice reported an error'));
-          break;
-        case 'response.done': {
-          const status = e.response?.status;
-          // A response cut short (the token ceiling, a content filter) still arrives as
-          // response.done. Half a sentence played to a reader is worse than the device
-          // voice saying all of it, so anything but completed is a failure.
-          if (status && status !== 'completed') {
-            finish(new Error('the voice stopped early (' + status + ')'));
+    return new Promise<Spoken>((resolve, reject) => {
+      const finish = (err: Error | null, value?: Spoken) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        this.on = null; this.dropped = null;
+        // A line that failed mid-answer may still be sending the rest of it, which the next
+        // text would hear as its own. It is not used again.
+        if (err) this.close();
+        this.busy = false;
+        err ? reject(err) : resolve(value!);
+      };
+      const timer = setTimeout(
+        () => finish(new Error('no answer within ' + Math.round((o.timeoutMs ?? 30000) / 1000) + 's')),
+        o.timeoutMs ?? 30000,
+      );
+      const send = (e: unknown) => this.ws.send(JSON.stringify(e));
+      this.dropped = (err) => finish(err);
+      this.on = (e) => {
+        switch (e.type) {
+          case 'response.output_audio.delta': {
+            const pcm = fromBase64(e.delta);
+            chunks.push(pcm);
+            try { o.onAudio?.(pcm); } catch { /* a listener's fault is not the voice's */ }
             break;
           }
-          const pcm = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
-          let at = 0;
-          for (const c of chunks) { pcm.set(c, at); at += c.length; }
-          if (!pcm.length) { finish(new Error('the voice answered with no sound')); break; }
-          finish(null, { audio: wav(pcm), said: said.trim(), usage: e.response?.usage ?? null });
-          break;
+          case 'response.output_audio_transcript.delta':
+            said += e.delta;
+            break;
+          case 'error':
+            // OpenAI's own words, so the console's error log says what it said.
+            finish(new Error(e.error?.message || 'the voice reported an error'));
+            break;
+          case 'response.done': {
+            const status = e.response?.status;
+            // A response cut short (the token ceiling, a content filter) still arrives as
+            // response.done. Half a sentence played to a reader is worse than the device
+            // voice saying all of it, so anything but completed is a failure.
+            if (status && status !== 'completed') {
+              finish(new Error('the voice stopped early (' + status + ')'));
+              break;
+            }
+            const pcm = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+            let at = 0;
+            for (const c of chunks) { pcm.set(c, at); at += c.length; }
+            if (!pcm.length) { finish(new Error('the voice answered with no sound')); break; }
+            finish(null, { audio: wav(pcm), said: said.trim(), usage: e.response?.usage ?? null });
+            break;
+          }
         }
-      }
-    };
+      };
 
-    // A socket that closes before response.done has given us nothing whole. Without this
-    // the promise would sit until the timeout and the reader would wait thirty seconds for
-    // the fallback.
-    ws.onclose = (ev) =>
-      finish(new Error('the connection closed before the voice finished' + (ev.reason ? ' — ' + ev.reason : '')));
-    ws.onerror = () => { /* onclose follows and says so */ };
-  });
+      this.opened.then(() => {
+        if (settled) return;
+        try { o.onOpen?.(); } catch { /* timing only */ }
+        const style = instructionsFor(o.style ?? '');
+        const speed = o.speed ?? 1;
+        if (!this.spoke) {
+          send({
+            type: 'session.update',
+            session: {
+              type: 'realtime',
+              instructions: style,
+              output_modalities: ['audio'],
+              max_output_tokens: MAX_OUTPUT_TOKENS,
+              audio: { output: {
+                voice: this.voice, format: { type: 'audio/pcm', rate: RATE },
+                // Left out at ordinary speed, so a session that has always worked is sent as it was.
+                ...(speed !== 1 ? { speed } : {}),
+              } },
+            },
+          });
+        } else if (style !== this.style || speed !== this.speed) {
+          send({
+            type: 'session.update',
+            session: {
+              type: 'realtime',
+              ...(style !== this.style ? { instructions: style } : {}),
+              ...(speed !== this.speed ? { audio: { output: { speed } } } : {}),
+            },
+          });
+        }
+        this.spoke = true; this.style = style; this.speed = speed;
+        send({
+          type: 'response.create',
+          response: {
+            conversation: 'none',
+            input: [{ type: 'message', role: 'user', content: [{ type: 'input_text', text: o.text }] }],
+          },
+        });
+      }, (err) => finish(err));
+    });
+  }
+}
+
+// One text on a line of its own, closed afterwards. The live voice check uses this.
+export async function readAloud(o: ReadAloud): Promise<Spoken> {
+  const line = new Line(o.url, o.key, o.voice);
+  try { return await line.read(o); } finally { line.close(); }
+}
+
+// The lines a warm gateway keeps open between taps, per voice and key, closed after `idleMs`
+// unused. A few per voice, because two readers tapping at once need one each; past that a
+// line is opened for the one text and closed.
+//
+// A held line can have been closed between taps, by OpenAI or by the runtime, without our
+// hearing of it in time. A text that fails on a held line before any sound is tried once more
+// on a fresh one, so a stale line costs the reader the old 0.9 s and not the device voice.
+//
+// Not known when this was written: whether Supabase's runtime keeps a socket open once the
+// request that opened it has been answered. If it does not, every line is stale, every text
+// opens a fresh one, and nothing is lost but nothing is gained. The console's timing says
+// which: connect near zero on a second tap means the line was held.
+export function linePool(idleMs: number, max = 3, open = (url: string, key: string, voice: string) => new Line(url, key, voice)) {
+  const held = new Map<string, { line: Line; idle?: ReturnType<typeof setTimeout> }[]>();
+  const drop = (k: string, line: Line) => {
+    held.set(k, (held.get(k) ?? []).filter((x) => x.line !== line));
+  };
+  async function read(o: ReadAloud, retried = false): Promise<Spoken> {
+    const k = o.url + '|' + o.voice + '|' + o.key;
+    const list = (held.get(k) ?? []).filter((x) => !x.line.dead);
+    held.set(k, list);
+    let entry = list.find((x) => x.line.usable());
+    const reused = !!entry;
+    let kept = true;
+    if (!entry) {
+      entry = { line: open(o.url, o.key, o.voice) };
+      if (list.length < max) list.push(entry); else kept = false;
+    }
+    clearTimeout(entry.idle);
+    let heard = false;
+    try {
+      return await entry.line.read({ ...o, onAudio: (p) => { heard = true; o.onAudio?.(p); } });
+    } catch (e) {
+      entry.line.close();
+      drop(k, entry.line);
+      if (reused && !heard && !retried) return read(o, true);
+      throw e;
+    } finally {
+      if (!kept) entry.line.close();
+      else if (!entry.line.dead) {
+        const line = entry.line;
+        entry.idle = setTimeout(() => { line.close(); drop(k, line); }, idleMs);
+      }
+    }
+  }
+  return { read, open: () => [...held.values()].reduce((n, l) => n + l.filter((x) => !x.line.dead).length, 0) };
 }
