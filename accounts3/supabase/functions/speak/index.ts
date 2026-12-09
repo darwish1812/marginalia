@@ -20,6 +20,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { firstSound, isRealtime, RATE, readAloud, realtimeUrl, speedFor } from './readAloud.ts';
 import { voiceFor } from './voices.ts';
+import { keepFor } from './keep.ts';
 import { cleanWords, PASS_SECONDS, PER_DAY, sessionFor } from './aloud.ts';
 
 const APP_ID = 'marginalia';
@@ -53,13 +54,19 @@ const json = (body: unknown, status = 200) =>
 // punctuation an example needs, and nothing that could carry structure.
 const TEXT = /^[\p{L}\p{M}\p{N}\s'’"“”.,!?;:\-–—()…]{1,2000}$/u;
 
-async function caller(req: Request) {
+// Who is asking, checked here against the project's published signing key (ES256) rather than
+// by asking the sign-in service. That question took about 0.3 s on every word a reader tapped,
+// measured 2026-12-09. getClaims checks the signature and the expiry; for a token signed the
+// old way it still asks the service. What it costs: a token stays good here until it expires
+// (an hour at most) even after its reader signs out elsewhere. Only the id is needed.
+async function caller(req: Request): Promise<{ id: string } | null> {
   const auth = req.headers.get('Authorization') ?? '';
   const jwt = auth.replace(/^Bearer\s+/i, '');
   if (!jwt) return null;
-  const { data, error } = await db.auth.getUser(jwt);
-  if (error || !data?.user) return null;
-  return data.user;
+  const { data, error } = await db.auth.getClaims(jwt);
+  const sub = data?.claims?.sub;
+  if (error || typeof sub !== 'string' || !sub) return null;
+  return { id: sub };
 }
 
 async function isAdmin(userId: string) {
@@ -120,6 +127,14 @@ async function ttsKey(_cfg: unknown): Promise<{ key: string; endpoint: string; m
   };
 }
 
+// Kept for a minute between taps; see keep.ts for why and what it costs. A refusal is not
+// kept, so a key added in the console works on the next tap.
+const KEEP_MS = 60_000;
+const keptConfig = keepFor(KEEP_MS, async () =>
+  (await db.from('app_config').select('*').eq('app_id', APP_ID).maybeSingle()).data, (v) => !!v);
+const keptKey = keepFor(KEEP_MS, () => ttsKey(null).catch((e) => ({ error: String(e) })),
+  (v) => !('error' in v));
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
 
@@ -141,10 +156,13 @@ Deno.serve(async (req) => {
   // was deployed without it.
   const timed = <T>(name: string, p: PromiseLike<T>) =>
     Promise.resolve(p).finally(() => { took[name] = Date.now() - t0; });
-  const [user, { data: cfg }, early] = await Promise.all([
+  // The console's voice test always reads afresh: it is how the administrator checks a change
+  // they have just made, and a minute-old key would test the wrong thing.
+  if (route === '/test') { keptConfig.forget(); keptKey.forget(); }
+  const [user, cfg, early] = await Promise.all([
     timed('auth', caller(req)),
-    timed('config', db.from('app_config').select('*').eq('app_id', APP_ID).maybeSingle()),
-    speaking ? timed('key', ttsKey(null).catch((e) => ({ error: String(e) }))) : Promise.resolve(null),
+    timed('config', keptConfig()),
+    speaking ? timed('key', keptKey()) : Promise.resolve(null),
   ]);
   const tReady = Date.now();
   if (!user) return json({ error: 'not signed in' }, 401);
@@ -273,6 +291,7 @@ Deno.serve(async (req) => {
     // Ordinary speed: the test is of the voice, not of a reader's setting.
     return answer(text, voice, 1, async () => {
       await db.from('app_config').update({ tts_tested_at: new Date().toISOString() }).eq('app_id', APP_ID);
+      keptConfig.forget();
     });
   }
 

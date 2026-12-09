@@ -1144,6 +1144,25 @@ streams, and closes. What that cost, and what was decided:
   - The console's Test voice reads the stream whole and says how soon a reader would have
     heard it, split by `Server-Timing` into ours and the voice's. **Not measured yet:**
     the wait before and after; that line is how to measure it.
+- **Measured, and the streaming bullet above corrected (2026-12-09).** Streaming was built
+  on the reasoning that the wait was the whole-file wait. For a single word that was wrong:
+  the owner's first test after the deploy showed 6.3 s to the first sound, of which only
+  0.8 s came after it. `speak` now reports each step in `Server-Timing`, and five warm
+  presses of the console's test (five, not more, because each one costs) gave 3.3 to 4.1 s
+  to the first sound. Ours was 1.1 to 2.0 s of that: the key alone took 0.85 to 1.7 s, as
+  three lookups in a row of about 0.3 s each. OpenAI took about 0.9 s to connect and 0.9 s
+  more to the first sound. The 6.3 s was the gateway's first request after a deploy.
+  So the gateway now keeps the settings and the key for a minute between taps (`keep.ts`),
+  and checks a reader's token against the project's published ES256 key with `getClaims`
+  instead of asking the sign-in service. Six words on the readers' route afterwards: ours
+  was 324 ms on the first (fetching the signing key once), then 1 to 4 ms. First sound was
+  1.9 to 2.8 s, and one outlier at 3.5 s spent its extra time outside both of ours and
+  OpenAI's. What it costs: a change in the console reaches readers up to a minute late;
+  a signed-out token stays good here until it expires; a cold gateway still pays the full
+  lookups once. Running the gateway in the database's region (Stockholm) was tried with
+  `forceFunctionRegion` and made no difference; whether that setting took effect is not
+  known. What is left is OpenAI's: about 0.9 s to connect, which only a held connection
+  removes, and about 0.9 s to the first sound.
 - **WAV, not MP3.** Realtime gives 16-bit PCM at 24 kHz and nothing compressed, so the
   booklet keeps it in a WAV header as `audio/wav`. About 48 KB a second against roughly 8 for
   the MP3 it replaces. The booklet and the console now take the type from the response
