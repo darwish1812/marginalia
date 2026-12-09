@@ -672,6 +672,9 @@ Deno.serve(async (req) => {
                          'app_budget', 'tts_enabled', 'tts_voice', 'tts_instructions']) {
           if (k in c) patch[k] = c[k];
         }
+        // Hold to answer in spoken tests (aloud-hold.sql). Written as a strict boolean: a
+        // string "false" from a hand-made request would otherwise be truthy in the column.
+        if ('aloud_hold' in c) patch.aloud_hold = c.aloud_hold === true;
         await db.from('app_config').update(patch).eq('app_id', APP_ID);
       }
 

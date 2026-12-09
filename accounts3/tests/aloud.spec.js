@@ -270,4 +270,181 @@ test.describe('tested aloud', () => {
     await expect(page.locator('.al-said')).toHaveText('What does it mean?');
     await expect(page.locator('.al-you')).toHaveText(/loyalty$/);
   });
+
+  /* ---- Hold to answer (the console's switch) ----
+     The transport says whether the session was minted for answering by button, as the real
+     one does from the pass. It records what is sent and whether the call's microphone is on. */
+  async function lendButton(page, byButton = true) {
+    await page.evaluate((byButton) => {
+      window.__sent = []; window.__talk = [];
+      localStorage.setItem('vocab-aloud-ok', '1');
+      testAloud = async () => ({ byButton, send: ev => __sent.push(ev.type), close() {},
+                                 talk: on => __talk.push(on) });
+    }, byButton);
+  }
+  const yourTurn = page => page.evaluate(() => {
+    aloudEvent({ type: 'response.created' });
+    aloudEvent({ type: 'response.output_audio_transcript.delta', delta: 'What does blunt mean?' });
+    aloudEvent({ type: 'response.done', response: { output: [] } });
+  });
+  async function hold(page, ms) {
+    const b = await page.locator('.al-mic').boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(ms);
+    await page.mouse.up();
+  }
+
+  /* Fault: the switch off, and the reader's test changed anyway. Off is how it has always
+     worked: no button, the microphone open, the voice deciding when they have finished. */
+  test('with Hold to answer off, the test works as it always did', async ({ page }) => {
+    await stock(page);
+    await lendButton(page, false);
+    await begin(page);
+    await expect.poll(() => page.evaluate(() => !!(A && A.t))).toBe(true);
+    await yourTurn(page);
+    await expect(page.locator('.al-state')).toHaveText(/Listening/);
+    await expect(page.locator('.al-mic')).toHaveCount(0);
+  });
+
+  /* Fault: the button live while the examiner is still asking, so a press cuts in on a
+     question the reader has not heard the end of. It waits for the reader's turn. */
+  test('the button waits for the reader\'s turn', async ({ page }) => {
+    await stock(page);
+    await lendButton(page);
+    await begin(page);
+    await expect.poll(() => page.evaluate(() => !!(A && A.t))).toBe(true);
+    await page.evaluate(() => aloudEvent({ type: 'response.created' }));
+    await expect(page.locator('.al-mic')).toBeDisabled();
+    await page.keyboard.down('Space'); await page.keyboard.up('Space');
+    expect(await page.evaluate(() => __talk), 'the microphone came on mid-question').toEqual([]);
+    await page.evaluate(() => aloudEvent({ type: 'response.done', response: { output: [] } }));
+    await expect(page.locator('.al-mic')).toBeEnabled();
+    await expect(page.locator('.al-state')).toHaveText('Your turn');
+  });
+
+  /* Fault: the point of the switch — the call's microphone on when nobody is holding the
+     button. On only while held, and what was said is handed over and answered on release,
+     in that order: a reply asked for before the answer is handed over answers nothing. */
+  test('held, the microphone is on; let go, the answer is sent', async ({ page }) => {
+    await stock(page);
+    await lendButton(page);
+    await begin(page);
+    await expect.poll(() => page.evaluate(() => !!(A && A.t))).toBe(true);
+    expect(await page.evaluate(() => __talk), 'on before anyone pressed').toEqual([]);
+    await yourTurn(page);
+    const b = await page.locator('.al-mic').boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await expect(page.locator('.al-hint2')).toHaveText('Let go to send');
+    expect(await page.evaluate(() => __talk)).toEqual([true]);
+    expect(await page.evaluate(() => __sent)).toEqual(['input_audio_buffer.clear']);
+    await page.waitForTimeout(600);
+    await page.mouse.up();
+    await expect.poll(() => page.evaluate(() => __sent))
+      .toEqual(['input_audio_buffer.clear', 'input_audio_buffer.commit', 'response.create']);
+    expect(await page.evaluate(() => __talk)).toEqual([true, false]);
+    await expect(page.locator('.al-mic')).toBeDisabled();
+  });
+
+  /* Fault: a brush of the thumb sent as an answer — the examiner then judges a silence. */
+  test('a press too short to be an answer is not sent', async ({ page }) => {
+    await stock(page);
+    await lendButton(page);
+    await begin(page);
+    await expect.poll(() => page.evaluate(() => !!(A && A.t))).toBe(true);
+    await yourTurn(page);
+    await hold(page, 100);
+    await expect(page.locator('.al-hint2')).toHaveText('Hold while you speak');
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => __sent)).not.toContain('input_audio_buffer.commit');
+    expect(await page.evaluate(() => __talk)).toEqual([true, false]);
+    await expect(page.locator('.al-mic')).toBeEnabled();
+  });
+
+  /* Fault: no way to answer from a keyboard. The space bar is the button. */
+  test('the space bar holds the button', async ({ page }) => {
+    await stock(page);
+    await lendButton(page);
+    await begin(page);
+    await expect.poll(() => page.evaluate(() => !!(A && A.t))).toBe(true);
+    await yourTurn(page);
+    await page.keyboard.down('Space');
+    await expect(page.locator('.al-mic')).toHaveClass(/on/);
+    await page.waitForTimeout(600);
+    await page.keyboard.up('Space');
+    await expect.poll(() => page.evaluate(() => __sent)).toContain('input_audio_buffer.commit');
+  });
+
+  /* Fault: the reader switches app or tab with the button held, the release never arrives,
+     and the microphone stays on with nobody holding it — the very thing the switch is for. */
+  test('leaving mid-hold lets go', async ({ page }) => {
+    await stock(page);
+    await lendButton(page);
+    await begin(page);
+    await expect.poll(() => page.evaluate(() => !!(A && A.t))).toBe(true);
+    await yourTurn(page);
+    await page.keyboard.down('Space');
+    await page.waitForTimeout(600);
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expect.poll(() => page.evaluate(() => __talk)).toEqual([true, false]);
+  });
+
+  /* Fault: the button over the marked card, where the card's own buttons are. */
+  test('no button while a marked card is up', async ({ page }) => {
+    await stock(page);
+    await lendButton(page);
+    await begin(page);
+    await expect.poll(() => page.evaluate(() => !!(A && A.t))).toBe(true);
+    await yourTurn(page);
+    await expect(page.locator('.al-mic')).toHaveCount(1);
+    await mark(page, '', 'got');
+    await expect(page.locator('.al-card')).toBeVisible();
+    await expect(page.locator('.al-mic')).toHaveCount(0);
+  });
+
+  /* Fault: the call's own microphone on from the start, so the session hears the room
+     whatever the button says. The tests above lend a stand-in transport and never reach the
+     real one; this drives the real call set-up (aloudDial) with the browser's call machinery
+     stubbed, and looks at the very track handed to the call. Off until held, on while held —
+     and with the switch off, the microphone itself, on, as before. */
+  for (const hold of [true, false]) {
+    test(`the call's microphone ${hold ? 'starts off and follows the button' : 'is untouched when the switch is off'}`, async ({ page }) => {
+      await page.route('**/functions/v1/speak/aloud', route => route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ pass: 'ek_test', calls: 'http://127.0.0.1:8123/fake-calls', hold }) }));
+      await page.route('**/fake-calls', route => route.fulfill({ status: 200, body: 'v=0' }));
+      await stock(page);
+      const r = await page.evaluate(async () => {
+        testSession = async () => ({ access_token: 'test' });
+        const ac = new AudioContext(), dest = ac.createMediaStreamDestination();
+        navigator.mediaDevices.getUserMedia = async () => dest.stream;
+        const added = [];
+        window.RTCPeerConnection = class {
+          addTrack(tr) { added.push(tr); }
+          createDataChannel() { return { readyState: 'open', send() {}, close() {} }; }
+          async createOffer() { return { type: 'offer', sdp: 'v=0' }; }
+          async setLocalDescription() {} async setRemoteDescription() {} close() {}
+        };
+        const t = await aloudDial([{ w: 'fealty', d: 'loyalty' }], () => {});
+        const mic = dest.stream.getAudioTracks()[0];
+        const out = { byButton: t.byButton, n: added.length, same: added[0] === mic, start: added[0].enabled };
+        if (t.byButton) { t.talk(true); out.held = added[0].enabled; t.talk(false); out.let = added[0].enabled; out.meterMic = mic.enabled; }
+        t.close();
+        return out;
+      });
+      if (hold) {
+        expect(r.byButton).toBe(true);
+        expect(r.start, 'the call heard the room before the button was held').toBe(false);
+        expect(r.held).toBe(true);
+        expect(r.let).toBe(false);
+        expect(r.same, 'the call got the microphone itself, so silencing it silences the ring too').toBe(false);
+        expect(r.meterMic).toBe(true);
+      } else {
+        expect(r.byButton).toBe(false);
+        expect(r.same).toBe(true);
+        expect(r.start).toBe(true);
+      }
+    });
+  }
 });

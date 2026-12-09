@@ -56,6 +56,11 @@ then on the reader's browser and OpenAI talk directly — no audio passes throug
 examiner's rules and the session are in `aloud.ts`; why they are fixed is in
 `ARCHITECTURE.md`, under *Tested aloud*.
 
+The reply also carries `hold`: whether the console's *Hold to answer* is on, read from
+`app_config.aloud_hold` (`aloud-hold.sql`). With it the session has no turn detection and
+the booklet sends the reader's answer only while a button is held. The booklet takes the way
+of answering from this reply, not from `/me`, so it always matches the session.
+
 Needs `aloud.sql` run once in the SQL editor first: it gives `tts_log` the `kind` column the
 daily count reads. Without it every pass fails to log and the count is wrong.
 

@@ -292,3 +292,28 @@ test('a default voice that no longer exists shows as Cedar', async ({ page }) =>
   expect(r.options).toHaveLength(10);
   expect(r.value).toBe('cedar');
 });
+
+/* Hold to answer. Faults: a setting you must press to read; a press that writes nothing; and
+   Save settings changing it as a side effect, which the switches under What is on are kept
+   out of for the same reason. */
+test('the answering switch shows its setting and writes only on its own press', async ({ page }) => {
+  await console_(page);
+  await expect(page.locator('#hold-off')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#hold-on')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#holdnote')).toContainText('A TV or another person');
+  await page.evaluate((s) => {
+    window.__posts = [];
+    api = async (path, opts) => {
+      if (opts && opts.body) window.__posts.push(JSON.parse(opts.body));
+      if (opts && opts.body && 'aloud_hold' in (JSON.parse(opts.body).config || {}))
+        s.config = { ...s.config, aloud_hold: JSON.parse(opts.body).config.aloud_hold };
+      return s;
+    };
+    refresh = async () => paint(s);
+  }, STATE);
+  await page.locator('#hold-on').click();
+  await expect(page.locator('#hold-on')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#holdnote')).toContainText('only while the reader holds the button');
+  expect(await page.evaluate(() => __posts)).toEqual([{ config: { aloud_hold: true } }]);
+  expect(await page.evaluate(() => 'aloud_hold' in configFromForm()), 'Save settings would write it too').toBe(false);
+});

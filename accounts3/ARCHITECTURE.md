@@ -1178,6 +1178,24 @@ strict quiz, and an examiner who helps — and the third was chosen; the mock is
   said as the call connects is answered instead of word 1. When the voice starts, the circle
   flies into the *Speaking* bars. The microphone level is tested with a silent stream; whether
   it moves well with a real voice has only been seen with a test tone.
+- **Hold to answer, a switch in the console (December 2026).** With the microphone open
+  through the whole test, a TV or another person in the room was heard as an answer. No
+  setting of the voice's own listening can tell their voice from the reader's, so the fix is
+  not to listen: under *Voice → Answering in spoken tests*, *Hold to answer* mints the session
+  with no turn detection, and the booklet gives the call a copy of the microphone that is
+  silent unless the button (or the space bar) is held. Press clears what the call heard;
+  release, after a 250 ms tail for the last syllable, commits it and asks for the reply — the
+  steps OpenAI documents for answering by button. A press under 400 ms is a slip and is not
+  sent. The button waits for the reader's turn rather than interrupting the examiner, and
+  leaving the page mid-hold lets go. *Just speak* is the default and is exactly the old
+  behaviour. Three designs were weighed: a pause rule or a filter (OpenAI's near-field noise
+  reduction) reduces the problem but a TV voice is still speech, and tap-to-start /
+  tap-to-send leaves the microphone open if the second tap is forgotten. The filter was not
+  added: its documentation could only be partly confirmed. The setting goes back to the
+  booklet with the pass, so a switch flipped mid-test cannot leave a button the session does
+  not listen to. **Not verified:** a real call with the button. That OpenAI still writes down
+  what was said after a manual commit is documented; whether a long press opens a menu on a
+  real iPhone or Android despite the blocks is known only on the device.
 - **The reader is told once, before the microphone is asked for,** that their voice and those
   cards go to OpenAI. One sentence and *Not now*; remembered per device.
 - **Offered only where it can work.** `/me` reports `tts.aloud` — the voice is on and its model

@@ -101,10 +101,15 @@ export const MARK_TOOL = {
   },
 };
 
-// The session the pass is minted for. Turn detection is semantic and slow to decide the
-// learner has finished, because a learner pauses to find a word and an examiner that jumps in
-// at the first pause is no examiner. Barge-in stays on so "wait" works.
-export function sessionFor(o: { model: string; voice: string; words: Card[]; style: string }) {
+// The session the pass is minted for. By default turn detection is semantic and slow to
+// decide the learner has finished, because a learner pauses to find a word and an examiner
+// that jumps in at the first pause is no examiner. Barge-in stays on so "wait" works.
+//
+// With hold (the console's Hold to answer), there is no turn detection at all. Listening all
+// the time let a TV or another person in the room be heard as an answer, and no setting of
+// the detector can tell a TV's voice from the reader's. The booklet opens the microphone only
+// while the button is held, and on release commits what it heard and asks for the reply.
+export function sessionFor(o: { model: string; voice: string; words: Card[]; style: string; hold?: boolean }) {
   return {
     type: 'realtime',
     model: o.model,
@@ -116,7 +121,8 @@ export function sessionFor(o: { model: string; voice: string; words: Card[]; sty
     max_output_tokens: 1024,
     audio: {
       input: {
-        turn_detection: { type: 'semantic_vad', eagerness: 'low', create_response: true, interrupt_response: true },
+        turn_detection: o.hold ? null
+          : { type: 'semantic_vad', eagerness: 'low', create_response: true, interrupt_response: true },
         // What the learner said, written down, so the screen can show it back. gpt-transcribe
         // rather than gpt-4o-mini-transcribe, which OpenAI retires on 26 February 2027.
         transcription: { model: 'gpt-transcribe', language: 'en' },

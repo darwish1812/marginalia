@@ -1536,6 +1536,27 @@
   .al-hold{color:var(--paper)}
   .al-hold:hover,.al-finish:hover{color:var(--paper)}
   .al-finish{margin-top:auto}
+  /* Hold to answer: the one new thing on the screen, at the bottom where a thumb is. */
+  .al-dock{margin-top:auto; display:flex; flex-direction:column; align-items:center; gap:10px}
+  .al-dock + .al-finish{margin-top:0}
+  .al-mic{position:relative; width:96px; height:96px; border-radius:50%; border:2px solid var(--c,var(--ink-1));
+    background:transparent; color:var(--paper); cursor:pointer; display:flex; align-items:center; justify-content:center;
+    touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
+    transition:background .15s, transform .15s; --lv:0}
+  .al-mic svg{width:30px; height:30px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round}
+  .al-mic::before{content:""; position:absolute; inset:-2px; border-radius:50%; pointer-events:none;
+    box-shadow:0 0 0 calc(var(--lv) * 22px) color-mix(in srgb, var(--c,var(--ink-1)) 30%, transparent);
+    transition:box-shadow .08s linear}
+  .al-mic.on{background:var(--c,var(--ink-1)); color:var(--night); transform:scale(1.06)}
+  .al-mic:disabled{opacity:.35; cursor:default}
+  .al-mic:focus-visible{outline:2px solid var(--paper); outline-offset:4px}
+  .al-hint2{font-family:"Archivo",sans-serif; font-size:11px; font-weight:600; letter-spacing:.12em;
+    text-transform:uppercase; color:var(--paper); min-height:14px}
+  .al-hint2.warn{color:var(--ink-1)}
+  /* the keyboard's way, said only where there is likely to be a keyboard, as .fc-keys is */
+  .al-key{display:none; font-size:13px; font-style:italic; color:var(--dim); margin-top:-4px}
+  @media(min-width:1200px){ .al-key{display:block} }
+
   /* While connecting: a circle in the field's ink, a ring that fills a third per step, and
      once the microphone is open the circle moves with what it hears (--lv, 0 to 1). */
   .al-wake{margin:auto 0; display:flex; flex-direction:column; align-items:center; gap:22px; text-align:center}
@@ -3545,7 +3566,7 @@ function aloudStart(){
   fcEl.style.setProperty('--c', fcInk);
   A = {words, at:0, marks:{}, why:{}, said:'', you:'', note:'', state:'connecting',
        call:null, hold:false, timer:null, cap:null, byeT:null, t:null, ended:false, bye:false,
-       step:0, askMic:false, micT:null, meter:null, field: only ? only.name : ''};
+       step:0, askMic:false, micT:null, meter:null, mic:null, byButton:false, pressed:null, shortT:null, short:false, field: only ? only.name : ''};
   let seen = false; try{ seen = localStorage.getItem(AOK) === '1'; }catch(e){}
   seen ? aloudConnect() : aloudNotice();
 }
@@ -3583,6 +3604,8 @@ async function aloudConnect(){
   /* closed while connecting: hang up what just arrived rather than leave it listening */
   if(A !== a || a.ended){ try{ t.close(); }catch(e){} return; }
   a.t = t;
+  a.byButton = !!t.byButton;
+  if(a.byButton) aloudKeys(true);
   a.cap = setTimeout(()=>aloudFinish('time'), ALOUD_CAP);
 }
 
@@ -3612,11 +3635,18 @@ async function aloudDial(words, step){
   const pc = new RTCPeerConnection();
   const audio = new Audio(); audio.autoplay = true;
   pc.ontrack = e=>{ audio.srcObject = e.streams[0]; };
-  mic.getTracks().forEach(tr=>pc.addTrack(tr, mic));
+  /* Hold to answer (set in the console, and sent back with the pass so it always matches the
+     session): the call gets its own copy of the microphone, silent until the button is held.
+     A copy, not the track itself, because the waking circle and the button's ring read the
+     microphone too, and a silenced track would silence them with it. */
+  const byButton = !!got.hold;
+  const sent = byButton ? mic.getAudioTracks().map(tr=>{ const c = tr.clone(); c.enabled = false; return c; }) : mic.getTracks();
+  sent.forEach(tr=>pc.addTrack(tr, mic));
   const dc = pc.createDataChannel('oai-events');
   const close = ()=>{
     try{ dc.close(); }catch(e){} try{ pc.close(); }catch(e){}
     mic.getTracks().forEach(tr=>tr.stop());
+    if(byButton) sent.forEach(tr=>tr.stop());
     try{ audio.pause(); audio.srcObject = null; }catch(e){}
   };
   try{
@@ -3628,7 +3658,8 @@ async function aloudDial(words, step){
     await pc.setRemoteDescription({type:'answer', sdp: await ans.text()});
   }catch(e){ close(); throw e; }
 
-  const t = {send: ev=>{ if(dc.readyState === 'open') dc.send(JSON.stringify(ev)); }, close};
+  const t = {send: ev=>{ if(dc.readyState === 'open') dc.send(JSON.stringify(ev)); }, close,
+             byButton, talk: on=>sent.forEach(tr=>{ tr.enabled = on; })};
   /* the examiner speaks first: its brief says to start with word 1 */
   dc.onopen = ()=> t.send({type:'response.create'});
   dc.onmessage = e=>{ let ev; try{ ev = JSON.parse(e.data); }catch(err){ return; } aloudEvent(ev); };
@@ -3653,6 +3684,8 @@ function aloudEvent(ev){
     case 'response.output_audio_transcript.delta':
       a.said += ev.delta || ''; a.state = 'speaking'; break;
     case 'input_audio_buffer.speech_started':
+      /* answering by button, the button says when the reader is heard, not the voice */
+      if(a.byButton) return;
       a.state = 'hearing'; break;
     case 'conversation.item.input_audio_transcription.completed':
       a.you = String(ev.transcript || '').trim(); break;
@@ -3667,6 +3700,68 @@ function aloudEvent(ev){
     default: return;
   }
   aloudPaint();
+}
+
+/* Hold to answer. The microphone the call hears is on only while the button (or the space
+   bar) is held: a TV or another person in the room is otherwise heard as an answer, and no
+   setting of the voice's own listening can tell their voice from the reader's. On press,
+   what the call heard before is thrown away; on release, what was said is handed over and the
+   examiner is asked to answer it — the steps OpenAI gives for answering by button.
+
+   Only on the reader's turn. While the examiner speaks the button waits: interrupting it would
+   need its audio cut off mid-word, and "wait" said while holding does the same job. */
+const AL_SHORT = 400;          /* shorter than this is a slip, not an answer */
+const AL_TAIL  = 250;          /* the last syllable is still on its way when the thumb lifts */
+const AL_LONGEST = 60000;      /* a button held this long is let go for the reader */
+function aloudPress(){
+  const a = A;
+  if(!a || a.ended || !a.byButton || a.pressed || a.call || a.state !== 'listening') return;
+  clearTimeout(a.shortT); a.short = false;
+  a.t.send({type:'input_audio_buffer.clear'});
+  a.t.talk(true);
+  a.pressed = {at: performance.now(), cap: setTimeout(aloudRelease, AL_LONGEST)};
+  a.state = 'hearing';
+  if(a.mic) aloudMeter(a, a.mic);
+  aloudPaint();
+}
+function aloudRelease(){
+  const a = A;
+  if(!a || !a.pressed) return;
+  const held = performance.now() - a.pressed.at;
+  clearTimeout(a.pressed.cap); a.pressed = null;
+  aloudMeterStop(a);
+  if(held < AL_SHORT){
+    /* a slip: nothing is sent, and the screen says how it works */
+    a.t.talk(false); a.t.send({type:'input_audio_buffer.clear'});
+    a.state = 'listening'; a.short = true;
+    a.shortT = setTimeout(()=>{ if(A === a){ a.short = false; aloudPaint(); } }, 1800);
+    return aloudPaint();
+  }
+  a.state = 'sent'; aloudPaint();
+  setTimeout(()=>{
+    if(A !== a || a.ended) return;
+    a.t.talk(false);
+    a.t.send({type:'input_audio_buffer.commit'});
+    a.t.send({type:'response.create'});
+  }, AL_TAIL);
+}
+/* Space bar on a keyboard; and anything that takes the reader away mid-hold lets go, or the
+   microphone would stay on with nobody holding it. */
+function aloudKeyDown(e){
+  if(e.code !== 'Space' || e.repeat || !A || !A.byButton || fcEl.hidden) return;
+  if(e.target.closest && e.target.closest('input,textarea,select')) return;
+  e.preventDefault(); aloudPress();
+}
+function aloudKeyUp(e){
+  if(e.code !== 'Space' || !A || !A.pressed) return;
+  e.preventDefault(); aloudRelease();
+}
+function aloudLetGo(){ if(A && A.pressed) aloudRelease(); }
+function aloudKeys(on){
+  const f = on ? 'addEventListener' : 'removeEventListener';
+  document[f]('keydown', aloudKeyDown); document[f]('keyup', aloudKeyUp);
+  window[f]('blur', aloudLetGo); document[f]('visibilitychange', aloudLetGo);
+  window[f]('pointerup', aloudLetGo); window[f]('pointercancel', aloudLetGo);
 }
 
 /* A verdict. Always for the word on screen, whatever word the model named. */
@@ -3727,7 +3822,7 @@ function aloudStep(a, n, mic){
   if(n === 1) a.micT = setTimeout(()=>{
     if(A === a && a.state === 'connecting' && a.step === 1){ a.askMic = true; aloudPaint(); }
   }, 600);
-  if(mic) aloudMeter(a, mic);
+  if(mic){ a.mic = mic; aloudMeter(a, mic); }
   aloudPaint();
 }
 
@@ -3743,11 +3838,12 @@ function aloudMeter(a, mic){
   const buf = new Uint8Array(an.fftSize);
   a.meter = {ac, raf:0};
   const tick = ()=>{
-    if(A !== a || a.ended || a.state !== 'connecting') return aloudMeterStop(a);
+    if(A !== a || a.ended || !(a.state === 'connecting' || a.pressed)) return aloudMeterStop(a);
     an.getByteTimeDomainData(buf);
     let m = 0; for(const v of buf) m = Math.max(m, Math.abs(v - 128));
-    const core = fcBody.querySelector('.al-core');
-    if(core) core.style.setProperty('--lv', Math.min(1, m / 50).toFixed(3));
+    /* the circle while connecting; the button's ring while it is held */
+    const el = fcBody.querySelector(a.state === 'connecting' ? '.al-core' : '.al-mic');
+    if(el) el.style.setProperty('--lv', Math.min(1, m / 50).toFixed(3));
     a.meter.raf = requestAnimationFrame(tick);
   };
   a.meter.raf = requestAnimationFrame(tick);
@@ -3765,6 +3861,8 @@ function aloudHangUp(a){
   /* the meter's own frame loop also stops it, but frames pause in a hidden tab, and the
      microphone's AudioContext would stay open until the tab was looked at again */
   aloudMeterStop(a);
+  clearTimeout(a.shortT); if(a.pressed) clearTimeout(a.pressed.cap);
+  aloudKeys(false);
   if(a.t){ try{ a.t.close(); }catch(e){} a.t = null; }
 }
 /* Gone entirely: closing the deck, or going back to the fields. */
@@ -3804,7 +3902,9 @@ function aloudPaint(){
   const state = {
     connecting: '',
     speaking:   `<p class="al-state"><span class="al-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Speaking</p>`,
-    listening:  `<p class="al-state al-live"><span class="al-dot" aria-hidden="true"></span>Listening</p>`,
+    listening:  a.byButton ? `<p class="al-state">Your turn</p>`
+                : `<p class="al-state al-live"><span class="al-dot" aria-hidden="true"></span>Listening</p>`,
+    sent:       `<p class="al-state">Thinking</p>`,
     hearing:    `<p class="al-state al-live"><span class="al-dot" aria-hidden="true"></span>Hearing you</p>`,
     marked:     '',
   }[a.state] || '';
@@ -3838,8 +3938,24 @@ function aloudPaint(){
        ${a.note ? `<p class="al-note">${esc(a.note)}</p>` : ''}
      </div>
      ${card}${move}
+     ${aloudDock(a)}
      <button class="al-finish" data-al="finish">Finish here</button>`;
   if(from) aloudFly(from);
+}
+
+/* The answer button, when answering by button, and not while a marked card is up. The press
+   is caught here; the release is caught on the window (aloudKeys), because this button is
+   repainted while it is held and a pointerup on a button that has gone is never heard. */
+function aloudDock(a){
+  if(!a.byButton || a.call) return '';
+  const on = !!a.pressed, ready = a.state === 'listening' || on;
+  const hint = a.short ? '<span class="al-hint2 warn">Hold while you speak</span>'
+    : on ? '<span class="al-hint2">Let go to send</span>'
+    : ready ? '<span class="al-hint2">Hold to answer</span>' : '<span class="al-hint2"></span>';
+  return `<div class="al-dock">
+      <button class="al-mic${on ? ' on' : ''}" data-al="mic" aria-label="Hold to answer"${ready ? '' : ' disabled'}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>${hint}<span class="al-key">or hold the space bar</span></div>`;
 }
 
 /* Painted once and then changed in place. Repainting it whole on each step restarted the
@@ -3972,8 +4088,15 @@ fcBody.addEventListener('change', e=>{
   box.closest('.fc-f').classList.toggle('on', box.checked);
   fcTotal();
 });
+fcBody.addEventListener('pointerdown', e=>{
+  if(!e.target.closest('[data-al="mic"]')) return;
+  e.preventDefault(); aloudPress();
+});
+/* a long press must not open the phone's menu or start selecting text */
+fcBody.addEventListener('contextmenu', e=>{ if(e.target.closest('[data-al="mic"]')) e.preventDefault(); });
 fcBody.addEventListener('click', e=>{
   const al = e.target.closest('[data-al]');
+  if(al && al.dataset.al === 'mic') return;
   if(al) return aloudAct(al);
   if(e.target.closest('#fc-go')) return fcStart();
   if(e.target.closest('#fc-all') || e.target.closest('#fc-none')){

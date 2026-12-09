@@ -273,6 +273,11 @@ Deno.serve(async (req) => {
       return json({ error: 'the voice reads cards but cannot hold a conversation' }, 409);
     }
 
+    // Read here, once, and sent back with the pass: the booklet takes the way of answering
+    // from what this session was actually minted with, so a switch flipped in the console
+    // mid-test cannot leave a button that the session does not listen to.
+    const hold = (cfg as any)?.aloud_hold === true;
+
     const log = async (error: string | null) => {
       try {
         await db.from('tts_log').insert({ app_id: APP_ID, subject: userId, chars, voice, error, kind: 'aloud' });
@@ -293,6 +298,7 @@ Deno.serve(async (req) => {
           session: sessionFor({
             model: resolved.model, voice, words: cleaned.words,
             style: String((cfg as any)?.tts_instructions ?? '').slice(0, 1000),
+            hold,
           }),
         }),
       });
@@ -307,6 +313,7 @@ Deno.serve(async (req) => {
         // Where the browser sends its half of the call. Built from the provider's own
         // endpoint, not trusted from the request.
         calls: resolved.endpoint + '/realtime/calls',
+        hold,
       }), { status: 200, headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);

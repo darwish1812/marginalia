@@ -64,5 +64,17 @@ Deno.test('the session carries the one tool and the three marks', () => {
   assertEquals(s.model, 'gpt-realtime-2.1-mini');
   assertEquals(s.audio.output.voice, 'cedar');
   // an examiner that jumps in at the first pause is no examiner
-  assertEquals(s.audio.input.turn_detection.eagerness, 'low');
+  assertEquals(s.audio.input.turn_detection?.eagerness, 'low');
+});
+
+// Fault: Hold to answer switched on, and the session still listening for itself — so the
+// TV is heard again whatever the button says. With hold there is no turn detection at all;
+// without it, the session is exactly what it was.
+Deno.test('hold to answer turns the voice\'s own listening off, and only then', () => {
+  const base = { model: 'gpt-realtime-2.1-mini', voice: 'cedar', words: [card('fealty')], style: '' };
+  assertEquals(sessionFor({ ...base, hold: true }).audio.input.turn_detection, null);
+  assertEquals(sessionFor({ ...base, hold: false }).audio.input.turn_detection?.type, 'semantic_vad');
+  assertEquals(sessionFor(base).audio.input.turn_detection?.type, 'semantic_vad');
+  // still written down, so the screen can show back what was said
+  assert(sessionFor({ ...base, hold: true }).audio.input.transcription);
 });
