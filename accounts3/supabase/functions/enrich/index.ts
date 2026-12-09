@@ -377,12 +377,19 @@ Deno.serve(async (req) => {
     // `aloud` says whether the same voice can also hold a spoken test. Only a Realtime model
     // can (speak/aloud.ts), and without this the booklet would offer Aloud to every reader
     // the moment the voice was on, whatever model was behind it — the button that cannot work.
-    const on = !!(cfg.tts_enabled && cfg.tts_tested_at);
-    const scap = on ? await capability('speech') : null;
+    //
+    // Spoken tests have their own switch (aloud-switch.sql). They used to need the voice on
+    // as well, so turning the natural voice off to let the device read the cards took the
+    // tests away with it. Both still need the provider to have answered the voice test once:
+    // a test is that same voice, holding a conversation.
+    const tested = !!cfg.tts_tested_at;
+    const on = !!cfg.tts_enabled && tested;
+    const testsOn = (cfg as any).aloud_enabled === true && tested;
+    const scap = (on || testsOn) ? await capability('speech') : null;
     const tts = {
       enabled: on,
       voice: String(cfg.tts_voice || 'cedar'),
-      aloud: on && /realtime/i.test(scap?.model || ''),
+      aloud: testsOn && /realtime/i.test(scap?.model || ''),
     };
     return json({
       admin,
@@ -675,6 +682,9 @@ Deno.serve(async (req) => {
         // Hold to answer in spoken tests (aloud-hold.sql). Written as a strict boolean: a
         // string "false" from a hand-made request would otherwise be truthy in the column.
         if ('aloud_hold' in c) patch.aloud_hold = c.aloud_hold === true;
+    // Spoken tests' own switch. Written only as a strict boolean, like aloud_hold, so a
+    // stray string cannot turn tests on for every reader.
+    if ('aloud_enabled' in c) patch.aloud_enabled = c.aloud_enabled === true;
         await db.from('app_config').update(patch).eq('app_id', APP_ID);
       }
 

@@ -220,11 +220,14 @@ Deno.serve(async (req) => {
     }
   }
 
-  if (!cfg?.tts_enabled) return json({ error: 'spoken words are off' }, 409);
+  // Both routes below need the provider to have answered the voice test once. Whether each
+  // is on is its own switch: reading is tts_enabled, spoken tests aloud_enabled. One gate
+  // used to cover both, so a voice turned off to save on reading refused every test too.
   if (!cfg?.tts_tested_at) return json({ error: 'spoken words were never tested' }, 409);
 
   // ---- POST / ---------------------------------------------------------
   if (route === '/' && req.method === 'POST') {
+    if (!cfg?.tts_enabled) return json({ error: 'spoken words are off' }, 409);
     const body = await req.json().catch(() => null);
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
     if (typeof body?.voice !== 'string') return json({ error: 'bad request' }, 400);
@@ -246,10 +249,12 @@ Deno.serve(async (req) => {
   }
 
   // ---- POST /aloud ----------------------------------------------------
-  // A pass for a spoken test on up to eight of the reader's own cards. Behind the same gate
-  // as the reader's voice — on, and tested — because it is the same voice. See aloud.ts for
-  // why the browser gets a pass and not a key, and why the rules are written here.
+  // A pass for a spoken test on up to eight of the reader's own cards. Its own switch, and the
+  // voice's test, because it is the same voice — but not the voice's switch: the natural voice
+  // can be off, with the device reading the cards, while tests stay on. See aloud.ts for why
+  // the browser gets a pass and not a key, and why the rules are written here.
   if (route === '/aloud' && req.method === 'POST') {
+    if ((cfg as any)?.aloud_enabled !== true) return json({ error: 'spoken tests are off' }, 409);
     const body = await req.json().catch(() => null);
     const cleaned = cleanWords(body?.words);
     if ('error' in cleaned) return json({ error: cleaned.error }, 400);

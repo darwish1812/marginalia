@@ -90,7 +90,8 @@ test('no bare .job rule exists to collide with the table', () => {
 test('what is on shows one row per job, aligned', async ({ page }) => {
   await console_(page);
 
-  await expect(page.locator('.jobrow')).toHaveCount(2);
+  await expect(page.locator('.jobrow')).toHaveCount(3);
+  await expect(page.locator('#aloudstate')).toHaveText('Off');
   await expect(page.locator('#textstate')).toHaveText('On');
   await expect(page.locator('#ttsstate')).toHaveText('Off');
   await expect(page.locator('#textby')).toContainText('anthropic');
@@ -99,9 +100,11 @@ test('what is on shows one row per job, aligned', async ({ page }) => {
   const aligned = await page.evaluate(() => {
     const L = id => document.getElementById(id).getBoundingClientRect();
     return {
-      badges: Math.abs(L('textstate').left - L('ttsstate').left) < 1,
+      badges: Math.abs(L('textstate').left - L('ttsstate').left) < 1
+           && Math.abs(L('textstate').left - L('aloudstate').left) < 1,
       providers: Math.abs(L('textby').left - L('ttsby').left) < 1,
-      switches: Math.abs(L('texttoggle').right - L('ttstoggle').right) < 1,
+      switches: Math.abs(L('texttoggle').right - L('ttstoggle').right) < 1
+             && Math.abs(L('texttoggle').right - L('aloudtoggle').right) < 1,
     };
   });
   expect(aligned.badges, 'the On/Off badges do not line up').toBe(true);
@@ -317,3 +320,59 @@ test('the answering switch shows its setting and writes only on its own press', 
   expect(await page.evaluate(() => __posts)).toEqual([{ config: { aloud_hold: true } }]);
   expect(await page.evaluate(() => 'aloud_hold' in configFromForm()), 'Save settings would write it too').toBe(false);
 });
+
+/* Spoken tests' own switch. Faults: tests rode on the voice's switch, so turning the natural
+   voice off to let the device read the cards took them away too; a test switched on before the
+   voice ever answered, or on a model that cannot hold a conversation, offers readers a button
+   that cannot work; and Save settings writing it as a side effect. */
+test('spoken tests switch on by themselves, with the voice off, and only when they can work', async ({ page }) => {
+  const s = JSON.parse(JSON.stringify(STATE));
+  s.providers[2].voice_model = 'gpt-realtime-2.1-mini';
+  s.config.tts_tested_at = '2026-12-08T08:52:00Z';
+  await page.goto('/admin.html');
+  await page.waitForFunction(() => typeof paint === 'function');
+  await page.evaluate((st) => {
+    document.getElementById('gate').hidden = true;
+    document.getElementById('console').hidden = false;
+    window.__posts = [];
+    api = async (path, opts) => {
+      if (opts && opts.body) { const b = JSON.parse(opts.body); window.__posts.push(b); Object.assign(st.config, b.config || {}); }
+      return st;
+    };
+    refresh = async () => paint(st);
+    paint(st);
+  }, s);
+  await expect(page.locator('#ttsstate')).toHaveText('Off');
+  await expect(page.locator('#aloudstate')).toHaveText('Off');
+  await page.locator('#aloudtoggle').click();
+  await expect(page.locator('#aloudstate')).toHaveText('On');
+  await expect(page.locator('#ttsstate'), 'the voice must not come on with it').toHaveText('Off');
+  expect(await page.evaluate(() => __posts)).toEqual([{ config: { aloud_enabled: true } }]);
+  expect(await page.evaluate(() => 'aloud_enabled' in configFromForm()), 'Save settings would write it too').toBe(false);
+});
+
+test('spoken tests refuse to switch on before the voice can hold a conversation', async ({ page }) => {
+  for (const [why, model, tested, needs] of [
+    ['a reading-only model', 'gpt-4o-mini-tts', '2026-12-08T08:52:00Z', 'hold a conversation'],
+    ['a voice never tested', 'gpt-realtime-2.1-mini', null, 'voice test passed'],
+  ]) {
+    const s = JSON.parse(JSON.stringify(STATE));
+    s.providers[2].voice_model = model;
+    s.config.tts_tested_at = tested;
+    await page.goto('/admin.html');
+    await page.waitForFunction(() => typeof paint === 'function');
+    await page.evaluate((st) => {
+      document.getElementById('gate').hidden = true;
+      document.getElementById('console').hidden = false;
+      window.__posts = [];
+      api = async (path, opts) => { if (opts && opts.body) window.__posts.push(JSON.parse(opts.body)); return st; };
+      refresh = async () => paint(st);
+      paint(st);
+    }, s);
+    await expect(page.locator('#aloudnote'), why).toContainText(needs);
+    await page.locator('#aloudtoggle').click();
+    await expect(page.locator('#aloudstate'), why).toHaveText('Off');
+    expect(await page.evaluate(() => __posts), why).toEqual([]);
+  }
+});
+

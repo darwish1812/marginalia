@@ -3549,12 +3549,17 @@ let A = null;                   /* the session, or null */
    session can be driven without a key, a microphone or a network. Production never sets it. */
 let testAloud = null;
 
-/* Offered only where it can work: the voice is on and tested, the gateway says its model can
-   hold a conversation, and this device can make the call. A button that cannot work is not
-   offered — the same rule the voice list keeps. */
+/* Offered only where it can work: the gateway says tests are on and its model can hold a
+   conversation, and this device can make the call. A button that cannot work is not offered —
+   the same rule the voice list keeps.
+
+   Not the natural voice's switch. This used to start from cloudOn(), which is that switch, so
+   turning the voice off to let the device read the cards took spoken tests away as well. The
+   gateway's tts.aloud carries the tests' own switch now. */
+function aloudAllowed(g){ return !!(g && g.tts && g.tts.aloud); }
 function aloudOn(){
   if(testAloud) return true;
-  return !!(cloudOn() && GATEWAY.tts && GATEWAY.tts.aloud && window.RTCPeerConnection
+  return !!(ACCOUNTS && aloudAllowed(GATEWAY) && window.RTCPeerConnection
             && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 }
 

@@ -190,7 +190,7 @@
      job is, who is about to be billed for it, how it last went, and carries the test that
      earns the switch beside it. */
   .jobs{display:grid}
-  .jobrow{display:grid; grid-template-columns:126px minmax(0,1fr) auto; gap:18px;
+  .jobrow{display:grid; grid-template-columns:162px minmax(0,1fr) auto; gap:18px;
        align-items:start; padding:14px 0; border-top:1px solid var(--rule)}
   .jobrow:first-child{border-top:0}
   /* Name and state on one line. They were stacked, which gave the first column two lines
@@ -198,9 +198,10 @@
      the two rows different heights depending on what each had to say. */
   .jobname{display:flex; align-items:center; gap:10px; min-height:21px}
   /* A floor, not a width: "Voice" is wider than "Text", so without one the two badges
-     start at different x and the column reads ragged. Wide enough for the longer name,
-     and it still grows if a third job ever needs a longer one. */
-  .jobrow .what{font-size:13.5px; font-weight:600; min-width:40px}
+     start at different x and the column reads ragged. Wide enough for the longest name.
+     It was 40px, and the column 126px, until "Natural voice" and "Spoken tests" arrived:
+     the third badge was pushed right of the other two, and the column could not hold it. */
+  .jobrow .what{font-size:13.5px; font-weight:600; min-width:96px}
   /* The state is written out, not implied by the colour of a dot: a reader who cannot tell
      the green from the grey still gets the word. */
   .state{flex:none; font-size:10px; font-weight:700;
@@ -419,7 +420,9 @@ on conflict do nothing;</div>
 
         <div class="jobrow">
           <div class="jobname">
-            <span class="what">Voice</span>
+            <!-- Named for what readers get, not for reading aloud: with this off the cards are
+                 still read aloud, by the device's own voice. -->
+            <span class="what">Natural voice</span>
             <span class="state off" id="ttsstate">Off</span>
           </div>
           <div class="by">
@@ -445,6 +448,25 @@ on conflict do nothing;</div>
               <button class="go" id="ttssay">Say it</button>
               <button id="ttsclose">Close</button>
             </div>
+          </div>
+        </div>
+
+        <!-- Spoken tests' own row. They rode on the voice's switch, so turning the natural
+             voice off to let the device read the cards took the tests away as well. Same
+             provider and model as the voice, and it needs the voice's test passed, but it is
+             its own decision. No test button of its own: a test is a conversation with a
+             reader, which this page cannot hold. -->
+        <div class="jobrow">
+          <div class="jobname">
+            <span class="what">Spoken tests</span>
+            <span class="state off" id="aloudstate">Off</span>
+          </div>
+          <div class="by">
+            <div id="aloudby"></div>
+            <p class="note" id="aloudnote"></p>
+          </div>
+          <div class="acts">
+            <button class="switch" id="aloudtoggle">Enable</button>
           </div>
         </div>
       </div>
@@ -1270,6 +1292,8 @@ function paintVoice(c){
   $('ttssay').disabled = missing.length > 0;
   if(missing.length) showTester(false);
 
+  paintAloud(c, prov, missing);
+
   paintJob('tts', {
     on: !!c.tts_enabled,
     by: jobBy(prov, prov && prov.voice_model, 'Spoken by', 'No provider holds the voice.'),
@@ -1284,6 +1308,47 @@ function paintVoice(c){
           : 'On, but never tested — send the test word before relying on it.'),
   });
 }
+
+/* Spoken tests use the voice's provider and model, so they need what the voice needs, plus a
+   model that can hold a conversation and the voice's test passed. Turning them on before that
+   would offer readers a button that cannot work. */
+function aloudMissing(c, prov, voiceMissing){
+  const m = voiceMissing.slice();
+  if(prov && prov.voice_model && !/realtime/i.test(prov.voice_model))
+    m.push('a voice model that can hold a conversation');
+  if(!m.length && !c.tts_tested_at) m.push('the voice test passed');
+  return m;
+}
+/* What the switch is waiting for, as last painted: the switch reads this rather than working
+   it out a second time, so the row's note and its refusal cannot disagree. */
+let aloudNeeds = [];
+function paintAloud(c, prov, voiceMissing){
+  const m = aloudNeeds = aloudMissing(c, prov, voiceMissing);
+  const on = c.aloud_enabled === true;
+  paintJob('aloud', {
+    on,
+    by: jobBy(prov, prov && prov.voice_model, 'Asked by', 'No provider holds the voice.'),
+    missing: m.length > 0,
+    note: m.length ? 'Still needed: ' + m.join(', ')
+      : on ? 'Readers can take a spoken test from Study.'
+      : 'Off — Study does not offer a spoken test.',
+  });
+}
+$('aloudtoggle').addEventListener('click', async ()=>{
+  const c = (STATE && STATE.config) || {};
+  const want = c.aloud_enabled !== true;
+  const m = aloudNeeds;
+  if(want && m.length) return say('aloudnote', 'Still needed first: ' + m.join(', ') + '.', 'warn');
+  const btn = $('aloudtoggle'), label = btn.textContent;
+  btn.disabled = true; btn.textContent = want ? 'Enabling…' : 'Disabling…';
+  try{
+    await api('/admin/config', {method:'POST', body: JSON.stringify({config:{aloud_enabled: want}})});
+    await refresh();
+  }catch(e){
+    say('aloudnote','Could not change that — '+e.message,'bad');
+    btn.textContent = label;
+  }finally{ btn.disabled = false; }
+});
 
 /* The delivery direction, counted as it is typed. Over the cap the Test
    button explains itself rather than offering a press that trims silently. */

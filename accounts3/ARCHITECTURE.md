@@ -1198,8 +1198,24 @@ strict quiz, and an examiner who helps — and the third was chosen; the mock is
   real iPhone or Android despite the blocks is known only on the device.
 - **The reader is told once, before the microphone is asked for,** that their voice and those
   cards go to OpenAI. One sentence and *Not now*; remembered per device.
-- **Offered only where it can work.** `/me` reports `tts.aloud` — the voice is on and its model
-  has *realtime* in the name — and the device must have WebRTC and a microphone.
+- **Offered only where it can work.** `/me` reports `tts.aloud` — spoken tests are switched
+  on, the voice has passed its test, and its model has *realtime* in the name — and the device
+  must have WebRTC and a microphone.
+- **Spoken tests have their own switch (December 2026).** This bullet used to say "the voice
+  is on", and that was the mistake: tests rode on the natural voice's switch, so turning the
+  voice off to let the device read the cards — the obvious way to save on reading — took the
+  tests away too. They share the voice's provider, model and test, not its decision. Now
+  `app_config.aloud_enabled` (`aloud-switch.sql`, seeded from `tts_enabled` so nothing
+  changed the day it ran) is checked by `speak /aloud`, by `/me`, and by the console, which
+  refuses to turn it on before the voice has passed its test on a model that can hold a
+  conversation. `speak /` alone checks `tts_enabled`. The console row is *Spoken tests*
+  under *What is on*, and the voice's row is called *Natural voice*: with it off the cards
+  are still read aloud, by the device, so "reading aloud" named the wrong thing. Separate
+  providers for reading and tests were considered and not built: after 6 January both run
+  on the same Realtime model and no other provider here can hold a conversation. A
+  different model for tests is the one reason that might change. **Not verified:** the
+  gateway halves of this have no automated test (the routes are not unit-tested); they were
+  checked by type-checking and by reading, and need one real test with the voice off.
 - **What bounds the spend:** eight words a session, a 60-second pass, a 15-minute cap in the
   booklet, `max_output_tokens` of 1,024 a turn, and ten sessions a reader a day, counted
   from `tts_log` rows of `kind = 'aloud'` (`aloud.sql`). Ten is provisional. **Not

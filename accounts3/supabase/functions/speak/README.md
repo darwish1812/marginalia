@@ -61,6 +61,10 @@ The reply also carries `hold`: whether the console's *Hold to answer* is on, rea
 the booklet sends the reader's answer only while a button is held. The booklet takes the way
 of answering from this reply, not from `/me`, so it always matches the session.
 
+Refused with 409 unless `app_config.aloud_enabled` is on (`aloud-switch.sql`). That is the
+console's *Spoken tests* switch, and it is not the voice's: with `tts_enabled` off the device
+reads the cards and `POST /` refuses, while tests still run. Both need `tts_tested_at`.
+
 Needs `aloud.sql` run once in the SQL editor first: it gives `tts_log` the `kind` column the
 daily count reads. Without it every pass fails to log and the count is wrong.
 

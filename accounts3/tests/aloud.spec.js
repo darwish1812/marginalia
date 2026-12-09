@@ -451,3 +451,17 @@ test.describe('tested aloud', () => {
     });
   }
 });
+
+/* Fault: the booklet offered a spoken test only when the natural voice was on (it started from
+   cloudOn(), the voice's switch), so turning the voice off to let the device read the cards took
+   the tests away even with the console's tests switch on. The gateway's tts.aloud is that
+   switch; the voice's own flag must not matter. */
+test('a spoken test is offered on the tests switch alone, whatever the voice is set to', async ({ page }) => {
+  await stock(page);
+  const r = await page.evaluate(() => ({
+    voiceOff: aloudAllowed({ tts: { enabled: false, aloud: true } }),
+    testsOff: aloudAllowed({ tts: { enabled: true, aloud: false } }),
+    noGateway: aloudAllowed({ enabled: false }),
+  }));
+  expect(r).toEqual({ voiceOff: true, testsOff: false, noGateway: false });
+});
