@@ -320,7 +320,10 @@ test.describe('tested aloud', () => {
     expect(await page.evaluate(() => __talk), 'the microphone came on mid-question').toEqual([]);
     await page.evaluate(() => aloudEvent({ type: 'response.done', response: { output: [] } }));
     await expect(page.locator('.al-mic')).toBeEnabled();
-    await expect(page.locator('.al-state')).toHaveText('Your turn');
+    await expect(page.locator('.al-hint2')).toHaveText(/^Hold to answer/);
+    /* Fault: the turn said three times over — a line over the captions, the lit button, and
+       the line under it. The reader asked for less; the button and one line say it. */
+    await expect(page.locator('.al-state')).toHaveCount(0);
   });
 
   /* Fault: the point of the switch — the call's microphone on when nobody is holding the

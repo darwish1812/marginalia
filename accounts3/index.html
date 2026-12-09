@@ -1554,8 +1554,8 @@
     text-transform:uppercase; color:var(--paper); min-height:14px}
   .al-hint2.warn{color:var(--ink-1)}
   /* the keyboard's way, said only where there is likely to be a keyboard, as .fc-keys is */
-  .al-key{display:none; font-size:13px; font-style:italic; color:var(--dim); margin-top:-4px}
-  @media(min-width:1200px){ .al-key{display:block} }
+  .al-key{display:none; color:var(--dim)}
+  @media(min-width:1200px){ .al-key{display:inline} }
 
   /* While connecting: a circle in the field's ink, a ring that fills a third per step, and
      once the microphone is open the circle moves with what it hears (--lv, 0 to 1). */
@@ -3902,7 +3902,9 @@ function aloudPaint(){
   const state = {
     connecting: '',
     speaking:   `<p class="al-state"><span class="al-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Speaking</p>`,
-    listening:  a.byButton ? `<p class="al-state">Your turn</p>`
+    /* answering by button, the button lighting up is the turn: a "Your turn" line over the
+       captions said it a second time (cut on the reader's word: too much description) */
+    listening:  a.byButton ? ''
                 : `<p class="al-state al-live"><span class="al-dot" aria-hidden="true"></span>Listening</p>`,
     sent:       `<p class="al-state">Thinking</p>`,
     hearing:    `<p class="al-state al-live"><span class="al-dot" aria-hidden="true"></span>Hearing you</p>`,
@@ -3949,13 +3951,16 @@ function aloudPaint(){
 function aloudDock(a){
   if(!a.byButton || a.call) return '';
   const on = !!a.pressed, ready = a.state === 'listening' || on;
+  /* One line under the button, and only the line that is true now. The space bar is a few
+     words on the same line where there is likely to be a keyboard, not a line of its own. */
   const hint = a.short ? '<span class="al-hint2 warn">Hold while you speak</span>'
     : on ? '<span class="al-hint2">Let go to send</span>'
-    : ready ? '<span class="al-hint2">Hold to answer</span>' : '<span class="al-hint2"></span>';
+    : ready ? '<span class="al-hint2">Hold to answer<span class="al-key"> · or space</span></span>'
+    : '<span class="al-hint2"></span>';
   return `<div class="al-dock">
       <button class="al-mic${on ? ' on' : ''}" data-al="mic" aria-label="Hold to answer"${ready ? '' : ' disabled'}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-      </button>${hint}<span class="al-key">or hold the space bar</span></div>`;
+      </button>${hint}</div>`;
 }
 
 /* Painted once and then changed in place. Repainting it whole on each step restarted the
