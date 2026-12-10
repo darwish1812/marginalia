@@ -466,8 +466,8 @@ test('a spoken test is offered on the tests switch alone, whatever the voice is 
   expect(r).toEqual({ voiceOff: true, testsOff: false, noGateway: false });
 });
 
-/* Still slipping: each test's results kept per word, and the words that keep going wrong named
-   at the end of a test, with a way to test just those. */
+/* Still slipping: each test's results kept per word, and the words that keep going wrong
+   offered at the end of a test, to test just those. */
 test.describe('still slipping', () => {
   test.beforeEach(async ({ page }) => { await page.setViewportSize(PHONE); });
 
@@ -499,22 +499,22 @@ test.describe('still slipping', () => {
     expect((await history(page))[w0]).toEqual(['got', 'hint', 'missed']);
   });
 
-  /* Faults: one bad test called slipping, which would list half the booklet after a bad day; a
-     word deleted from the booklet still listed, with nothing to test it on; the worst word not
-     first; the marks knocked out of line (in the mockup a bare .hint class did it); and Test
-     these again starting with the old test still on the line, so its goodbye is heard as the
-     new test's first words. */
-  test('two bad results in three list a word, worst first, and test them again', async ({ page }) => {
+  /* Faults: one bad test called slipping, which would offer half the booklet after a bad day;
+     a word deleted from the booklet still offered, with nothing to test it on; the worst words
+     not first, so a long list loses them past the cap of eight; and Test again starting with
+     the old test still on the line, so its goodbye is heard as the new test's first words. */
+  test('two bad results in three make a word slipping, worst first, and test them again', async ({ page }) => {
     await stock(page);
     await lend(page);
     const [a, b, c] = await page.evaluate(() => W.filter(x => x.d).slice(0, 3).map(x => x.w));
     await page.evaluate(({ a, b, c }) => localStorage.setItem('vocab-aloud-history', JSON.stringify({
-      [c]: ['hint', 'got', 'hint'],            // two bad: listed, after a
-      [a]: ['missed', 'hint', 'missed'],       // three bad: listed first
+      [c]: ['hint', 'got', 'hint'],            // two bad: slipping, after a
+      [a]: ['missed', 'hint', 'missed'],       // three bad: slipping, first
       [b]: ['got', 'got', 'missed'],           // one bad: a bad day, not slipping
       'no-longer-in-the-booklet': ['missed', 'missed'],
     })), { a, b, c });
-    /* a one-word test run to its end, so its goodbye is still on the line when the list shows */
+    expect(await page.evaluate(() => aloudSlipping().map(x => x.w))).toEqual([a, c]);
+    /* a one-word test run to its end, so its goodbye is still on the line when the button shows */
     await page.locator('.dest[data-dest="study"]').click();
     const d = await page.evaluate(() => W.filter(x => x.d)[3].w);
     await page.evaluate((w) => aloudStart([W.find(x => x.w === w)]), d);
@@ -522,17 +522,7 @@ test.describe('still slipping', () => {
     await mark(page, d, 'got');
     await page.evaluate(() => aloudNext());
     await expect(page.locator('.al-res')).toBeVisible();
-
-    const rows = page.locator('.al-slip li');
-    await expect(rows).toHaveCount(2);
-    await expect(rows.nth(0).locator('.al-w')).toHaveText(a);
-    await expect(rows.nth(1).locator('.al-w')).toHaveText(c);
-    await expect(rows.nth(0).locator('.al-why')).toHaveText('Missed twice in three tests.');
-    await expect(rows.nth(1).locator('.al-why')).toHaveText('Needed a hint twice in three tests.');
-    const level = await rows.nth(0).locator('.al-trail i').evaluateAll(is =>
-      is.map(i => Math.round(i.getBoundingClientRect().top)));
-    expect(level).toHaveLength(3);
-    expect(new Set(level).size, 'the marks are not in one line').toBe(1);
+    await expect(page.locator('[data-al="again"]')).toHaveText('Test the 2 still slipping again');
 
     const closedBefore = await page.evaluate(() => window.__closed);
     await page.evaluate(() => { window.__words = null; });
@@ -541,8 +531,9 @@ test.describe('still slipping', () => {
     expect(await page.evaluate(() => window.__closed), 'the finished test was still on the line').toBeGreaterThan(closedBefore);
   });
 
-  /* Fault: a list with nothing in it, or a heading over nothing, on a reader's first test. */
-  test('a first test shows no list at all', async ({ page }) => {
+  /* Fault: a reader's first test told about a "last time" there never was, or every word
+     labelled "first time" when there is nothing for the label to be different from. */
+  test('a first test shows no comparison, no labels and nothing slipping', async ({ page }) => {
     await stock(page);
     await lend(page);
     await page.evaluate(() => localStorage.removeItem('vocab-aloud-history'));
@@ -552,6 +543,120 @@ test.describe('still slipping', () => {
     await mark(page, w, 'missed');
     await page.locator('[data-al="finish"]').click();
     await expect(page.locator('.al-res')).toBeVisible();
+    await expect(page.locator('.al-cmp')).toHaveCount(0);
+    await expect(page.locator('.al-ch')).toHaveCount(0);
     await expect(page.locator('.al-slip')).toHaveCount(0);
+    await expect(page.locator('.al-res li').first().locator('.al-trail i')).toHaveCount(1);
+  });
+});
+
+/* Against last time: the end of a test compares with the last time these words were asked,
+   and each word shows its last three results, this test's outlined. */
+test.describe('against last time', () => {
+  test.beforeEach(async ({ page }) => { await page.setViewportSize(PHONE); });
+
+  /* Runs a test of exactly these words, marks each with its result, and lets it end. */
+  async function run(page, words, results) {
+    await page.locator('.dest[data-dest="study"]').click();
+    await page.evaluate((ws) => { aloudStop(); aloudStart(ws.map(w => W.find(x => x.w === w))); }, words);
+    await expect.poll(() => page.evaluate(() => window.__words && window.__words.join())).toBe(words.join());
+    for (let i = 0; i < words.length; i++) {
+      await mark(page, words[i], results[i]);
+      await page.evaluate(() => aloudNext());
+    }
+    await expect(page.locator('.al-res')).toBeVisible();
+  }
+  const rows = page => page.locator('.al-res ol li');
+
+  /* Faults: compared with this test rather than the one before it (it is recorded first, so
+     "last time" read afterwards is this time, and every test reads "the same as"); the count
+     taken from the wrong end of the history; the squares in the wrong order or without this
+     test's outlined; learned and slipped swapped; and on a phone, the squares pushed off the
+     word's line. */
+  test('says how this test compares, and shows each word moving', async ({ page }) => {
+    await stock(page);
+    await lend(page);
+    const [a, b, c] = await page.evaluate(() => W.filter(x => x.d).slice(0, 3).map(x => x.w));
+    await page.evaluate(({ a, b, c }) => localStorage.setItem('vocab-aloud-history', JSON.stringify({
+      [a]: ['missed', 'hint'],      // last time wrong, now right: learned
+      [b]: ['hint', 'got'],         // last time right, now wrong: slipped
+      [c]: ['missed', 'missed'],    // last time wrong, now right: learned; and its oldest is
+                                    // wrong too, so counting from the wrong end gives 0, not 1
+    })), { a, b, c });
+    await run(page, [a, b, c], ['got', 'hint', 'got']);
+
+    /* last time 1 of 3 right (b); this time 2 (a and c) */
+    await expect(page.locator('.al-cmp')).toHaveText('2 of 3 right first time, up from 1 when you last tested these.');
+    await expect(page.locator('.al-cmp b')).toHaveText('up from 1');
+    const r = rows(page);
+    await expect(r.nth(0).locator('.al-ch')).toHaveText('learned');
+    await expect(r.nth(1).locator('.al-ch')).toHaveText('slipped');
+    await expect(r.nth(0).locator('.al-trail i')).toHaveCount(3);
+    expect(await r.nth(0).locator('.al-trail i').evaluateAll(is => is.map(i => i.className)))
+      .toEqual(['t-missed', 't-hint', 't-got now']);
+    expect(await r.nth(1).locator('.al-trail i').evaluateAll(is => is.map(i => i.className)))
+      .toEqual(['t-hint', 't-got', 't-hint now']);
+    for (let i = 0; i < 3; i++) {
+      const box = await r.nth(i).evaluate(li => {
+        const top = s => Math.round(li.querySelector(s).getBoundingClientRect().top + li.querySelector(s).getBoundingClientRect().height / 2);
+        return [Math.abs(top('.al-trail') - top('.al-m')), li.scrollWidth - li.clientWidth];
+      });
+      expect(box[0], 'the squares are not on the word\'s line').toBeLessThan(4);
+      expect(box[1], 'the row runs off the side').toBe(0);
+    }
+    /* and the history now ends with this test, three kept */
+    expect(JSON.parse(await page.evaluate(() => localStorage.getItem('vocab-aloud-history')))[a]).toEqual(['missed', 'hint', 'got']);
+  });
+
+  /* Faults: words with no last time counted as last time wrong, so a test of new words reads
+     as a great improvement; and the headline claiming every word was compared. */
+  test('compares only the words that had a last time, and says so', async ({ page }) => {
+    await stock(page);
+    await lend(page);
+    const [a, b, c] = await page.evaluate(() => W.filter(x => x.d).slice(0, 3).map(x => x.w));
+    await page.evaluate(({ a }) => localStorage.setItem('vocab-aloud-history', JSON.stringify({ [a]: ['got'] })), { a });
+    await run(page, [a, b, c], ['got', 'got', 'missed']);
+    await expect(page.locator('.al-cmp')).toHaveText('2 of 3 right first time. Of the 1 you had tested before, 1 right, the same as last time.');
+    await expect(rows(page).nth(1).locator('.al-ch')).toHaveText('first time');
+    await expect(rows(page).nth(0).locator('.al-ch')).toHaveCount(0);
+  });
+
+  /* Faults: signed in, still kept on the device, so a phone and a laptop compare with
+     different last times; what this device kept before the move thrown away, or adopted for a
+     word no longer in the booklet; the device copy dropped before the account has the results,
+     so a failed save loses them; and the column used before aloud-results.sql has made it. */
+  test('signed in, the results go to the account, carrying what the device had', async ({ page }) => {
+    await stock(page);
+    await lend(page);
+    const [a, b, c] = await page.evaluate(() => W.filter(x => x.d).slice(0, 3).map(x => x.w));
+    const key = 'vocab-aloud-history';
+    /* the account's rows: a has two results there; c only on this device, from before */
+    await page.evaluate(({ a, b, c, key }) => {
+      cloudStore.takeTested([{ w: a, tested: ['missed', 'missed'] }, { w: b, tested: [] }]);
+      store = cloudStore;
+      localStorage.setItem(key, JSON.stringify({ [a]: ['got'], [c]: ['hint'], gone: ['missed'] }));
+      window.__saved = []; window.__realSave = cloudStore.saveTested;
+      cloudStore.saveTested = async (t) => { window.__saved.push(JSON.parse(JSON.stringify(t))); Object.assign(cloudStore.tested, t); return true; };
+    }, { a, b, c, key });
+    await run(page, [a, b], ['got', 'hint']);
+    /* compared with the account's last time for a, not the device's */
+    await expect(page.locator('.al-cmp')).toHaveText('1 of 2 right first time. Of the 1 you had tested before, 1 right, up from 0.');
+    expect(await page.evaluate(() => window.__saved)).toEqual([{ [a]: ['missed', 'missed', 'got'], [b]: ['hint'], [c]: ['hint'] }]);
+    await expect.poll(() => page.evaluate((k) => localStorage.getItem(k), key)).toBeNull();
+
+    /* a save that fails keeps the device copy, and says so */
+    await page.evaluate(({ c, key }) => {
+      localStorage.setItem(key, JSON.stringify({ [c]: ['hint'] }));
+      cloudStore.saveTested = window.__realSave;   // the real one: no database here, so it fails
+    }, { c, key });
+    await run(page, [a], ['got']);
+    await expect.poll(() => page.evaluate(() => document.getElementById('sync').textContent)).toContain('did not reach your account');
+    expect(await page.evaluate((k) => localStorage.getItem(k), key)).not.toBeNull();
+
+    /* before the column exists, the device is where results go, signed in or not */
+    await page.evaluate(({ key }) => { cloudStore.takeTested([{ w: 'x' }]); localStorage.removeItem(key); }, { key });
+    expect(await page.evaluate(() => cloudStore.testedCol)).toBe(false);
+    await run(page, [b], ['got']);
+    expect(JSON.parse(await page.evaluate((k) => localStorage.getItem(k), key))).toEqual({ [b]: ['got'] });
   });
 });

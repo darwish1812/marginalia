@@ -1263,16 +1263,40 @@ strict quiz, and an examiner who helps — and the third was chosen; the mock is
   enough. The box is hidden until the column exists, because a save naming a missing column
   fails every setting in the save. **Not verified:** that the model keeps the new rules. Only
   a real session shows that.
-- **Still slipping (December 2026).** At the end of a spoken test, the words that were not
-  right first time in two of their last three tests, from any field, worst first, with a
-  button to test just those. One bad test is a bad day; two in three is a pattern. Each word
-  keeps its last three results on this device, under the reader's account id, written once
-  per test when it ends. A word never asked gets nothing, so finishing early does not fill
-  the list with words nobody was tested on. Keeping the results with the account would follow
-  a reader to their other devices, but needs a table; that waits until a single device's
-  list has shown it is wanted. *Test these again* hangs up the finished test first, because a
-  test that reached its last word is still saying goodbye, and that goodbye would otherwise
-  arrive as the new test's first words.
+- **Still slipping (December 2026).** The words that were not right first time in two of
+  their last three tests, from any field, worst first. One bad test is a bad day; two in three
+  is a pattern. Results are written once per test, when it ends, and a word never asked gets
+  nothing, so finishing early does not make words nobody was tested on look slipping. It was
+  first a list on the end screen; it is now a button, *Test the N still slipping again*,
+  because each word on the end screen shows its own last three results (next entry), which is
+  what the list was there to show. The button hangs up the finished test first: a test that
+  reached its last word is still saying goodbye, and that goodbye would otherwise arrive as the
+  new test's first words.
+- **Against last time, and results with the account (December 2026).** The end of a test
+  says how it compares with the last time the same words were asked ("5 of 8 right first
+  time, up from 3 when you last tested these") and shows each word's last three results as
+  squares, this test's outlined, with *learned* or *slipped* where it changed. Three options
+  were mocked on the real end screen: this one; a line of the score across the last ten tests;
+  and each tested field as a bar of known, slipping and still to go. The bar was recommended
+  first; measured, it pushed half the words below the fold on a phone (178px against this
+  one's 59), and this one explains the words just answered, where the reader is looking. The
+  line was rejected because different words on different days make its low points mean
+  nothing. Only words that had a last time are compared, and the headline says how many when
+  that is not all of them: counting a new word as "last time wrong" made a test of new words
+  read as a great improvement. The comparison is with the results *before* this test, kept on
+  the test as it is recorded; read afterwards, "last time" is this time.
+  The results were kept on the device, which was right while they fed one list and wrong as
+  soon as they meant "last time": a reader testing on a phone and a laptop would have two
+  halves of one history, and each device would compare with the wrong test. They now live on
+  the word's own row (`words.tested`, from `aloud-results.sql`): covered by the "own words"
+  policy already, they follow the reader, and they go when the word goes. A table of its own
+  was the alternative, and would only have repeated the word's key. The booklet uses the
+  column only once the rows carry it, so a publish before the SQL keeps working, on the device.
+  The first test after the move carries what the device had for words the account has no
+  results for, then lets the device copy go, and only once the account has the results: a
+  failed save keeps it. Signed out, results stay on the device as before. Known gap:
+  `merge_words()` replaces a re-enriched word with a new row and carries only its tick, so a
+  re-enriched word starts its results again.
 - **The booklet decides the order and the timing, not the model.** The model reports each
   verdict by calling one tool, `mark_word`. The booklet holds back the answer to that call
   while the reader looks at the card — four seconds, or as long as they like with *Stay on

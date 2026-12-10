@@ -1596,8 +1596,16 @@
   .al-res{width:min(560px,100%)}
   .al-res .fc-sub{margin:4px 0 14px}
   .al-res ol{list-style:none; margin:0 0 18px; padding:0; border-top:1px solid var(--rule)}
-  .al-res li{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 12px; padding:10px 2px;
+  /* word · its last three results · this test's mark, then the examiner's reason under them */
+  .al-res li{display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:4px 12px; padding:10px 2px;
              border-bottom:1px solid var(--rule)}
+  /* Against last time. Its own line under the count, not the count rewritten: the count is
+     every word asked, the comparison only the ones that had a last time. */
+  .al-cmp{font-family:"Fraunces",Georgia,serif; font-size:19px; line-height:1.35; text-align:center; margin:-4px 0 16px}
+  .al-cmp b{color:var(--ink-7); font-weight:600}
+  .al-ch{font-family:"Archivo",sans-serif; font-size:10px; font-weight:700; letter-spacing:.12em;
+         text-transform:uppercase; color:var(--dim); margin-left:8px; vertical-align:2px}
+  .al-ch.up{color:var(--ink-7)}
   .al-w{font-family:"Fraunces",Georgia,serif; font-size:18px; font-weight:600}
   .al-m{font-family:"Archivo",sans-serif; font-size:10px; font-weight:700; letter-spacing:.14em;
         text-transform:uppercase; align-self:center}
@@ -1607,17 +1615,12 @@
   .al-m.m-none{color:var(--dim)}
   .al-why{grid-column:1/-1; font-size:13.5px; color:var(--dim); line-height:1.4}
 
-  /* Still slipping: words not right first time in two of their last three tests, any field.
-     Each carries its field's ink, and its last three results as marks, oldest first. */
-  .al-slip{margin:6px 0 18px}
-  .al-kick{font-family:"Archivo",sans-serif; font-size:10.5px; font-weight:700; letter-spacing:.16em;
-           text-transform:uppercase; color:var(--dim); margin:0 0 8px}
-  .al-res .al-slip ol{margin:0 0 14px}
-  .al-res .al-slip li{align-items:center; gap:2px 12px}
-  .al-slip .al-w{display:flex; align-items:center; gap:8px}
-  .al-ink{width:8px; height:8px; border-radius:50%; background:var(--c); flex:none}
-  .al-trail{display:flex; gap:4px}
+  /* Still slipping, any field: a button now. The words on this screen show their own results. */
+  .al-slip{margin:-4px 0 18px}
+  /* Each word's last three results, oldest first; this test's is outlined. */
+  .al-trail{display:flex; gap:4px; align-self:center}
   .al-trail i{width:12px; height:12px; border-radius:3px; display:block}
+  .al-trail i.now{outline:2px solid var(--paper); outline-offset:1px}
   /* t- prefixed, for the reason the marks above are m- prefixed: a bare .hint is the
      booklet's "tap to reveal" line, and in the mockup it knocked these out of line */
   .al-trail .t-got{background:var(--ink-7)} .al-trail .t-hint{background:var(--ink-1)}
@@ -3732,7 +3735,7 @@ function aloudOn(){
             && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 }
 
-/* From the picker, the fields ticked there; from Still slipping, the words it lists. */
+/* From the picker, the fields ticked there; from the end screen, the words still slipping. */
 function aloudStart(chosen){
   const words = (chosen || fcShuffle(fcPool(fcSel).slice())).slice(0, ALOUD_MAX);
   if(!words.length) return fcPickScreen();
@@ -4201,13 +4204,21 @@ function aloudResults(){
   const unasked = a.words.filter(x=>!a.marks[x.w]).length;
   if(unasked) tally.push(`${unasked} not asked`);
   const head = a.end === 'lost' ? 'The line dropped' : a.end === 'time' ? 'That is the time' : 'How it went';
+  const before = a.before || {}, cmp = a.before ? aloudCompare(a) : '';
+  const anyBefore = a.words.some(x=>a.marks[x.w] && (before[x.w] || []).length);
   fcBody.innerHTML =
     `<div class="al-res">
        <p class="fc-h">${head}</p>
        <p class="fc-sub">${tally.join(' · ') || 'Nothing was asked.'}</p>
+       ${cmp ? `<p class="al-cmp">${cmp}</p>` : ''}
        <ol>${a.words.map(x=>{
          const m = a.marks[x.w];
-         return `<li><span class="al-w">${esc(x.w)}</span>
+         /* the last three results, oldest first, this test's outlined */
+         const t = m ? [...(before[x.w] || []), m].slice(-AHIST_KEEP) : [];
+         const ch = a.before ? aloudChange(a, x, anyBefore) : '';
+         return `<li><span class="al-w">${esc(x.w)}${ch ? `<span class="al-ch${ch === 'learned' ? ' up' : ''}">${ch}</span>` : ''}</span>
+                   ${t.length ? `<span class="al-trail" aria-label="Last tests: ${t.map(r=>AL_MARK[r]).join(', ')}">${
+                     t.map((r, i)=>`<i class="t-${r}${i === t.length - 1 ? ' now' : ''}" title="${AL_MARK[r]}"></i>`).join('')}</span>` : '<span></span>'}
                    <span class="al-m m-${m || 'none'}">${m ? AL_MARK[m] : 'Not asked'}</span>
                    ${a.why[x.w] ? `<span class="al-why">${esc(a.why[x.w])}</span>` : ''}</li>`;
        }).join('')}</ol>
@@ -4220,30 +4231,53 @@ function aloudResults(){
      </div>`;
 }
 
-/* What each test gave each word, so the end of a test can say which words keep slipping
-   (December 2026). Kept on this device, under the reader's account id so two people sharing a
-   browser do not share a list; three results a word, because the rule looks at three. Kept
-   with the account instead would follow a reader to their other devices, and would need a
-   table — not built until a single device's list has shown it is wanted. */
+/* What each test gave each word, so the end of a test can compare with last time and say
+   which words keep slipping (December 2026). Three results a word, because the slipping rule
+   looks at three. First kept on the device only, under the reader's account id; that gave a
+   reader testing on a phone and a laptop two halves of one history, and once the end screen
+   compared with "last time", each device compared with the wrong one. Signed in, they now
+   live on the word's row; signed out, or before aloud-results.sql, on the device as before. */
 const AHIST = 'vocab-aloud-history', AHIST_KEEP = 3;
 function aloudHistKey(){
   let uid = null; try{ uid = ACCOUNTS && cloudStore.uid; }catch(e){}
   return AHIST + (uid ? '-' + uid : '');
 }
-function aloudHistory(){
+/* Signed in, and once aloud-results.sql has run, the results live on the word's row, so a
+   phone and a laptop share one history and one "last time". */
+function aloudInAccount(){ return store === cloudStore && cloudStore.testedCol; }
+function aloudDeviceHistory(){
   try{ const h = JSON.parse(localStorage.getItem(aloudHistKey()) || '{}');
        return h && typeof h === 'object' && !Array.isArray(h) ? h : {}; }catch(e){ return {}; }
 }
-/* Once a test, at its end; a word never asked gets nothing, not a "missed". */
+/* In the account, what this device kept before the column existed still counts until the
+   account has its own word for it: results are not thrown away because they moved. */
+function aloudHistory(){
+  return aloudInAccount() ? Object.assign(aloudDeviceHistory(), cloudStore.tested) : aloudDeviceHistory();
+}
+/* Once a test, at its end; a word never asked gets nothing, not a "missed". What each word
+   had before this test is kept on the test, because the end screen compares against it. */
 function aloudRecord(a){
   if(a.recorded) return;
   a.recorded = true;
-  const h = aloudHistory();
+  const h = aloudHistory(), mine = {};
+  a.before = {};
   a.words.forEach(x=>{
     const m = a.marks[x.w];
-    if(m) h[x.w] = [...(Array.isArray(h[x.w]) ? h[x.w] : []), m].slice(-AHIST_KEEP);
+    const t = (Array.isArray(h[x.w]) ? h[x.w] : []).filter(r=>AL_MARK[r]);
+    a.before[x.w] = t;
+    if(m) h[x.w] = mine[x.w] = [...t, m].slice(-AHIST_KEEP);
   });
-  try{ localStorage.setItem(aloudHistKey(), JSON.stringify(h)); }catch(e){}
+  if(!aloudInAccount()){
+    try{ localStorage.setItem(aloudHistKey(), JSON.stringify(h)); }catch(e){}
+    return;
+  }
+  /* The first test after the move also carries what this device had, then lets it go. */
+  const dev = aloudDeviceHistory(), adopt = {};
+  for(const w in dev) if(!cloudStore.tested[w] && !mine[w] && W.some(x=>x.w === w) && Array.isArray(dev[w]))
+    adopt[w] = dev[w].filter(r=>AL_MARK[r]).slice(-AHIST_KEEP);
+  cloudStore.saveTested({...adopt, ...mine}).then(ok=>{
+    if(ok) try{ localStorage.removeItem(aloudHistKey()); }catch(e){}
+  });
 }
 /* Not right first time in two of the last three tests. One bad test is a bad day; it takes
    two to call a word slipping. Words no longer in the booklet drop out. Worst first. */
@@ -4258,29 +4292,40 @@ function aloudInk(x){
   const f = FIELDS.find(f=>f.id === x.f);
   return f ? f.ink : 'var(--ink-0)';
 }
-function aloudSlipWhy(t){
-  const miss = t.filter(m=>m === 'missed').length, hint = t.filter(m=>m === 'hint').length;
-  if(miss >= 2) return t[t.length-1] === 'missed' && t[t.length-2] === 'missed'
-    ? 'Missed the last two times.' : 'Missed twice in three tests.';
-  if(hint >= 2) return 'Needed a hint twice in three tests.';
-  return 'Not right first time in two of three tests.';
-}
+/* The words still slipping are a button now, not a list: each word on the screen above
+   already shows its last three results, which is what the list was there to show. */
 function aloudSlipBlock(){
   const slip = aloudSlipping();
   if(!slip.length) return '';
-  const h = aloudHistory(), n = Math.min(slip.length, ALOUD_MAX);
-  const rows = slip.map(x=>{
-    const t = h[x.w].filter(m=>AL_MARK[m]);
-    return '<li style="--c:' + esc(aloudInk(x)) + '">'
-      + '<span class="al-w"><span class="al-ink" aria-hidden="true"></span>' + esc(x.w) + '</span>'
-      + '<span class="al-trail" aria-label="Last tests: ' + t.map(m=>AL_MARK[m]).join(', ') + '">'
-      + t.map(m=>'<i class="t-' + m + '" title="' + AL_MARK[m] + '"></i>').join('') + '</span>'
-      + '<span class="al-why">' + aloudSlipWhy(t) + '</span></li>';
-  }).join('');
-  const label = slip.length > ALOUD_MAX ? 'Test ' + n + ' of these again'
-              : n === 1 ? 'Test it again' : 'Test these ' + n + ' again';
-  return '<div class="al-slip"><p class="al-kick">Still slipping</p><ol>' + rows + '</ol>'
-       + '<button class="fc-again" data-al="again">' + label + '</button></div>';
+  const n = Math.min(slip.length, ALOUD_MAX);
+  const label = slip.length > ALOUD_MAX ? `Test ${n} of the ${slip.length} still slipping`
+              : slip.length === 1 ? 'Test the one still slipping again'
+              : `Test the ${n} still slipping again`;
+  return `<div class="al-slip"><button class="fc-again" data-al="again">${label}</button></div>`;
+}
+/* Against last time: only the words that had a last time are compared, and the headline
+   says so when that is not all of them. Nothing to compare, nothing said. */
+function aloudCompare(a){
+  const asked = a.words.filter(x=>a.marks[x.w]);
+  const had = asked.filter(x=>(a.before[x.w] || []).length);
+  if(!had.length) return '';
+  const got = asked.filter(x=>a.marks[x.w] === 'got').length;
+  const now = had.filter(x=>a.marks[x.w] === 'got').length;
+  const was = had.filter(x=>a.before[x.w][a.before[x.w].length - 1] === 'got').length;
+  const move = now > was ? `<b>up from ${was}</b>` : now < was ? `down from ${was}` : 'the same as';
+  const lead = `${got} of ${asked.length} right first time`;
+  return had.length === asked.length
+    ? (now === was ? `${lead}, the same as when you last tested these.` : `${lead}, ${move} when you last tested these.`)
+    : `${lead}. Of the ${had.length} you had tested before, ${now} right, ${now === was ? 'the same as last time' : move}.`;
+}
+/* The word, with what changed since last time: learned, slipped, or first time (said only
+   when some words have a last time, or every word would say it). */
+function aloudChange(a, x, anyBefore){
+  const m = a.marks[x.w], b = a.before[x.w] || [];
+  if(!m) return '';
+  if(!b.length) return anyBefore ? 'first time' : '';
+  const last = b[b.length - 1];
+  return last !== 'got' && m === 'got' ? 'learned' : last === 'got' && m !== 'got' ? 'slipped' : '';
 }
 /* The finished test is hung up first: its goodbye would otherwise arrive as the new test's. */
 function aloudAgain(){
@@ -4674,6 +4719,10 @@ const cloudStore = {
       offline = true;
     }
     this.ready = words.filter(r=>r.done).map(r=>r.w);
+    /* Each word's last spoken-test results ride on its row once aloud-results.sql has added
+       the column. Until then the rows have no `tested` key, and the results stay on the
+       device as they did: a write naming a missing column would fail every result in it. */
+    this.takeTested(words);
     return {
       words: words.map(rowToWord),
       corrections: corrections.map(c=>({wrong:c.wrong, right:c.right, hint:c.hint||undefined})),
@@ -4745,6 +4794,25 @@ const cloudStore = {
       syncNote('');
       await this.refreshCache();
     }catch(e){ syncNote('That tick did not reach your account — '+errText(e)); }
+  },
+  takeTested(rows){
+    this.testedCol = rows.length > 0 && 'tested' in rows[0];
+    this.tested = {};
+    if(this.testedCol) rows.forEach(r=>{ if(Array.isArray(r.tested) && r.tested.length) this.tested[r.w] = r.tested.slice(); });
+  },
+  /* Optimistic, as a tick is: the end screen is already showing these results. One update
+     a word, at most eight; all of them are tried, and one note says if any did not arrive.
+     Never throws: it is not awaited, and a failure is the note, not an unhandled rejection. */
+  async saveTested(trails){
+    Object.assign(this.tested, trails);
+    try{
+      const res = await Promise.all(Object.entries(trails).map(([w, t]) =>
+        sb.from('words').update({tested:t}).eq('norm', norm(w)).then(r=>r.error, e=>e)));
+      const err = res.find(Boolean);
+      if(err) throw asError(err);
+    }catch(e){ syncNote('Those test results did not reach your account — ' + errText(e)); return false; }
+    await this.refreshCache();
+    return true;
   },
   async clearDone(){
     this.ready = [];
