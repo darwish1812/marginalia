@@ -382,6 +382,8 @@ Deno.serve(async (req) => {
           session: sessionFor({
             model: resolved.model, voice, words: cleaned.words,
             style: String((cfg as any)?.tts_instructions ?? '').slice(0, 1000),
+            // The console's examiner instructions; empty or missing means the default.
+            teaching: (cfg as any)?.aloud_instructions,
             hold,
           }),
         }),

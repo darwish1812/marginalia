@@ -1607,6 +1607,22 @@
   .al-m.m-none{color:var(--dim)}
   .al-why{grid-column:1/-1; font-size:13.5px; color:var(--dim); line-height:1.4}
 
+  /* Still slipping: words not right first time in two of their last three tests, any field.
+     Each carries its field's ink, and its last three results as marks, oldest first. */
+  .al-slip{margin:6px 0 18px}
+  .al-kick{font-family:"Archivo",sans-serif; font-size:10.5px; font-weight:700; letter-spacing:.16em;
+           text-transform:uppercase; color:var(--dim); margin:0 0 8px}
+  .al-res .al-slip ol{margin:0 0 14px}
+  .al-res .al-slip li{align-items:center; gap:2px 12px}
+  .al-slip .al-w{display:flex; align-items:center; gap:8px}
+  .al-ink{width:8px; height:8px; border-radius:50%; background:var(--c); flex:none}
+  .al-trail{display:flex; gap:4px}
+  .al-trail i{width:12px; height:12px; border-radius:3px; display:block}
+  /* t- prefixed, for the reason the marks above are m- prefixed: a bare .hint is the
+     booklet's "tap to reveal" line, and in the mockup it knocked these out of line */
+  .al-trail .t-got{background:var(--ink-7)} .al-trail .t-hint{background:var(--ink-1)}
+  .al-trail .t-missed{background:var(--ink-3)}
+
   /* A tablet is held at the edges, so the targets go to the corners where the thumbs
      already are. A phone is held in one hand, so they stay a row across the bottom. */
   @media(min-width:700px){
@@ -3716,11 +3732,13 @@ function aloudOn(){
             && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 }
 
-function aloudStart(){
-  const words = fcShuffle(fcPool(fcSel).slice()).slice(0, ALOUD_MAX);
+/* From the picker, the fields ticked there; from Still slipping, the words it lists. */
+function aloudStart(chosen){
+  const words = (chosen || fcShuffle(fcPool(fcSel).slice())).slice(0, ALOUD_MAX);
   if(!words.length) return fcPickScreen();
-  const only = fcSel.size === 1 ? fcRows().find(r=>fcSel.has(r.id)) : null;
-  fcInk = only ? only.ink : 'var(--ink-1)';
+  const only = !chosen && fcSel.size === 1 ? fcRows().find(r=>fcSel.has(r.id)) : null;
+  const inks = chosen ? [...new Set(words.map(aloudInk))] : [];
+  fcInk = only ? only.ink : inks.length === 1 ? inks[0] : 'var(--ink-1)';
   fcEl.style.setProperty('--c', fcInk);
   A = {words, at:0, marks:{}, why:{}, said:'', you:'', note:'', state:'connecting',
        call:null, hold:false, timer:null, cap:null, byeT:null, t:null, ended:false, bye:false,
@@ -4030,6 +4048,7 @@ function aloudFinish(why){
   const a = A;
   if(!a || a.ended) return;
   a.ended = true; a.end = why;
+  aloudRecord(a);
   clearTimeout(a.timer); clearTimeout(a.cap);
   /* after the last word the examiner says goodbye; give it the time to, then hang up */
   if(why === 'done' && a.t) a.byeT = setTimeout(()=>aloudHangUp(a), 8000);
@@ -4192,12 +4211,82 @@ function aloudResults(){
                    <span class="al-m m-${m || 'none'}">${m ? AL_MARK[m] : 'Not asked'}</span>
                    ${a.why[x.w] ? `<span class="al-why">${esc(a.why[x.w])}</span>` : ''}</li>`;
        }).join('')}</ol>
+       ${aloudSlipBlock()}
        <div class="fc-acts">
          <button class="fc-again" data-al="back">Back to the fields</button>
          <button class="fc-know" data-al="tick"${got.length ? '' : ' disabled'}>${
            got.length ? `Tick the ${got.length} I got` : 'Nothing to tick'}</button>
        </div>
      </div>`;
+}
+
+/* What each test gave each word, so the end of a test can say which words keep slipping
+   (December 2026). Kept on this device, under the reader's account id so two people sharing a
+   browser do not share a list; three results a word, because the rule looks at three. Kept
+   with the account instead would follow a reader to their other devices, and would need a
+   table — not built until a single device's list has shown it is wanted. */
+const AHIST = 'vocab-aloud-history', AHIST_KEEP = 3;
+function aloudHistKey(){
+  let uid = null; try{ uid = ACCOUNTS && cloudStore.uid; }catch(e){}
+  return AHIST + (uid ? '-' + uid : '');
+}
+function aloudHistory(){
+  try{ const h = JSON.parse(localStorage.getItem(aloudHistKey()) || '{}');
+       return h && typeof h === 'object' && !Array.isArray(h) ? h : {}; }catch(e){ return {}; }
+}
+/* Once a test, at its end; a word never asked gets nothing, not a "missed". */
+function aloudRecord(a){
+  if(a.recorded) return;
+  a.recorded = true;
+  const h = aloudHistory();
+  a.words.forEach(x=>{
+    const m = a.marks[x.w];
+    if(m) h[x.w] = [...(Array.isArray(h[x.w]) ? h[x.w] : []), m].slice(-AHIST_KEEP);
+  });
+  try{ localStorage.setItem(aloudHistKey(), JSON.stringify(h)); }catch(e){}
+}
+/* Not right first time in two of the last three tests. One bad test is a bad day; it takes
+   two to call a word slipping. Words no longer in the booklet drop out. Worst first. */
+function aloudSlipping(){
+  const h = aloudHistory();
+  const bad = w => (Array.isArray(h[w]) ? h[w] : []).filter(m=>m !== 'got').length;
+  return Object.keys(h).filter(w => bad(w) >= 2)
+    .map(w => W.find(x=>x.w === w && x.d)).filter(Boolean)
+    .sort((x, y) => bad(y.w) - bad(x.w));
+}
+function aloudInk(x){
+  const f = FIELDS.find(f=>f.id === x.f);
+  return f ? f.ink : 'var(--ink-0)';
+}
+function aloudSlipWhy(t){
+  const miss = t.filter(m=>m === 'missed').length, hint = t.filter(m=>m === 'hint').length;
+  if(miss >= 2) return t[t.length-1] === 'missed' && t[t.length-2] === 'missed'
+    ? 'Missed the last two times.' : 'Missed twice in three tests.';
+  if(hint >= 2) return 'Needed a hint twice in three tests.';
+  return 'Not right first time in two of three tests.';
+}
+function aloudSlipBlock(){
+  const slip = aloudSlipping();
+  if(!slip.length) return '';
+  const h = aloudHistory(), n = Math.min(slip.length, ALOUD_MAX);
+  const rows = slip.map(x=>{
+    const t = h[x.w].filter(m=>AL_MARK[m]);
+    return '<li style="--c:' + esc(aloudInk(x)) + '">'
+      + '<span class="al-w"><span class="al-ink" aria-hidden="true"></span>' + esc(x.w) + '</span>'
+      + '<span class="al-trail" aria-label="Last tests: ' + t.map(m=>AL_MARK[m]).join(', ') + '">'
+      + t.map(m=>'<i class="t-' + m + '" title="' + AL_MARK[m] + '"></i>').join('') + '</span>'
+      + '<span class="al-why">' + aloudSlipWhy(t) + '</span></li>';
+  }).join('');
+  const label = slip.length > ALOUD_MAX ? 'Test ' + n + ' of these again'
+              : n === 1 ? 'Test it again' : 'Test these ' + n + ' again';
+  return '<div class="al-slip"><p class="al-kick">Still slipping</p><ol>' + rows + '</ol>'
+       + '<button class="fc-again" data-al="again">' + label + '</button></div>';
+}
+/* The finished test is hung up first: its goodbye would otherwise arrive as the new test's. */
+function aloudAgain(){
+  const words = aloudSlipping();
+  aloudStop();
+  aloudStart(fcShuffle(words.slice()));
 }
 
 /* The ✓ goes on only when asked for, and through the one place a ✓ ever moves. */
@@ -4217,6 +4306,7 @@ function aloudAct(b){
     case 'next':   return aloudNext();
     case 'finish': return aloudFinish('early');
     case 'tick':   return aloudTick(b);
+    case 'again':  return aloudAgain();
   }
 }
 

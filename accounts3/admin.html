@@ -70,6 +70,13 @@
   button.loading{animation:pulse 1s ease-in-out infinite; pointer-events:none}
   /* a pair of buttons that is one control: the pressed one is the setting */
   .answering{margin-top:18px; padding-top:14px; border-top:1px solid var(--rule)}
+  /* first in its own section, so the rule that set it apart from the voice's settings goes */
+  .answering.first{margin-top:0; padding-top:0; border-top:0}
+  .exam{margin-top:18px; padding-top:14px; border-top:1px solid var(--rule)}
+  /* Prose, not the JSON template: every other textarea here is white-space:pre so a template
+     line stays one line, and at 375px a pre line of instructions ran off the box. The box
+     grows with its text (fitExam), so it is read whole rather than scrolled inside. */
+  #aloudinstructions{white-space:pre-wrap; overflow-x:hidden; min-height:118px}
   .answering .lbl{display:block; font-size:12px; color:var(--dim); margin-bottom:8px}
   .seg{display:inline-flex}
   .seg button{border-radius:0}
@@ -514,18 +521,35 @@ on conflict do nothing;</div>
         nothing here can change the words or make the voice reply to a card.</p>
       <p class="note">Readers choose their own voice; this is the one a new reader hears
         first. Whether readers get it at all is settled under <b>What is on</b>.</p>
+    </section>
 
+    <!-- Spoken tests: how a reader answers, and how the examiner teaches. The answering choice
+         sat under Voice, but it is about the tests, not about how the voice sounds. -->
+    <section>
+      <h2>Spoken tests</h2>
       <!-- How a reader answers in a spoken test. Two outcomes, both named, the current one
            pressed: the setting is readable without pressing anything. Written on its own
            click, like the switches under What is on, so Save settings cannot change it as a
            side effect, and so a change reaches the next test without a second press. -->
-      <div class="answering">
+      <div class="answering first">
         <span class="lbl" id="holdlbl">Answering in spoken tests</span>
         <span class="seg" role="group" aria-labelledby="holdlbl">
           <button id="hold-off" aria-pressed="true">Just speak</button>
           <button id="hold-on" aria-pressed="false">Hold to answer</button>
         </span>
         <p class="note" id="holdnote"></p>
+      </div>
+
+      <!-- The examiner's teaching, as one box (December 2026). The rules that keep a test
+           running stay in the speak function and are added after this text, so an edit here
+           can make the examiner teach worse but cannot make the booklet lose its place.
+           Proposed with a restore button and a list of what is always added; both were cut
+           on the administrator's word — one box is enough. An emptied box means the default,
+           which lives in aloud.ts. Hidden until aloud-instructions.sql has added the column,
+           because a save naming a column that does not exist fails the whole save. -->
+      <div class="exam" id="exambox" hidden>
+        <label for="aloudinstructions">Examiner instructions <span id="examcount" style="color:var(--dimmer)"></span></label>
+        <textarea id="aloudinstructions" spellcheck="true" maxlength="4000"></textarea>
       </div>
     </section>
 
@@ -1269,6 +1293,11 @@ function paintVoice(c){
   sel.value = TTS_VOICES.includes(c.tts_voice) ? c.tts_voice : 'cedar';
   $('ttsinstructions').value = c.tts_instructions || '';
   syncTtsCount();
+  /* Shown only once the column exists (aloud-instructions.sql): before that, a save that named
+     it would fail the whole save, so the box and the field in the save come and go together. */
+  examCol = 'aloud_instructions' in c;
+  $('exambox').hidden = !examCol;
+  if(examCol){ $('aloudinstructions').value = c.aloud_instructions || ''; syncExam(); }
   paintHold(!!c.aloud_hold);
 
   /* The settings stay editable while the voice is off. They used to grey out with it, which
@@ -1370,6 +1399,18 @@ function syncTtsCount(){
   el.style.color = n > 1000 ? 'var(--ox)' : '';
 }
 $('ttsinstructions').addEventListener('input', syncTtsCount);
+
+/* The examiner's instructions: counted like the voice's, and grown to fit, so the whole text
+   can be read at once. Called after the box is shown — a hidden box measures 0. */
+let examCol = false;
+function syncExam(){
+  const box = $('aloudinstructions');
+  $('examcount').textContent = box.value.length + ' / 4000';
+  box.style.height = 'auto';
+  box.style.height = (box.scrollHeight + 2) + 'px';
+}
+$('aloudinstructions').addEventListener('input', syncExam);
+addEventListener('resize', ()=>{ if(examCol) syncExam(); });
 
 /* Test voice opens the panel rather than firing; nothing is spent until Say it. The
    button says which way it will go, so it is not a control you have to press to learn what
@@ -1525,7 +1566,9 @@ function configFromForm(){
     /* tts_enabled is not here. It is a switch, written on its own click like enrichment's,
        so that Save settings cannot turn the voice on as a side effect of changing a word. */
     tts_voice: $('ttsvoice').value || 'cedar',
-    tts_instructions: $('ttsinstructions').value.trim().slice(0, 1000)
+    tts_instructions: $('ttsinstructions').value.trim().slice(0, 1000),
+    /* only once the column exists; see where the box is shown */
+    ...(examCol ? { aloud_instructions: $('aloudinstructions').value.trim().slice(0, 4000) } : {})
   };
 }
 

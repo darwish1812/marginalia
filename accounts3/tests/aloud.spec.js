@@ -465,3 +465,93 @@ test('a spoken test is offered on the tests switch alone, whatever the voice is 
   }));
   expect(r).toEqual({ voiceOff: true, testsOff: false, noGateway: false });
 });
+
+/* Still slipping: each test's results kept per word, and the words that keep going wrong named
+   at the end of a test, with a way to test just those. */
+test.describe('still slipping', () => {
+  test.beforeEach(async ({ page }) => { await page.setViewportSize(PHONE); });
+
+  const history = page => page.evaluate(() => JSON.parse(localStorage.getItem('vocab-aloud-history') || '{}'));
+
+  /* Faults: results not kept, so the list can never fill; a word never asked kept as a miss,
+     so finishing early fills the list with words nobody was tested on; and a word's history
+     growing without end, when the rule only ever looks at three. */
+  test('each test adds what it gave each word asked, and only the last three are kept', async ({ page }) => {
+    await stock(page);
+    await lend(page);
+    await begin(page);
+    await expect.poll(() => page.evaluate(() => !!window.__words)).toBe(true);
+    const [w0, w1, w2] = await page.evaluate(() => window.__words);
+    await mark(page, w0, 'missed');
+    await page.evaluate(() => aloudNext());
+    await mark(page, w1, 'hint');
+    await page.locator('[data-al="finish"]').click();
+    expect(await history(page)).toEqual({ [w0]: ['missed'], [w1]: ['hint'] });
+    expect((await history(page))[w2], 'a word never asked was kept as a result').toBeUndefined();
+
+    /* three more tests of w0 alone: the oldest falls off */
+    for (const r of ['got', 'hint', 'missed']) {
+      await page.evaluate((w) => { aloudStop(); aloudStart([W.find(x => x.w === w)]); }, w0);
+      await expect.poll(() => page.evaluate(() => window.__words && window.__words.join())).toBe(w0);
+      await mark(page, w0, r);
+      await page.locator('[data-al="finish"]').click();
+    }
+    expect((await history(page))[w0]).toEqual(['got', 'hint', 'missed']);
+  });
+
+  /* Faults: one bad test called slipping, which would list half the booklet after a bad day; a
+     word deleted from the booklet still listed, with nothing to test it on; the worst word not
+     first; the marks knocked out of line (in the mockup a bare .hint class did it); and Test
+     these again starting with the old test still on the line, so its goodbye is heard as the
+     new test's first words. */
+  test('two bad results in three list a word, worst first, and test them again', async ({ page }) => {
+    await stock(page);
+    await lend(page);
+    const [a, b, c] = await page.evaluate(() => W.filter(x => x.d).slice(0, 3).map(x => x.w));
+    await page.evaluate(({ a, b, c }) => localStorage.setItem('vocab-aloud-history', JSON.stringify({
+      [c]: ['hint', 'got', 'hint'],            // two bad: listed, after a
+      [a]: ['missed', 'hint', 'missed'],       // three bad: listed first
+      [b]: ['got', 'got', 'missed'],           // one bad: a bad day, not slipping
+      'no-longer-in-the-booklet': ['missed', 'missed'],
+    })), { a, b, c });
+    /* a one-word test run to its end, so its goodbye is still on the line when the list shows */
+    await page.locator('.dest[data-dest="study"]').click();
+    const d = await page.evaluate(() => W.filter(x => x.d)[3].w);
+    await page.evaluate((w) => aloudStart([W.find(x => x.w === w)]), d);
+    await expect.poll(() => page.evaluate(() => window.__words && window.__words.join())).toBe(d);
+    await mark(page, d, 'got');
+    await page.evaluate(() => aloudNext());
+    await expect(page.locator('.al-res')).toBeVisible();
+
+    const rows = page.locator('.al-slip li');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0).locator('.al-w')).toHaveText(a);
+    await expect(rows.nth(1).locator('.al-w')).toHaveText(c);
+    await expect(rows.nth(0).locator('.al-why')).toHaveText('Missed twice in three tests.');
+    await expect(rows.nth(1).locator('.al-why')).toHaveText('Needed a hint twice in three tests.');
+    const level = await rows.nth(0).locator('.al-trail i').evaluateAll(is =>
+      is.map(i => Math.round(i.getBoundingClientRect().top)));
+    expect(level).toHaveLength(3);
+    expect(new Set(level).size, 'the marks are not in one line').toBe(1);
+
+    const closedBefore = await page.evaluate(() => window.__closed);
+    await page.evaluate(() => { window.__words = null; });
+    await page.locator('[data-al="again"]').click();
+    await expect.poll(() => page.evaluate(() => window.__words && [...window.__words].sort().join())).toBe([a, c].sort().join());
+    expect(await page.evaluate(() => window.__closed), 'the finished test was still on the line').toBeGreaterThan(closedBefore);
+  });
+
+  /* Fault: a list with nothing in it, or a heading over nothing, on a reader's first test. */
+  test('a first test shows no list at all', async ({ page }) => {
+    await stock(page);
+    await lend(page);
+    await page.evaluate(() => localStorage.removeItem('vocab-aloud-history'));
+    await begin(page);
+    await expect.poll(() => page.evaluate(() => !!window.__words)).toBe(true);
+    const w = await page.evaluate(() => window.__words[0]);
+    await mark(page, w, 'missed');
+    await page.locator('[data-al="finish"]').click();
+    await expect(page.locator('.al-res')).toBeVisible();
+    await expect(page.locator('.al-slip')).toHaveCount(0);
+  });
+});

@@ -685,6 +685,12 @@ Deno.serve(async (req) => {
     // Spoken tests' own switch. Written only as a strict boolean, like aloud_hold, so a
     // stray string cannot turn tests on for every reader.
     if ('aloud_enabled' in c) patch.aloud_enabled = c.aloud_enabled === true;
+        // The examiner's instructions (aloud-instructions.sql). Text only, and capped where the
+        // speak function caps it, so what is saved is what the examiner gets.
+        if ('aloud_instructions' in c) {
+          patch.aloud_instructions = typeof c.aloud_instructions === 'string'
+            ? c.aloud_instructions.slice(0, 4000) : '';
+        }
         await db.from('app_config').update(patch).eq('app_id', APP_ID);
       }
 

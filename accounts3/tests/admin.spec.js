@@ -411,3 +411,38 @@ test('test voice plays a streamed word whole and says how soon a reader would he
   expect(r.note).toContain('Readers would hear it after');
   expect(r.note).toContain('ours 0.3 s, the voice 0.4 s');
 });
+
+/* The examiner's instructions. Faults: the box shown before aloud-instructions.sql has run, so
+   Save settings names a column that does not exist and every setting fails to save; the text
+   not written by Save settings, so editing it changes nothing a reader hears; and a prose box
+   that scrolls inside itself, or runs its lines off the side at phone width. */
+test('the examiner box appears with its column, saves with the settings, and is read whole', async ({ page }) => {
+  await console_(page);
+  await expect(page.locator('#exambox'), 'shown before the column exists').toBeHidden();
+  expect(await page.evaluate(() => 'aloud_instructions' in configFromForm()),
+    'a save would name a column that is not there').toBe(false);
+
+  const s = JSON.parse(JSON.stringify(STATE));
+  s.config.aloud_instructions = 'How to ask\n' + '- Ask one short question about the current word, and vary the kind. '.repeat(12);
+  await page.evaluate((x) => paint(x), s);
+  await expect(page.locator('#exambox')).toBeVisible();
+  await expect(page.locator('#examcount')).toHaveText(s.config.aloud_instructions.length + ' / 4000');
+
+  await page.locator('#aloudinstructions').fill('  Ask only for sentences.  ');
+  expect(await page.evaluate(() => configFromForm().aloud_instructions)).toBe('Ask only for sentences.');
+
+  await page.evaluate((x) => paint(x), s);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.evaluate(() => syncExam());
+  const box = await page.evaluate(() => {
+    const t = document.getElementById('aloudinstructions');
+    return { inner: t.scrollHeight - t.clientHeight, wide: t.scrollWidth - t.clientWidth };
+  });
+  expect(box.inner, 'the text scrolls inside the box').toBeLessThanOrEqual(2);
+  expect(box.wide, 'a line runs off the side of the box').toBeLessThanOrEqual(0);
+
+  /* the answering choice moved with it: it is about the tests, not the voice */
+  const heads = await page.evaluate(() => ['holdlbl', 'aloudinstructions'].map(id =>
+    document.getElementById(id).closest('section').querySelector('h2').textContent));
+  expect(heads).toEqual(['Spoken tests', 'Spoken tests']);
+});

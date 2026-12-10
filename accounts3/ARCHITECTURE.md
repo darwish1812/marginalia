@@ -1228,15 +1228,51 @@ strict quiz, and an examiner who helps — and the third was chosen; the mock is
 - **The browser talks to OpenAI directly, over WebRTC.** Audio both ways through an Edge
   Function would be a long-lived relay the platform is not built for. Instead `speak`'s
   `POST /aloud` mints a *pass* — an OpenAI client secret that lasts 60 seconds — with the
-  administrator's key, carrying a session whose rules are written in `aloud.ts`. The key
-  never reaches the browser, and neither does the power to change the rules: the pass fixes
-  them. A session already connected outlives the pass.
-- **The rules are fixed, as the reading rule is.** English only; vary the kind of question;
+  administrator's key, carrying a session whose rules are assembled in `aloud.ts` from the
+  console's examiner instructions and the fixed rules that run the test. The key never
+  reaches the browser, and neither does the power to change the rules: the pass fixes them.
+  A session already connected outlives the pass.
+- **The rules were fixed, as the reading rule is.** *Superseded in December 2026: the
+  teaching is now the console's to edit, and only the test's machinery stays fixed; see
+  below.* English only; vary the kind of question;
   judge the meaning, not the English; a wrong answer gets one hint from the card's example
   or note and a second try; the Arabic is said only after the second miss. *Never ask a
   question whose answer is the Arabic* is there because it was asked for by name: the first
   mock asked "what is this in Arabic?" and the reader did not want it. `tts_instructions`
   goes last, as delivery only, as it does for reading.
+- **The examiner's teaching is the console's to edit; the test's machinery is not (December
+  2026).** The rules were fixed in `aloud.ts`, on the reasoning that the console's box is
+  for how the voice sounds and not for what it does. A real session showed that reasoning
+  went too far. The examiner asked "Can you explain what 'reveling in mediocrity' means —
+  loving being average, content with low standards?", so the question carried its own
+  answer, and it judged answers against the card's exact words. Both are matters of teaching
+  that the administrator wanted to tune without a deploy. A fix that only added rules in code
+  (`c7183a3`) was published and reverted three minutes later (`55a564a`), with no reason
+  recorded. The editable box arrived instead. The brief is now three parts in a fixed order:
+  the examiner's role; the text in `app_config.aloud_instructions` (`EXAMINER_DEFAULT` when
+  empty, capped at 4,000 characters); and `EXAMINER_FIXED`, which keeps the test running:
+  test only the word the last result named, call `mark_word` with one of three results, say
+  nothing until its result arrives. The fixed part comes last, so an edit that says "ignore
+  the rules below" has nothing below it to ignore. An edit can make the examiner teach worse,
+  but it cannot make the booklet lose its place.
+  The default carries what the session showed. Never put the answer in the question. If told
+  a question gave it away, ask a different kind. Treat the card's meaning as one right
+  answer, not the only one. `aloud-instructions.sql` seeds the column with exactly
+  `EXAMINER_DEFAULT`, and a test holds them equal. A mockup with a *Back to the original*
+  button and a list of the fixed rules was cut on the administrator's word: one box is
+  enough. The box is hidden until the column exists, because a save naming a missing column
+  fails every setting in the save. **Not verified:** that the model keeps the new rules. Only
+  a real session shows that.
+- **Still slipping (December 2026).** At the end of a spoken test, the words that were not
+  right first time in two of their last three tests, from any field, worst first, with a
+  button to test just those. One bad test is a bad day; two in three is a pattern. Each word
+  keeps its last three results on this device, under the reader's account id, written once
+  per test when it ends. A word never asked gets nothing, so finishing early does not fill
+  the list with words nobody was tested on. Keeping the results with the account would follow
+  a reader to their other devices, but needs a table; that waits until a single device's
+  list has shown it is wanted. *Test these again* hangs up the finished test first, because a
+  test that reached its last word is still saying goodbye, and that goodbye would otherwise
+  arrive as the new test's first words.
 - **The booklet decides the order and the timing, not the model.** The model reports each
   verdict by calling one tool, `mark_word`. The booklet holds back the answer to that call
   while the reader looks at the card — four seconds, or as long as they like with *Stay on

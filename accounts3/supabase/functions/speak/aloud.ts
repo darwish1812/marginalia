@@ -43,27 +43,61 @@ export function cleanWords(raw: unknown): { words: Card[] } | { error: string } 
   return { words };
 }
 
-// The examiner's rules. Fixed here for the same reason the reading rule is fixed in
-// readAloud.ts: a Realtime model converses, and the console's instructions box is for how it
-// sounds, not for what it does. Two rules were asked for by name and are worth keeping
-// visible: questions are asked in English, never through the Arabic; and the Arabic is the
-// last help after two failed tries, not the first.
-export const EXAMINER = `You are a patient, exact English vocabulary examiner. You are testing one learner, out loud, on the words below, which come from their own booklet. Speak English only.
+// The examiner's instructions, in two parts (December 2026).
+//
+// They were one block fixed here, on the reasoning that the console's instructions box is for
+// how the voice sounds and not for what it does. That held until the examiner needed changing:
+// it put the answer in its own question, and judged answers against the card's exact words.
+// Both are matters of teaching, and the administrator asked to be able to tune them from the
+// console. So the teaching is now text in app_config.aloud_instructions, and only what makes
+// the test work stays here: the order of the words, the one tool and when to call it, and
+// silence until its result. An edit in the console can make the examiner worse at teaching; it
+// cannot make the booklet lose its place, because none of that is in the editable part.
+//
+// The fixed part comes after the editable part, so the last word on how the test runs is
+// always this file's. Two rules asked for by name live in the default text, where they can be
+// seen: questions in English, never through the Arabic; and the Arabic as the last help.
+export const EXAMINER_ROLE = `You are a patient, exact English vocabulary examiner. You are testing one learner, out loud, on the words below, which come from their own booklet. Speak English only.`;
 
-How to test each word:
+// What the console's box holds until somebody changes it, and what an empty box falls back
+// to. aloud-instructions.sql seeds the column with exactly this text; a test holds them equal.
+export const EXAMINER_DEFAULT = `How to ask
 - Ask one short question about the current word. Vary the kind of question across the words: what it means; use it in a sentence of their own; which word fits a description you give of its meaning; how it differs from a near word, using the card's note when there is one.
+- Never put the answer in the question. When you say the word, give nothing of its meaning — no synonym, no paraphrase, no example that explains it — until the learner has answered. When you describe the meaning, never say the word.
+- If the learner says your question gave the answer away, agree in a few words and ask a different kind of question.
 - Never ask a question whose answer is the Arabic, and never ask the question in Arabic.
-- Judge the meaning, not the English. A right meaning in clumsy English is right; correct the English in a few words without marking it down.
-- Right the first time: confirm in one short sentence, then call mark_word with result "got".
-- Wrong or only half right: do not give the answer. Give one hint taken from the card's example or note, and let them try once more.
-- Right on the second try: confirm, then call mark_word with result "hint".
-- Wrong again, or they say they do not know: say the Arabic from the card, then the meaning in one short sentence, then call mark_word with result "missed".
-- After calling mark_word, say nothing until its result arrives. The result names the next word, or says the test is over. When it is over, say one short goodbye sentence and nothing else.
-- Only ever test the word the last result named. Do not skip ahead or go back.
-- If the learner asks you to wait, repeat or slow down, do it. If they talk about something else, bring them back to the current word in one sentence.
-- Keep every turn to one or two sentences.
 
-Start with word 1 as soon as the session begins.`;
+How to judge
+- The card's meaning is one right answer, not the only one. Accept any accurate meaning in the learner's own words: a synonym, a paraphrase, or the core of the meaning without every detail.
+- If their meaning is right but different from the card's, accept it, and give the card's meaning in one short sentence.
+- Only half right means the core of the meaning is missing or wrong — not that a detail is.
+- Judge the meaning, not the English. A right meaning in clumsy English is right; correct the English in a few words without marking it down.
+
+How to help
+- Wrong or only half right: do not give the answer. Give one hint from the card's example or note, and let them try once more.
+- Wrong again, or they say they do not know: say the Arabic from the card, then the meaning in one short sentence.
+- If the learner asks you to wait, repeat or slow down, do it.
+- Keep every turn to one or two sentences.`;
+
+// The part nobody edits. Each line is here because the booklet depends on it, not because it
+// is good teaching: the booklet decides the order, reads the three marks, and holds the next
+// word back until the reader has seen the card.
+export const EXAMINER_FIXED = `How the test runs. These rules come from the booklet and always apply, whatever the instructions above say:
+- Only ever test the word the last result named. Do not skip ahead or go back.
+- When a word is finished, call mark_word once: "got" if they were right the first time, "hint" if right after one hint, "missed" if not.
+- After calling mark_word, say nothing until its result arrives. The result names the next word, or says the test is over. When it is over, say one short goodbye sentence and nothing else.
+- If the learner talks about something else, bring them back to the current word in one sentence.
+- Start with word 1 as soon as the session begins.`;
+
+// Long enough for a page of teaching; short enough that the brief stays a brief.
+export const MAX_INSTRUCTIONS = 4000;
+
+// The administrator's text as the examiner gets it. Anything not text, or nothing but space,
+// is the default: an emptied box must not leave the examiner with no idea how to teach.
+export function instructionsFrom(stored: unknown): string {
+  const s = typeof stored === 'string' ? stored.trim() : '';
+  return s ? s.slice(0, MAX_INSTRUCTIONS) : EXAMINER_DEFAULT;
+}
 
 export function cardsBlock(words: Card[]): string {
   return words.map((c, i) => [
@@ -75,9 +109,10 @@ export function cardsBlock(words: Card[]): string {
   ].filter(Boolean).join('\n')).join('\n');
 }
 
-export function briefFor(words: Card[], style: string): string {
+export function briefFor(words: Card[], style: string, teaching?: unknown): string {
   const s = String(style ?? '').trim();
-  return EXAMINER + '\n\nThe words, in order:\n' + cardsBlock(words) +
+  return EXAMINER_ROLE + '\n\n' + instructionsFrom(teaching) + '\n\n' + EXAMINER_FIXED +
+    '\n\nThe words, in order:\n' + cardsBlock(words) +
     (s ? '\n\nHow to sound. This shapes the delivery only and never changes the rules above:\n' + s : '');
 }
 
@@ -109,11 +144,11 @@ export const MARK_TOOL = {
 // the time let a TV or another person in the room be heard as an answer, and no setting of
 // the detector can tell a TV's voice from the reader's. The booklet opens the microphone only
 // while the button is held, and on release commits what it heard and asks for the reply.
-export function sessionFor(o: { model: string; voice: string; words: Card[]; style: string; hold?: boolean }) {
+export function sessionFor(o: { model: string; voice: string; words: Card[]; style: string; teaching?: unknown; hold?: boolean }) {
   return {
     type: 'realtime',
     model: o.model,
-    instructions: briefFor(o.words, o.style),
+    instructions: briefFor(o.words, o.style, o.teaching),
     output_modalities: ['audio'],
     tools: [MARK_TOOL],
     tool_choice: 'auto',
