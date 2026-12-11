@@ -1210,6 +1210,11 @@
      prompt already built and the Copy button already live, not a page rebuilding itself
      around them. This is the single most important constraint in the patch. */
   body.auto-enrich #enrich{display:inline-block}
+  /* Not known yet: the first open on a device, before the gateway has answered. The manual
+     steps used to show here and vanish seconds later; Step 1 alone is right either way. */
+  body.enrich-unknown #s2,
+  body.enrich-unknown #s3,
+  body.enrich-unknown #s4{display:none}
   /* The manual apparatus goes: the prompt to carry somewhere, the button to copy it, the
      box to paste a reply into, and the download that only ever mattered because words used
      to live in a file. Four steps become two. */
@@ -3495,7 +3500,7 @@ function fcDraw(){
        <button class="fc-know" id="fc-k" disabled>I know it</button>
      </div>
      <p class="fc-hint"></p>
-     <p class="fc-keys">← Again · Space ${fcFront==='ear'?'replays':'turns it over'} · I know it →</p>`;
+     <p class="fc-keys">← Again${fcCanHear() ? ' · ↑ word' + (x.e ? ' · ↓ sentence' : '') : ''} · Space ${fcFront==='ear'?'replays':'turns it over'} · I know it →</p>`;
 
   const card = document.getElementById('fc-card');
   card.addEventListener('click', e=>{
@@ -3535,6 +3540,16 @@ function fcSpeak(btn){
   stopSpeech();
   if(current){ current.classList.remove('speaking'); current = null; }
   speak(x.w.replace(/\s*\(.*?\)\s*/g,' ').trim(), el);
+}
+
+/* The sentence, as the book reads it: without the asterisks that mark the word. The line
+   itself carries the speaking state, there being no button for it on the card. */
+function fcSpeakEx(){
+  const x = fcDeck[fcAt], el = document.querySelector('#fc-rev .ex');
+  if(!x || !x.e || !el) return;
+  stopSpeech();
+  if(current){ current.classList.remove('speaking'); current = null; }
+  speak(x.e.replace(/\*/g, ''), el);
 }
 
 /* Everything the turn changes, in one place, so the flip can call it at the moment the
@@ -4424,6 +4439,21 @@ document.addEventListener('keydown', e=>{
   if(e.key === ' '){ e.preventDefault(); fcFront==='ear' && !fcTurned ? fcSpeak() : fcTurn(); }
   else if(e.key === 'ArrowRight') fcAnswer(true);
   else if(e.key === 'ArrowLeft')  fcAnswer(false);
+  /* The word, aloud, from either side of either card (December 2026). Space already means
+     turn it over on the word front, so hearing a word there took the mouse. fcSpeak() finds
+     the card's own speaker button, which is on the word front before the turn too, hidden
+     with the rest of the back. Pressed again while it speaks, it starts the word again, as
+     Space does on the ear card. The down arrow reads the example sentence, and only once the
+     card is turned: the sentence is on the back, and before the turn it would give the
+     meaning away, and on the ear card the word itself. */
+  else if(e.key === 'ArrowUp' && fcCanHear()){
+    e.preventDefault();
+    fcSpeak();
+  }
+  else if(e.key === 'ArrowDown' && fcCanHear() && fcTurned && fcDeck[fcAt] && fcDeck[fcAt].e){
+    e.preventDefault();
+    fcSpeakEx();
+  }
 });
 
 /* reset */
@@ -5026,7 +5056,10 @@ async function apply(data){
   render(); loadProgress(); showLocal(); renderFields();
   /* Deliberately not awaited: the booklet is already readable, and whether there is a
      gateway behind it changes one button. A slow or dead function must not hold up the
-     words. It resolves into manual mode if anything at all goes wrong. */
+     words. It resolves into manual mode if anything at all goes wrong. Until it does, the
+     Add page shows the layout it last showed. Only before the first answer: gatewayAt is
+     read here after the await above, by which time its declaration further down has run. */
+  if(!gatewayAt) enrichFromMemory();
   loadGateway();
   document.body.classList.remove('first-run');
   document.getElementById('firstrun').hidden=true;
@@ -6029,6 +6062,7 @@ async function askLocal(t, prompt){
 }
 
 function setEnrichMode(mode){
+  document.body.classList.remove('enrich-unknown');
   document.body.classList.toggle('auto-enrich', mode === 'auto');
   paintEnrich();
 }
@@ -6053,6 +6087,20 @@ function showQuota(){
 /* Never fatal. A gateway that cannot be reached, or was never configured, leaves the
    booklet exactly as it has always been: the prompt is built from the constants, the manual
    loop is the loop, and nothing on screen mentions a feature that is not there. */
+/* The Add page opened in the manual layout, with the prompt to copy and the box to paste a
+   reply into, and switched to the automatic one seconds later, when /me answered: that is
+   the console's settings, the session and a function that may be waking up (December 2026).
+   It now opens in the layout the last answer chose, and the answer corrects it if the
+   console has changed since. Remembered only from that answer: a run that fails and drops
+   to manual is a moment, not the setting. With nothing remembered, neither layout shows
+   its own steps until the answer arrives. */
+const ENRICH_SEEN = 'vocab-enrich-mode';
+function enrichFromMemory(){
+  let m = null; try{ m = localStorage.getItem(ENRICH_SEEN); }catch(e){}
+  if(m === 'auto' || m === 'manual') setEnrichMode(m);
+  else document.body.classList.add('enrich-unknown');
+}
+
 async function loadGateway(){
   if(!ACCOUNTS){ setEnrichMode('manual'); return; }
   try{
@@ -6071,6 +6119,7 @@ async function loadGateway(){
     GATEWAY = {enabled:false, auto_merge:false, quota_used:0, quota_limit:0, resets:''};
   }
   setEnrichMode(GATEWAY.enabled ? 'auto' : 'manual');
+  try{ localStorage.setItem(ENRICH_SEEN, GATEWAY.enabled ? 'auto' : 'manual'); }catch(e){}
   showQuota();
   const row = document.getElementById('automerge-row');
   /* a toggle for something that cannot happen is worse than no toggle */

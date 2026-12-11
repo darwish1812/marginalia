@@ -1186,3 +1186,168 @@ test.describe('You, where the panel is narrow', () => {
     expect(cols, 'settings rows lost their columns').toBe(3);
   });
 });
+
+/* The up arrow says the word, on either front of a card, and the down arrow its sentence once
+   the card is turned (December 2026). Space turns the card over on the word front, so hearing
+   a word there took the mouse. */
+test.describe('the arrows', () => {
+  /* speak() is real; only the engine is caught, so what is asserted is the word that would
+     have been heard. The utterance is replaced too: the test voice is a plain object, and the
+     real one refuses to be given it. */
+  async function catchSpeech(page) {
+    await page.evaluate(() => {
+      window.__said = [];
+      window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+      speechSynthesis.speak = (u) => { window.__said.push(u.text); };
+    });
+  }
+  async function deal(page, front) {
+    await page.locator('.dest[data-dest="study"]').click();
+    if (front === 'ear') await page.locator('#fc .seg button[data-front="ear"]').click();
+    await page.locator('#fc-all').click();
+    await catchSpeech(page);                 // before the deal: the ear card speaks as it lands
+    await page.locator('#fc-go').click();
+    await expect(page.locator('#fc-card')).toBeVisible();
+  }
+  const word = page => page.evaluate(() => fcDeck[fcAt].w.replace(/\s*\(.*?\)\s*/g, ' ').trim());
+
+  /* Faults: nothing said on the word front before it is turned, the one place there is no
+     speaker button to light (speak() needs an element, and fcSpeak gave up without one);
+     the arrow also scrolling the page; and the key not named where the other keys are. */
+  test('up says the word on the word front, before and after the turn', async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await withVoice(page);
+    await stock(page);
+    await deal(page, 'word');
+    const w = await word(page);
+    await expect(page.locator('.fc-keys')).toHaveText(/↑ word · ↓ sentence/);
+    const scrolled = await page.evaluate(() => {
+      const e = new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true });
+      document.dispatchEvent(e);
+      return e.defaultPrevented;
+    });
+    expect(scrolled, 'the arrow was left to scroll the page').toBe(true);
+    await expect.poll(() => page.evaluate(() => window.__said)).toEqual([w]);
+    await page.locator('#fc-card').click();                 // turn it over
+    await expect(page.locator('#fc-k')).toBeEnabled();
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(() => page.evaluate(() => window.__said)).toEqual([w, w]);
+  });
+
+  /* Faults: the sentence read before the card is turned, giving the meaning away (and on the
+     ear card, the word itself); the arrow swallowed there for nothing; and the sentence read
+     with the asterisks that mark its word. */
+  test('the down arrow reads the sentence, and only once the card is turned', async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await withVoice(page);
+    await stock(page);
+    await deal(page, 'ear');
+    const ex = await page.evaluate(() => fcDeck[fcAt].e);
+    expect(ex, 'the first card has no sentence to read').toBeTruthy();
+    const before = await page.evaluate(() => window.__said.length);
+    const taken = await page.evaluate(() => {
+      const e = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+      document.dispatchEvent(e);
+      return e.defaultPrevented;
+    });
+    expect(taken, 'the arrow was taken before the turn').toBe(false);
+    expect(await page.evaluate(() => window.__said.length), 'the sentence was read before the turn').toBe(before);
+    await page.locator('#fc-card').click();
+    await expect(page.locator('#fc-k')).toBeEnabled();
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => page.evaluate(() => window.__said.at(-1))).toBe(ex.replace(/\*/g, ''));
+  });
+
+  /* Fault: the ear card turned over and the arrow saying nothing, or the wrong card's word. */
+  test('up says the word on the ear front, before and after the turn', async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await withVoice(page);
+    await stock(page);
+    await deal(page, 'ear');
+    const w = await word(page);
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(() => page.evaluate(() => window.__said.at(-1))).toBe(w);
+    await page.locator('#fc-card').click();
+    await expect(page.locator('#fc-k')).toBeEnabled();
+    const n = await page.evaluate(() => window.__said.length);
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(() => page.evaluate(() => window.__said.length)).toBe(n + 1);
+    expect(await page.evaluate(() => window.__said.at(-1))).toBe(w);
+  });
+
+  /* Faults: a key promised by a device that cannot speak; and the arrow swallowed there, for
+     nothing, when it should still scroll the page as it does everywhere else. */
+  test('is neither offered nor taken on a device with no voice', async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await page.addInitScript(() => {
+      try { Object.defineProperty(window.speechSynthesis, 'getVoices', { value: () => [], configurable: true }); } catch { }
+    });
+    await stock(page);
+    await deal(page, 'word');
+    await expect(page.locator('.fc-keys')).not.toHaveText(/↑/);
+    const taken = await page.evaluate(() => {
+      const e = new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true });
+      document.dispatchEvent(e);
+      return e.defaultPrevented;
+    });
+    expect(taken, 'the arrow was swallowed with nothing to play').toBe(false);
+    expect(await page.evaluate(() => window.__said)).toEqual([]);
+  });
+});
+
+/* The Add page opens in the layout the gateway last chose (December 2026). It opened in the
+   manual layout and switched to the automatic one seconds later, once the gateway answered.
+   The harness has no gateway, so it answers "manual" at once; these cases drive the memory
+   directly. That the answer is remembered is checked on the live site, where there is one. */
+test.describe('the Add page before the gateway answers', () => {
+  /* Faults: the manual steps shown on a first open, before anything is known, which is the
+     flash this fixes; and a remembered layout not applied. */
+  test('nothing remembered shows Step 1 alone; remembered shows that layout', async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await stock(page);
+    await page.locator('.dest[data-dest="add"]').click();
+    const r = await page.evaluate(() => {
+      const steps = () => ['s2', 's3', 's4'].filter(id => document.getElementById(id))
+        .map(id => getComputedStyle(document.getElementById(id)).display !== 'none');
+      document.body.classList.remove('auto-enrich');
+      localStorage.removeItem('vocab-enrich-mode');
+      enrichFromMemory();
+      const none = { steps: steps(), button: getComputedStyle(document.getElementById('enrich')).display !== 'none' };
+      localStorage.setItem('vocab-enrich-mode', 'auto');
+      enrichFromMemory();
+      const auto = { steps: steps(), auto: document.body.classList.contains('auto-enrich'),
+                     unknown: document.body.classList.contains('enrich-unknown') };
+      localStorage.setItem('vocab-enrich-mode', 'manual');
+      enrichFromMemory();
+      const manual = { steps: steps(), auto: document.body.classList.contains('auto-enrich') };
+      return { none, auto, manual };
+    });
+    expect(r.none.steps.every(s => !s), 'manual steps shown before anything was known').toBe(true);
+    expect(r.none.button).toBe(false);
+    expect(r.auto).toEqual({ steps: r.auto.steps.map(() => false), auto: true, unknown: false });
+    expect(r.manual.auto).toBe(false);
+    expect(r.manual.steps.some(s => s)).toBe(true);
+    expect(await page.locator('#raw').isVisible(), 'Step 1 went too').toBe(true);
+  });
+
+  /* Faults: the answer not taking the page out of "not known", so Step 1 is all a reader ever
+     sees; and a run that fails and drops to manual remembered as the setting, so the next
+     open flashes the wrong way. */
+  test('the answer settles it, and a failed run is not remembered', async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await stock(page);
+    await page.locator('.dest[data-dest="add"]').click();
+    const r = await page.evaluate(() => {
+      localStorage.removeItem('vocab-enrich-mode');
+      enrichFromMemory();
+      setEnrichMode('manual');
+      const settled = !document.body.classList.contains('enrich-unknown')
+        && getComputedStyle(document.getElementById('s2')).display !== 'none';
+      localStorage.setItem('vocab-enrich-mode', 'auto');
+      setEnrichMode('manual');                              // what a failed run does
+      return { settled, kept: localStorage.getItem('vocab-enrich-mode') };
+    });
+    expect(r.settled).toBe(true);
+    expect(r.kept, 'a failed run was remembered as the setting').toBe('auto');
+  });
+});
