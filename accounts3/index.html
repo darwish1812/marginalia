@@ -1667,6 +1667,12 @@
     color:var(--paper); margin:0; letter-spacing:-.02em; line-height:1;
   }
   .splash h1 em{font-style:italic; color:var(--ink-1)}
+  /* The wordmark waits for its font (December 2026). It was painted at once in the stand-in
+     serif and redrawn when Fraunces arrived, a different width and weight, and on a PC that
+     read as two loading screens, one after the other. The strip is shown from the start; the
+     word joins it when its font is here, or after 300ms in the stand-in if it is not. */
+  .splash h1{opacity:0; transition:opacity .18s ease}
+  .splash.lettered h1{opacity:1}
   /* The strip of eight inks is the index of the book reduced to its colours, and it is a
      mark before it is anything else — so the shape of it belongs to nobody in particular.
      Only on the splash does it move. */
@@ -1751,6 +1757,12 @@
 (function(){
   const splash = document.getElementById('splash');
   if(!splash) return;
+  const letter = () => splash.classList.add('lettered');
+  setTimeout(letter, 300);
+  try{
+    Promise.all([document.fonts.load('600 62px Fraunces'), document.fonts.load('italic 600 62px Fraunces')])
+      .then(letter, letter);
+  }catch(e){ letter(); }
   const shown = id => { const e = document.getElementById(id); return e && !e.hidden; };
   const ready = () => shown('gate') || shown('firstrun')
               || document.querySelector('#book .card')

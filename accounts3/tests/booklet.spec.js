@@ -1351,3 +1351,49 @@ test.describe('the Add page before the gateway answers', () => {
     expect(r.kept, 'a failed run was remembered as the setting').toBe('auto');
   });
 });
+
+/* The loading screen's wordmark waits for its font (December 2026). It was painted at once in
+   the stand-in serif and redrawn in Fraunces moments later, at a different width, which on a
+   PC read as two loading screens. The font's arrival is played here by document.fonts.load,
+   so nothing depends on reaching Google. Each case records, from the moment the loading screen
+   is on the page, when the wordmark was let show and whether it was showing before that. */
+test.describe('the loading screen', () => {
+  async function watch(page, fontMs) {
+    await page.addInitScript((fontMs) => {
+      window.__t = { lettered: null, earlyShown: false };
+      const real = document.fonts.load.bind(document.fonts);
+      document.fonts.load = (...a) => fontMs < 0 ? new Promise(() => {})
+        : new Promise(r => setTimeout(() => r([]), fontMs));
+      let t0 = null;                  // when the loading screen is first on the page
+      new MutationObserver(() => {
+        const s = document.getElementById('splash');
+        if (!s) return;
+        if (t0 === null) t0 = performance.now();
+        const h = s.querySelector('h1');
+        if (!s.classList.contains('lettered')) {
+          if (h && getComputedStyle(h).opacity !== '0') window.__t.earlyShown = true;
+        } else if (window.__t.lettered === null) window.__t.lettered = performance.now() - t0;
+      }).observe(document, { subtree: true, childList: true, attributes: true });
+    }, fontMs);
+    await page.goto('/index.local.html');
+    await expect.poll(() => page.evaluate(() => window.__t.lettered), { timeout: 3000 }).not.toBeNull();
+    return page.evaluate(() => window.__t);
+  }
+
+  /* Faults: the word shown in the stand-in font before its own arrives, which is the second
+     loading screen; and the word waiting out the whole 300ms when the font came sooner. */
+  test('the word appears when its font does, not before', async ({ page }) => {
+    const t = await watch(page, 120);
+    expect(t.earlyShown, 'the word showed before its font').toBe(false);
+    expect(t.lettered).toBeGreaterThanOrEqual(100);
+    expect(t.lettered, 'it waited the full 300ms for a font that came at 120').toBeLessThan(280);
+  });
+
+  /* Fault: a font that never comes leaving the loading screen with no word on it. */
+  test('a font that never comes is not waited for past 300ms', async ({ page }) => {
+    const t = await watch(page, -1);
+    expect(t.earlyShown).toBe(false);
+    expect(t.lettered).toBeGreaterThanOrEqual(250);
+    expect(t.lettered).toBeLessThan(700);
+  });
+});
