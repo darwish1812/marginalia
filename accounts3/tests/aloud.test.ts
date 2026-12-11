@@ -139,3 +139,19 @@ Deno.test("the session carries the console's text", () => {
                          teaching: 'Only sentences.' });
   assert(s.instructions.includes('Only sentences.'));
 });
+
+// Fault: the booklet names a kind of question with each word, and an examiner never told to
+// follow it goes on choosing its own (December 2026). The fixed part says so, because the
+// console's text can be anything.
+Deno.test('the fixed rules tell the examiner to ask each word the booklet\'s way', () => {
+  assert(EXAMINER_FIXED.includes('Each word comes from the booklet with how to ask it. Ask it that way'));
+});
+
+// Fault: "give me a hint" was covered by no rule, and "I do not know" sat on the line that
+// gives the answer; the hint came only when asked twice.
+Deno.test('the default gives a hint asked for, before giving the answer', () => {
+  const help = EXAMINER_DEFAULT.slice(EXAMINER_DEFAULT.indexOf('How to help'));
+  const hint = help.indexOf('If they ask for a hint, or say they do not know, before you have given one: give one hint');
+  assert(hint > 0);
+  assert(hint < help.indexOf('say the Arabic'), 'the answer comes before the hint');
+});

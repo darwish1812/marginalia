@@ -47,7 +47,7 @@ const mark = (page, word, result, reason = 'because') => page.evaluate(({ word, 
   { word, result, reason });
 
 const outputs = page => page.evaluate(() => window.__sent
-  .filter(e => e.type === 'conversation.item.create').map(e => JSON.parse(e.item.output)));
+  .filter(e => e.type === 'conversation.item.create' && e.item.type === 'function_call_output').map(e => JSON.parse(e.item.output)));
 
 test.describe('tested aloud', () => {
   test.beforeEach(async ({ page }) => { await page.setViewportSize(PHONE); });
@@ -124,7 +124,7 @@ test.describe('tested aloud', () => {
     await expect.poll(() => outputs(page)).toHaveLength(1);
     const [words, out, last] = await page.evaluate(() =>
       [window.__words, window.__sent.at(-2), window.__sent.at(-1)]);
-    expect(JSON.parse(out.item.output)).toEqual({ next_word: words[1], number: 2, of: words.length });
+    expect(JSON.parse(out.item.output)).toEqual({ next_word: words[1], number: 2, of: words.length, ask: expect.any(String) });
     expect(last.type).toBe('response.create');
     await expect(page.locator('#fc-count')).toHaveText(`2 / ${words.length}`);
   });
@@ -341,11 +341,13 @@ test.describe('tested aloud', () => {
     await page.mouse.down();
     await expect(page.locator('.al-hint2')).toHaveText('Let go to send');
     expect(await page.evaluate(() => __talk)).toEqual([true]);
-    expect(await page.evaluate(() => __sent)).toEqual(['input_audio_buffer.clear']);
+    /* the first two are the booklet opening the test: word 1, then the examiner's turn */
+    const open = ['conversation.item.create', 'response.create'];
+    expect(await page.evaluate(() => __sent)).toEqual([...open, 'input_audio_buffer.clear']);
     await page.waitForTimeout(600);
     await page.mouse.up();
     await expect.poll(() => page.evaluate(() => __sent))
-      .toEqual(['input_audio_buffer.clear', 'input_audio_buffer.commit', 'response.create']);
+      .toEqual([...open, 'input_audio_buffer.clear', 'input_audio_buffer.commit', 'response.create']);
     expect(await page.evaluate(() => __talk)).toEqual([true, false]);
     await expect(page.locator('.al-mic')).toBeDisabled();
   });
@@ -493,8 +495,8 @@ test.describe('still slipping', () => {
     for (const r of ['got', 'hint', 'missed']) {
       await page.evaluate((w) => { aloudStop(); aloudStart([W.find(x => x.w === w)]); }, w0);
       await expect.poll(() => page.evaluate(() => window.__words && window.__words.join())).toBe(w0);
-      await mark(page, w0, r);
-      await page.locator('[data-al="finish"]').click();
+      await mark(page, w0, r);         // its only word, so marking it ends the test
+      await expect(page.locator('.al-res')).toBeVisible();
     }
     expect((await history(page))[w0]).toEqual(['got', 'hint', 'missed']);
   });
@@ -658,5 +660,58 @@ test.describe('against last time', () => {
     expect(await page.evaluate(() => cloudStore.testedCol)).toBe(false);
     await run(page, [b], ['got']);
     expect(JSON.parse(await page.evaluate((k) => localStorage.getItem(k), key))).toEqual({ [b]: ['got'] });
+  });
+});
+
+/* Two faults from a real test (December 2026): the summary came up four seconds after the last
+   word was marked, the pause meant for a next card there was none of; and the examiner, left to
+   choose its own kind of question, said "Final word: sycophantic. Which word means flattering
+   the powerful excessively to gain something?" — the word and its meaning in one breath. */
+test.describe('asking and ending', () => {
+  test.beforeEach(async ({ page }) => { await page.setViewportSize(PHONE); });
+
+  /* Fault: the last word waiting out the card's pause before the results. */
+  test('the last word goes straight to the results', async ({ page }) => {
+    await stock(page);
+    await lend(page, { pause: 60000 });
+    await begin(page);
+    await expect.poll(() => page.evaluate(() => !!window.__words)).toBe(true);
+    const words = await page.evaluate(() => window.__words);
+    for (const w of words.slice(0, -1)) { await mark(page, w, 'got'); await page.evaluate(() => aloudNext()); }
+    await mark(page, words.at(-1), 'got');
+    await expect(page.locator('.al-res')).toBeVisible({ timeout: 1000 });
+    expect((await outputs(page)).at(-1), 'the examiner was not told the test is over').toEqual({ done: true });
+  });
+
+  /* Faults: the first word sent with no kind of question, which is where the examiner chose its
+     own; a later word sent with none; the describing kind without the rule against saying the
+     word; and every word given the same kind. */
+  test('each word goes to the examiner with its kind of question and that kind\'s rule', async ({ page }) => {
+    await stock(page);
+    await lend(page, { pause: 60000 });
+    await begin(page);
+    await expect.poll(() => page.evaluate(() => !!window.__words)).toBe(true);
+    const words = await page.evaluate(() => window.__words);
+    const [opening, first] = await page.evaluate(() => window.__sent.slice(0, 2));
+    expect(opening.item.role).toBe('system');
+    expect(opening.item.content[0].text).toMatch(new RegExp(`^Word 1 of ${words.length}: ${words[0]}\\. Say "${words[0]}" and ask what it means`));
+    expect(first.type, 'the examiner spoke before it had the first word').toBe('response.create');
+    await mark(page, words[0], 'got');
+    await page.evaluate(() => aloudNext());
+    const [out] = await outputs(page);
+    expect(out.ask).toContain(`Describe the meaning of "${words[1]}"`);
+    expect(out.ask).toContain(`Do not say "${words[1]}" or any form of it`);
+  });
+
+  /* Fault: a word with a note asked for a sentence, when its note holds the near word that
+     makes the better question; and one without a note asked about a near word it has none of. */
+  test('a word with a note is asked against its near word in place of a sentence', async ({ page }) => {
+    await stock(page);
+    const [plain, noted] = await page.evaluate(() => [
+      aloudAsk([{ w: 'a' }, { w: 'b' }, { w: 'c' }], 2),
+      aloudAsk([{ w: 'a' }, { w: 'b' }, { w: 'c', n: 'not to be confused with d' }], 2),
+    ]);
+    expect(plain).toContain('a sentence of their own');
+    expect(noted).toContain('the near word in its note');
   });
 });

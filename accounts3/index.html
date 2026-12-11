@@ -3810,6 +3810,7 @@ async function aloudConnect(){
   /* closed while connecting: hang up what just arrived rather than leave it listening */
   if(A !== a || a.ended){ try{ t.close(); }catch(e){} return; }
   a.t = t;
+  aloudBegin(a);
   a.byButton = !!t.byButton;
   if(a.byButton) aloudKeys(true);
   a.cap = setTimeout(()=>aloudFinish('time'), ALOUD_CAP);
@@ -3864,10 +3865,12 @@ async function aloudDial(words, step){
     await pc.setRemoteDescription({type:'answer', sdp: await ans.text()});
   }catch(e){ close(); throw e; }
 
-  const t = {send: ev=>{ if(dc.readyState === 'open') dc.send(JSON.stringify(ev)); }, close,
-             byButton, talk: on=>sent.forEach(tr=>{ tr.enabled = on; })};
-  /* the examiner speaks first: its brief says to start with word 1 */
-  dc.onopen = ()=> t.send({type:'response.create'});
+  /* What the booklet sends before the channel opens waits for it: the first word and the
+     examiner's first turn are sent as soon as the call is answered, which is before then. */
+  const early = [];
+  const t = {send: ev=>{ if(dc.readyState === 'open') dc.send(JSON.stringify(ev)); else if(dc.readyState === 'connecting') early.push(ev); },
+             close, byButton, talk: on=>sent.forEach(tr=>{ tr.enabled = on; })};
+  dc.onopen = ()=> early.splice(0).forEach(t.send);
   dc.onmessage = e=>{ let ev; try{ ev = JSON.parse(e.data); }catch(err){ return; } aloudEvent(ev); };
   pc.onconnectionstatechange = ()=>{
     if(pc.connectionState === 'failed' && A && !A.ended) aloudFinish('lost');
@@ -3970,6 +3973,33 @@ function aloudKeys(on){
   window[f]('pointerup', aloudLetGo); window[f]('pointercancel', aloudLetGo);
 }
 
+/* How to ask each word, decided here and sent with it (December 2026). The examiner was told
+   in general never to put the answer in its question, and to vary the kind of question, and
+   it chose a kind and then broke its rule: "Final word: sycophantic. Which word means
+   flattering the powerful excessively to gain something?" names the word and gives its
+   meaning in one breath. A general rule read once at the start loses to the moment; one kind
+   of question, named with the word it is for and with the one rule that kind needs, is what
+   the examiner has in front of it when it asks. The kinds go round in turn, so a round of
+   eight has each. A word with a note gets the near-word question in place of the sentence. */
+function aloudAsk(words, i){
+  const x = words[i], w = '"' + x.w + '"';
+  let kind = ['meaning', 'name', 'sentence'][i % 3];
+  if(kind === 'sentence' && x.n) kind = 'contrast';
+  return {
+    meaning:  `Say ${w} and ask what it means. Your question gives nothing of its meaning: no synonym, no paraphrase, no example.`,
+    name:     `Describe the meaning of ${w} in your own words and ask which word it is. Do not say ${w} or any form of it, and do not announce it, until they have answered.`,
+    sentence: `Say ${w} and ask them to use it in a sentence of their own. Your question gives nothing of its meaning.`,
+    contrast: `Say ${w} and ask how it differs from the near word in its note. Your question gives nothing of either meaning.`,
+  }[kind];
+}
+
+/* The first word, said the way the others are, before the examiner's first turn. */
+function aloudBegin(a){
+  a.t.send({type:'conversation.item.create', item:{type:'message', role:'system',
+    content:[{type:'input_text', text: `Word 1 of ${a.words.length}: ${a.words[0].w}. ${aloudAsk(a.words, 0)}`}]}});
+  a.t.send({type:'response.create'});
+}
+
 /* A verdict. Always for the word on screen, whatever word the model named. */
 function aloudMark(call){
   const a = A;
@@ -3982,6 +4012,11 @@ function aloudMark(call){
   a.why[x.w] = String(args.reason || '').slice(0, 300);
   a.call = call.call_id; a.state = 'marked'; a.hold = false;
   clearTimeout(a.timer);
+  /* The last word goes straight to the results (December 2026). The pause is a moment with
+     the card before the next word, and after the last there is none: the reader sat four
+     seconds in front of a finished test before its summary came up. The results show every
+     card's verdict, and the examiner says its goodbye over them. */
+  if(a.at === a.words.length - 1) return aloudNext();
   a.timer = setTimeout(aloudNext, aloudPause);
   aloudPaint();
 }
@@ -3995,7 +4030,7 @@ function aloudNext(){
   a.at++;
   const next = a.words[a.at];
   a.t.send({type:'conversation.item.create', item:{type:'function_call_output', call_id: call,
-    output: JSON.stringify(next ? {next_word: next.w, number: a.at + 1, of: a.words.length} : {done: true})}});
+    output: JSON.stringify(next ? {next_word: next.w, number: a.at + 1, of: a.words.length, ask: aloudAsk(a.words, a.at)} : {done: true})}});
   a.t.send({type:'response.create'});
   a.said = ''; a.you = ''; a.state = 'speaking';
   if(!next){ a.bye = true; return aloudFinish('done'); }
