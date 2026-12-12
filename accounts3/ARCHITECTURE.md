@@ -1386,12 +1386,60 @@ strict quiz, and an examiner who helps — and the third was chosen; the mock is
   `merge_words()` replaces a re-enriched word with a new row and carries only its tick, so a
   re-enriched word starts its results again.
 - **The booklet decides the order and the timing, not the model.** The model reports each
-  verdict by calling one tool, `mark_word`. The booklet holds back the answer to that call
+  verdict by calling `mark_word` (its other tool, `give_hint`, is the next entry's). The booklet holds back the answer to that call
   while the reader looks at the card — four seconds, or as long as they like with *Stay on
   this card* — and the answer names the next word. So the move on is automatic and can be
   held, the model cannot skip or repeat a word, and a mark it sends always lands on the word
   on screen whatever word it names. There is no swipe: in the deck a swipe is the reader's
   verdict, and here the verdict is the examiner's.
+- **The booklet chooses the question and writes the hint (December 2026).** Told in general
+  to vary its questions and never put the answer in them, the examiner chose a kind and broke
+  the rule that kind needed: "Final word: sycophantic. Which word means flattering the
+  powerful excessively to gain something?" So each word goes with its kind of question and
+  that kind's one rule (`aloudAsk`). There were three kinds; the third, a sentence of the
+  reader's own, went on the reader's word: the booklet is for knowing what a word means, and a
+  reader who does not know it has no honest sentence to give. Now the kinds alternate, *what
+  does it mean* and *which word is it*, and every third word with a note is asked against the
+  near word in its note. Fill-the-blank and *is this used correctly* were tried against the
+  model as replacements: the first read its own instructions aloud and said "an blank", the
+  second made up broken sentences ("I'll join the team, stipulation to arrive early").
+  The hint was the examiner's, "one hint from the card's example or note", and it gave the
+  meaning in other words: for stipulation, "a condition someone insists on before agreeing to
+  something". It is the booklet's now. The examiner calls `give_hint`; the booklet answers with
+  the example sentence, or for *which word* the sentence with the word (marked in asterisks,
+  so in any form) left out, and the examiner says it word for word. Simulated against the
+  model, the same cards and answers 108 times each: today's rules gave the meaning away 39
+  times; the hint written into each word's instructions, 3; with "say it, then wait" added, 1;
+  as a tool, none, and the sentence was said word for word 103 times in 106. The simulation is
+  text, not voice, and the voice model's own behaviour is **not verified**.
+  The simulation found a second fault: the examiner promising a hint and marking the word in
+  the same breath, so the reader moved on without it (10 times in 108 today, 5 with the tool).
+  The booklet can refuse that now that it sees the hint given and the reader's turns
+  (`input_audio_buffer.committed`): a word missed or got-with-a-hint before any hint, or a mark
+  after the hint before the reader has spoken, is answered "not yet", twice at most a word so
+  an examiner that will not comply cannot hold the test still.
+  The card's picture comes with the hint, large under the examiner's words; a thumbnail to tap
+  and a written hint slip were mocked and turned down. Not on a card with two meanings
+  ("…As a verb: …", "…Also, …"): loom's picture is a weaving loom and its sentence "Dark clouds
+  loomed over the mountains", and incense's picture is smoke and its sentence anger. Asking a
+  model which meaning each picture shows was the precise alternative; the reader chose the
+  certain rule, which costs only those cards' pictures in a hint.
+- **The end of a test waits for the examiner to say it is over (December 2026).** The last
+  word first waited out the card's four-second pause, and the reader sat in front of a
+  finished test. It was then sent straight to the results, which was wrong in a way the
+  first fix did not see: the examiner comments on the last answer and calls `mark_word` in
+  the same turn, the call arrives with the words, seconds before the voice has said them, and
+  the summary took the screen mid-sentence. Now the last card stays, marked, the examiner is
+  told the test is over and says so ("the test is finished and here is your summary"), and the
+  summary opens when its voice stops (`output_audio_buffer.stopped`, which WebRTC sends). A
+  *See how it went* button was mocked and turned down. Ten seconds is the most it waits for
+  the voice to stop, and twenty for the closing words to come at all. The timing on a real
+  call is **not verified**.
+  One fault found on the way: a turn can arrive in parts, and the parts were joined as they
+  came ("from the example.Hint: it's a condition"); a new part gets its space. And the screen,
+  taller than a phone with the examiner's words, the card and now a picture, was centred past
+  its height so its top ran under the count and Close; it scrolls from the top once it does
+  not fit, as the picker does.
 - **Nothing is ticked unless asked.** The results list every word with its mark and the
   examiner's reason; *Tick the N I got* ticks only the first-time answers, through
   `setLearned()`. A hint is not a ✓.

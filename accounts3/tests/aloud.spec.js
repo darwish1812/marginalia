@@ -40,14 +40,33 @@ async function begin(page) {
   await page.locator('#fc-go').click();
 }
 
-/* The examiner's verdict, as Realtime delivers it: a function call inside response.done. */
-const mark = (page, word, result, reason = 'because') => page.evaluate(({ word, result, reason }) =>
+/* The examiner's verdict, as Realtime delivers it: a function call inside response.done. A word
+   missed, or got with a hint, has had its hint first and the reader has answered after it, as
+   the booklet now insists (aloudNotYet): give_hint, then a turn of the reader's. */
+const mark = (page, word, result, reason = 'because') => page.evaluate(({ word, result, reason }) => {
+  if (result !== 'got' && A && A.hintAt === null && !A.call) {
+    aloudEvent({ type: 'response.done', response: { output: [{ type: 'function_call', name: 'give_hint', call_id: 'h' + Math.random(), arguments: '{}' }] } });
+    aloudEvent({ type: 'input_audio_buffer.committed' });
+  }
   aloudEvent({ type: 'response.done', response: { output: [{ type: 'function_call', name: 'mark_word',
-    call_id: 'c' + Math.random(), arguments: JSON.stringify({ word, result, reason }) }] } }),
-  { word, result, reason });
+    call_id: 'c' + Math.random(), arguments: JSON.stringify({ word, result, reason }) }] } });
+}, { word, result, reason });
 
-const outputs = page => page.evaluate(() => window.__sent
+/* What the booklet answered the examiner's calls with. `outputs` is the moves only — the next
+   word, or the end — as the tests of pacing count them; `answers` is every answer, hints and
+   refusals included. */
+const answers = page => page.evaluate(() => window.__sent
   .filter(e => e.type === 'conversation.item.create' && e.item.type === 'function_call_output').map(e => JSON.parse(e.item.output)));
+const outputs = async page => (await answers(page)).filter(o => 'next_word' in o || 'done' in o);
+
+/* The examiner's last words after the test is over, and its voice stopping: what opens the
+   summary now (aloudLast). */
+const closing = page => page.evaluate(() => {
+  aloudEvent({ type: 'response.created' });
+  aloudEvent({ type: 'response.output_audio_transcript.delta', item_id: 'bye', delta: "That's the end of the test. Here's your summary." });
+  aloudEvent({ type: 'response.done', response: { output: [] } });
+  aloudEvent({ type: 'output_audio_buffer.stopped' });
+});
 
 test.describe('tested aloud', () => {
   test.beforeEach(async ({ page }) => { await page.setViewportSize(PHONE); });
@@ -158,6 +177,7 @@ test.describe('tested aloud', () => {
       await expect.poll(() => outputs(page)).toHaveLength(i + 1);
     }
     expect((await outputs(page)).at(-1)).toEqual({ done: true });
+    await closing(page);
     await expect(page.locator('.al-res li')).toHaveCount(words.length);
     /* Fault: the mark was class "hint", which the booklet already uses for a line it hides,
        so every "With a hint" vanished from this list. Each mark must be seen. */
@@ -496,6 +516,7 @@ test.describe('still slipping', () => {
       await page.evaluate((w) => { aloudStop(); aloudStart([W.find(x => x.w === w)]); }, w0);
       await expect.poll(() => page.evaluate(() => window.__words && window.__words.join())).toBe(w0);
       await mark(page, w0, r);         // its only word, so marking it ends the test
+      await closing(page);
       await expect(page.locator('.al-res')).toBeVisible();
     }
     expect((await history(page))[w0]).toEqual(['got', 'hint', 'missed']);
@@ -670,17 +691,81 @@ test.describe('against last time', () => {
 test.describe('asking and ending', () => {
   test.beforeEach(async ({ page }) => { await page.setViewportSize(PHONE); });
 
-  /* Fault: the last word waiting out the card's pause before the results. */
-  test('the last word goes straight to the results', async ({ page }) => {
+  /* Faults, all from real tests (December 2026): the last word waiting out the card's pause
+     before the results, the reader in front of a finished test; then, going straight there,
+     the summary taking the screen while the examiner was still talking about the last answer;
+     the examiner never told the test is over; and a summary that waits for ever on a voice
+     that never says so. */
+  test('the last card stays until the examiner has said the test is over, then the summary opens', async ({ page }) => {
     await stock(page);
     await lend(page, { pause: 60000 });
     await begin(page);
     await expect.poll(() => page.evaluate(() => !!window.__words)).toBe(true);
     const words = await page.evaluate(() => window.__words);
     for (const w of words.slice(0, -1)) { await mark(page, w, 'got'); await page.evaluate(() => aloudNext()); }
+    /* its comment is still playing when the mark arrives */
+    await page.evaluate(() => aloudEvent({ type: 'output_audio_buffer.started' }));
     await mark(page, words.at(-1), 'got');
-    await expect(page.locator('.al-res')).toBeVisible({ timeout: 1000 });
     expect((await outputs(page)).at(-1), 'the examiner was not told the test is over').toEqual({ done: true });
+    await page.waitForTimeout(300);
+    await expect(page.locator('.al-res'), 'the summary came while the examiner was speaking').toHaveCount(0);
+    await expect(page.locator('.al-card .fc-stamp')).toHaveText('Got it');
+    await expect(page.locator('.al-movenote')).toHaveText('That was the last word');
+    await expect(page.locator('[data-al="next"]'), 'a button to press, which the reader turned down').toHaveCount(0);
+
+    /* the closing words arrive; the voice is still saying them */
+    await page.evaluate(() => {
+      aloudEvent({ type: 'response.created' });
+      aloudEvent({ type: 'response.output_audio_transcript.delta', item_id: 'bye', delta: "That's the end of the test. Here's your summary." });
+      aloudEvent({ type: 'response.done', response: { output: [] } });
+    });
+    await expect(page.locator('.al-said')).toHaveText("That's the end of the test. Here's your summary.");
+    await page.waitForTimeout(300);
+    await expect(page.locator('.al-res'), 'the summary came before the voice had stopped').toHaveCount(0);
+    await page.evaluate(() => aloudEvent({ type: 'output_audio_buffer.stopped' }));
+    await expect(page.locator('.al-res')).toBeVisible({ timeout: 1000 });
+    expect(await page.evaluate(() => window.__closed), 'the call was left open').toBe(1);
+  });
+
+  test('the summary does not wait for ever: not for a voice that never stops, nor for words that never come', async ({ page }) => {
+    await stock(page);
+    await lend(page, { pause: 60000 });
+    await page.evaluate(() => { aloudCloseWait = 400; });
+    await begin(page);
+    await expect.poll(() => page.evaluate(() => !!window.__words)).toBe(true);
+    const words = await page.evaluate(() => window.__words);
+    for (const w of words.slice(0, -1)) { await mark(page, w, 'got'); await page.evaluate(() => aloudNext()); }
+    await mark(page, words.at(-1), 'got');
+    await page.evaluate(() => aloudEvent({ type: 'response.done', response: { output: [] } }));
+    await expect(page.locator('.al-res')).toHaveCount(0);
+    await expect(page.locator('.al-res'), 'waited for a stop that never came').toBeVisible({ timeout: 1500 });
+
+    /* again, and this time the examiner says nothing at all */
+    await page.evaluate((w) => { aloudStop(); aloudStart([W.find(x => x.w === w)]); }, words[0]);
+    await expect.poll(() => page.evaluate(() => window.__words && window.__words.join())).toBe(words[0]);
+    await mark(page, words[0], 'got');
+    await page.waitForTimeout(300);
+    await expect(page.locator('.al-res')).toHaveCount(0);
+    await expect(page.locator('.al-res'), 'waited for words that never came').toBeVisible({ timeout: 1500 });
+  });
+
+  /* Fault: a voice that had already stopped when its last words were all in, and a summary that
+     then waited out the whole limit for a stop that had happened. */
+  test('a voice already quiet when the closing words are in opens the summary at once', async ({ page }) => {
+    await stock(page);
+    await lend(page, { pause: 60000 });
+    await begin(page);
+    await expect.poll(() => page.evaluate(() => !!window.__words)).toBe(true);
+    const words = await page.evaluate(() => window.__words);
+    await page.evaluate((w) => { aloudStop(); aloudStart([W.find(x => x.w === w)]); }, words[0]);
+    await expect.poll(() => page.evaluate(() => window.__words && window.__words.join())).toBe(words[0]);
+    await mark(page, words[0], 'got');
+    await page.evaluate(() => {
+      aloudEvent({ type: 'output_audio_buffer.started' });
+      aloudEvent({ type: 'output_audio_buffer.stopped' });
+      aloudEvent({ type: 'response.done', response: { output: [] } });
+    });
+    await expect(page.locator('.al-res')).toBeVisible({ timeout: 500 });
   });
 
   /* Faults: the first word sent with no kind of question, which is where the examiner chose its
@@ -703,15 +788,210 @@ test.describe('asking and ending', () => {
     expect(out.ask).toContain(`Do not say "${words[1]}" or any form of it`);
   });
 
-  /* Fault: a word with a note asked for a sentence, when its note holds the near word that
-     makes the better question; and one without a note asked about a near word it has none of. */
-  test('a word with a note is asked against its near word in place of a sentence', async ({ page }) => {
+  /* Faults: a word asked for a sentence of the reader's own, which the reader asked to be rid of
+     (a reader who does not know the meaning has no honest sentence to give); a word with a note
+     not asked against its near word, in the place the sentence had; one without a note asked
+     about a near word it has none of; and a word sent without the rule for its hint. */
+  test('a word is asked what it means or which word it is, never for a sentence, and each carries the hint rule', async ({ page }) => {
     await stock(page);
-    const [plain, noted] = await page.evaluate(() => [
-      aloudAsk([{ w: 'a' }, { w: 'b' }, { w: 'c' }], 2),
-      aloudAsk([{ w: 'a' }, { w: 'b' }, { w: 'c', n: 'not to be confused with d' }], 2),
-    ]);
-    expect(plain).toContain('a sentence of their own');
-    expect(noted).toContain('the near word in its note');
+    const asks = await page.evaluate(() => {
+      const ws = Array.from({ length: 8 }, (_, i) => ({ w: 'w' + i }));
+      const noted = ws.map(x => ({ ...x, n: 'not to be confused with v' }));
+      return { plain: ws.map((_, i) => aloudAsk(ws, i)), noted: noted.map((_, i) => aloudAsk(noted, i)) };
+    });
+    for (const a of [...asks.plain, ...asks.noted]) {
+      expect(a).not.toContain('sentence of their own');
+      expect(a).toContain('call give_hint');
+      expect(a).toContain('Never make up a hint of your own');
+    }
+    expect(asks.plain[0]).toContain('ask what it means');
+    expect(asks.plain[1]).toContain('Describe the meaning of "w1"');
+    expect(asks.plain[2], 'no note, no near word').toContain('ask what it means');
+    expect(asks.plain.filter(a => a.includes('the near word'))).toHaveLength(0);
+    expect(asks.noted[2]).toContain('the near word in its note');
+    expect(asks.noted[5]).toContain('the near word in its note');
+  });
+});
+
+/* The hint (December 2026). The examiner wrote its own and gave the meaning in other words —
+   for stipulation, "a condition someone insists on before agreeing to something". Run 108
+   times against the model it did so 39 times; with the hint the booklet's, handed over through
+   give_hint, none. And it promised a hint and marked the word in the same breath, so the
+   reader moved on without it: the booklet holds such a mark back. */
+test.describe('the hint', () => {
+  test.beforeEach(async ({ page }) => { await page.setViewportSize(PHONE); });
+
+  const PHOTO = { src: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/aa/Loom.jpg/500px-Loom.jpg', by: 'A', lic: 'CC BY 4.0', page: 'https://commons.wikimedia.org/wiki/File:Loom.jpg' };
+  const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAADklEQVR4nGNoQAIMODkAXzYSAY5zHKsAAAAASUVORK5CYII=', 'base64');
+
+  /* Two cards of the reader's own, as a test is started with them: the first is asked what it
+     means, the second which word it is. */
+  async function two(page, first = {}, second = {}, again = false) {
+    if (!again) {
+      await page.route(/https:\/\/(upload|thumb)\.wikimedia\.org\/.*/, r => r.fulfill({ body: PIXEL, contentType: 'image/png' }));
+      await stock(page);
+      await lend(page, { pause: 60000 });
+      await page.locator('.dest[data-dest="study"]').click();
+    }
+    await page.evaluate(({ first, second, photo }) => {
+      const base = { p: 'noun', a: 'عربي', i: JSON.stringify(photo) };
+      const a = { ...base, w: 'stipulation', d: 'A specific condition attached to an agreement.', e: 'She accepted the job with one *stipulation*: she would never work weekends.', ...first };
+      const b = { ...base, w: 'persevere', p: 'verb', d: 'To keep going despite difficulty.', e: 'He *persevered* through three rejections before the paper was accepted.', ...second };
+      aloudStop(); aloudStart([a, b]);
+    }, { first, second, photo: PHOTO });
+    await expect.poll(() => page.evaluate(() => !!(A && A.t))).toBe(true);
+  }
+  const askHint = page => page.evaluate(() => aloudEvent({ type: 'response.done', response: { output: [
+    { type: 'function_call', name: 'give_hint', call_id: 'h' + Math.random(), arguments: '{}' }] } }));
+  const say = (page, text) => page.evaluate((text) => {
+    aloudEvent({ type: 'response.created' });
+    aloudEvent({ type: 'response.output_audio_transcript.delta', item_id: 'x', delta: text });
+  }, text);
+
+  /* Faults: the hint the examiner's own; the asterisks that mark the word read out; no picture
+     with it; and the picture left up once the word is marked. */
+  test('asked what a word means, the hint is its example sentence, with its picture', async ({ page }) => {
+    await two(page);
+    await askHint(page);
+    const [hint] = (await answers(page)).filter(o => 'hint' in o);
+    expect(hint.hint).toBe('Here it is in a sentence: "She accepted the job with one stipulation: she would never work weekends."');
+    expect(await page.evaluate(() => window.__sent.at(-1).type), 'the examiner was not asked to say it').toBe('response.create');
+    await say(page, hint.hint);
+    const img = page.locator('.al-pic img');
+    await expect(img).toBeVisible();
+    await expect(img).toHaveAttribute('src', PHOTO.src);
+    /* below the examiner's words, as wide as they are */
+    const [said, pic] = await Promise.all([page.locator('.al-said').boundingBox(), img.boundingBox()]);
+    expect(pic.y).toBeGreaterThanOrEqual(said.y + said.height);
+    expect(Math.abs(pic.width - said.width)).toBeLessThan(2);
+    /* and on a laptop, where the words widen to 620px: the picture was left at 560 */
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const [said2, pic2] = await Promise.all([page.locator('.al-said').boundingBox(), img.boundingBox()]);
+    expect(Math.abs(pic2.width - said2.width)).toBeLessThan(2);
+    expect(Math.abs(pic2.x - said2.x)).toBeLessThan(2);
+    await page.setViewportSize(PHONE);
+    await page.evaluate(() => aloudEvent({ type: 'input_audio_buffer.committed' }));
+    await mark(page, 'stipulation', 'hint');
+    await expect(page.locator('.al-card .fc-stamp')).toHaveText('With a hint');
+    await expect(page.locator('.al-pic')).toHaveCount(0);
+  });
+
+  /* Faults: the word left in the sentence when the reader is looking for it — in any form, as
+     "persevered" is of persevere; and the picture's name, read out by a screen reader, being
+     the very word. */
+  test('asked which word it is, the hint leaves the word out, and the picture does not name it', async ({ page }) => {
+    await two(page);
+    await mark(page, 'stipulation', 'got');
+    await page.evaluate(() => aloudNext());
+    await askHint(page);
+    const [hint] = (await answers(page)).filter(o => 'hint' in o);
+    expect(hint.hint).toBe('Here is a sentence with the word left out: "He blank through three rejections before the paper was accepted."');
+    expect(hint.hint.toLowerCase()).not.toContain('persever');
+    await expect(page.locator('.al-pic img')).toHaveAttribute('alt', 'The picture for this word');
+  });
+
+  /* Faults: a two-meaning card's picture shown beside a sentence that uses the other meaning
+     (loom: a weaving loom, and "Dark clouds loomed"); and a picture with pictures switched off. */
+  test('no picture on a card with two meanings, nor with pictures off; the sentence still comes', async ({ page }) => {
+    await two(page, { d: 'A machine for weaving cloth. As a verb: to appear large and threatening.' });
+    await askHint(page);
+    await expect.poll(async () => (await answers(page)).filter(o => 'hint' in o).length).toBe(1);
+    await expect(page.locator('.al-pic')).toHaveCount(0);
+
+    await two(page, {}, {}, true);
+    await page.evaluate(() => document.body.classList.add('nopics'));
+    await askHint(page);
+    await expect.poll(async () => (await answers(page)).filter(o => 'hint' in o).length).toBeGreaterThan(0);
+    await expect(page.locator('.al-pic')).toHaveCount(0);
+
+    /* the test for two meanings, against the ways enrichment writes them, and plain cards */
+    const seen = await page.evaluate(() => [
+      'A machine for weaving cloth. As a verb: to appear large and threatening.',
+      'Fragrant smoke burned in worship. As a verb (stress the second syllable): to enrage.',
+      'A place of refuge and safety; also the holiest part of a temple or church.',
+      'A permanent fund given to support an institution. Also, a natural gift a person is born with.',
+      'A specific condition attached to an agreement.',
+      'Hard to believe; not convincing.',
+      'Also-ran: a loser in a race.',
+    ].map(d => twoMeanings({ d })));
+    expect(seen).toEqual([true, true, true, true, false, false, false]);
+  });
+
+  /* Faults: a word marked missed with no hint ever given; a hint promised and the word marked in
+     the same breath, before the reader said anything; and an examiner that will not give the
+     hint holding the test still for ever. */
+  test('a mark before the hint, or before the reader has answered it, is not taken', async ({ page }) => {
+    await two(page);
+    const markNow = (result) => page.evaluate((result) => aloudEvent({ type: 'response.done', response: { output: [
+      { type: 'function_call', name: 'mark_word', call_id: 'm' + Math.random(), arguments: JSON.stringify({ word: 'stipulation', result, reason: 'r' }) }] } }), result);
+    await markNow('missed');
+    expect((await answers(page)).at(-1)).toEqual({ accepted: false, why: expect.stringContaining('they have not had the hint') });
+    await expect(page.locator('.al-card'), 'marked before any hint').toHaveCount(0);
+
+    /* the hint and the mark in one breath */
+    await page.evaluate(() => aloudEvent({ type: 'response.done', response: { output: [
+      { type: 'function_call', name: 'give_hint', call_id: 'h1', arguments: '{}' },
+      { type: 'function_call', name: 'mark_word', call_id: 'm1', arguments: JSON.stringify({ word: 'stipulation', result: 'missed', reason: 'r' }) }] } }));
+    const a = await answers(page);
+    expect(a.at(-2)).toHaveProperty('hint');
+    expect(a.at(-1)).toEqual({ accepted: false, why: expect.any(String) });
+    await expect(page.locator('.al-card')).toHaveCount(0);
+    await expect(page.locator('.al-pic img')).toBeVisible();
+
+    /* after it, and before the reader has said anything */
+    await markNow('missed');
+    expect((await answers(page)).at(-1)).toEqual({ accepted: false, why: expect.stringContaining('not answered since the hint') });
+    await expect(page.locator('.al-card')).toHaveCount(0);
+
+    /* the reader answers: now it is taken */
+    await page.evaluate(() => aloudEvent({ type: 'input_audio_buffer.committed' }));
+    await markNow('missed');
+    await expect(page.locator('.al-card .fc-stamp')).toHaveText('Missed');
+
+    /* and an examiner that will not give a hint is let through after twice */
+    await page.evaluate(() => aloudNext());
+    for (let i = 0; i < 2; i++) await page.evaluate(() => aloudEvent({ type: 'response.done', response: { output: [
+      { type: 'function_call', name: 'mark_word', call_id: 'n' + Math.random(), arguments: JSON.stringify({ word: 'persevere', result: 'missed', reason: 'r' }) }] } }));
+    await expect(page.locator('.al-card')).toHaveCount(0);
+    await page.evaluate(() => aloudEvent({ type: 'response.done', response: { output: [
+      { type: 'function_call', name: 'mark_word', call_id: 'n3', arguments: JSON.stringify({ word: 'persevere', result: 'missed', reason: 'r' }) }] } }));
+    await expect(page.locator('.al-card .fc-stamp')).toHaveText('Missed');
+  });
+
+  /* Fault: a second hint when the rules give one; asked again, the examiner is told to give the
+     answer, and it is not handed a second hint to say. */
+  test('a second hint is not given', async ({ page }) => {
+    await two(page);
+    await askHint(page);
+    await askHint(page);
+    const a = (await answers(page)).filter(o => 'hint' in o || 'why' in o);
+    expect(a).toHaveLength(2);
+    expect(a[1]).toEqual({ why: expect.stringContaining('say the Arabic') });
+  });
+
+  /* Fault: a turn that came in two parts shown joined, "a quick hint from the example.Hint: it's
+     a condition", as the reader saw it. */
+  test('two parts of one turn are shown with a space between them', async ({ page }) => {
+    await two(page);
+    await page.evaluate(() => {
+      aloudEvent({ type: 'response.created' });
+      aloudEvent({ type: 'response.output_audio_transcript.delta', item_id: 'p1', delta: 'Here is a quick hint from the example.' });
+      aloudEvent({ type: 'response.output_audio_transcript.delta', item_id: 'p2', delta: 'Hint: think of a job offer.' });
+      aloudEvent({ type: 'response.output_audio_transcript.delta', item_id: 'p2', delta: ' Try again.' });
+    });
+    await expect(page.locator('.al-said')).toHaveText('Here is a quick hint from the example. Hint: think of a job offer. Try again.');
+  });
+
+  /* Fault: the examiner's words, the marked card and now the picture taller than a phone, and
+     centred past the height they had, so their top climbed up under the count and Close. */
+  test('a tall screen scrolls from the top instead of running under the count and Close', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 600 });
+    await two(page);
+    await askHint(page);
+    await say(page, 'Here it is in a sentence: "She accepted the job with one stipulation: she would never work weekends." ' + 'Take your time, and try once more when you are ready. '.repeat(4));
+    const [top, talk] = await Promise.all([page.locator('.fc-top').boundingBox(), page.locator('.al-talk').boundingBox()]);
+    expect(talk.y, 'the words ran up under the count').toBeGreaterThanOrEqual(top.y + top.height);
+    await page.locator('.al-pic img').scrollIntoViewIfNeeded();
+    await expect(page.locator('.al-pic img')).toBeInViewport();
   });
 });

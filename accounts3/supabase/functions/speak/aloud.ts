@@ -66,6 +66,13 @@ export const EXAMINER_ROLE = `You are a patient, exact English vocabulary examin
 // the rule that kind needs, because a general "never put the answer in the question" lost to
 // the moment it was asked. A hint asked for, or an "I do not know" before any hint, gets the
 // hint: they were on the line that gives the Arabic, and the hint came only when asked twice.
+//
+// The hint itself is no longer the examiner's to write (December 2026). Told to give "one hint
+// from the card's example or note", it gave the meaning in other words: for stipulation, "a
+// condition someone insists on before agreeing to something", which is the card's meaning
+// reworded and the answer. Run 108 times against the model, a hint gave the meaning away 39
+// times. The booklet now writes the hint and hands it over through give_hint, and the
+// examiner reads it out; in the same runs that gave the meaning away none of 108 times.
 export const EXAMINER_DEFAULT = `How to ask
 - Ask one short question about the current word, of the kind the booklet names with it.
 - Never put the answer in the question. When you say the word, give nothing of its meaning — no synonym, no paraphrase, no example that explains it — until the learner has answered. When you describe the meaning, never say the word.
@@ -79,8 +86,8 @@ How to judge
 - Judge the meaning, not the English. A right meaning in clumsy English is right; correct the English in a few words without marking it down.
 
 How to help
-- If they ask for a hint, or say they do not know, before you have given one: give one hint from the card's example or note at once, and let them try once more.
-- Wrong or only half right: do not give the answer. Give one hint from the card's example or note, and let them try once more.
+- If they ask for a hint, or say they do not know, before you have given one: give the booklet's hint at once, and let them try once more.
+- Wrong or only half right: do not give the answer. Give the booklet's hint, and let them try once more.
 - Wrong again after the hint, or they still do not know: say the Arabic from the card, then the meaning in one short sentence.
 - If the learner asks you to wait, repeat or slow down, do it.
 - Keep every turn to one or two sentences.`;
@@ -92,7 +99,9 @@ export const EXAMINER_FIXED = `How the test runs. These rules come from the book
 - Only ever test the word the last result named. Do not skip ahead or go back.
 - Each word comes from the booklet with how to ask it. Ask it that way, and keep to the rule that comes with it.
 - When a word is finished, call mark_word once: "got" if they were right the first time, "hint" if right after one hint, "missed" if not.
-- After calling mark_word, say nothing until its result arrives. The result names the next word, or says the test is over. When it is over, say one short goodbye sentence and nothing else.
+- Hints come from the booklet. When the learner needs one, call give_hint and say the hint it returns, word for word, then wait for their answer. Never make up a hint of your own, and do not call mark_word until they have answered again after the hint.
+- If the booklet does not accept a mark, its answer says why: do what it says.
+- After calling mark_word, say nothing until its result arrives. The result names the next word, or says the test is over. When it is over, say in one short sentence that the test is finished and here is their summary, and nothing else.
 - If the learner talks about something else, bring them back to the current word in one sentence.
 - Start with word 1 as soon as the session begins.`;
 
@@ -143,6 +152,19 @@ export const MARK_TOOL = {
   },
 };
 
+// The second tool, for a hint. The booklet answers it with the hint to say, written from the
+// card: the example sentence, or for a "which word" question the sentence with the word left
+// out. It is a tool rather than a rule because a rule left the wording to the examiner, which
+// reworded the meaning; and because a call tells the booklet the hint is being given, which
+// is when it shows the card's picture, and lets it refuse a mark that comes before the
+// learner has had the hint and another try.
+export const HINT_TOOL = {
+  type: 'function',
+  name: 'give_hint',
+  description: 'Get the hint for the current word. Call it when the learner needs a hint, then say the hint it returns, word for word.',
+  parameters: { type: 'object', properties: {}, required: [] as string[] },
+};
+
 // The session the pass is minted for. By default turn detection is semantic and slow to
 // decide the learner has finished, because a learner pauses to find a word and an examiner
 // that jumps in at the first pause is no examiner. Barge-in stays on so "wait" works.
@@ -157,7 +179,7 @@ export function sessionFor(o: { model: string; voice: string; words: Card[]; sty
     model: o.model,
     instructions: briefFor(o.words, o.style, o.teaching),
     output_modalities: ['audio'],
-    tools: [MARK_TOOL],
+    tools: [MARK_TOOL, HINT_TOOL],
     tool_choice: 'auto',
     // A turn is a sentence or two. The ceiling bounds a model that starts talking.
     max_output_tokens: 1024,

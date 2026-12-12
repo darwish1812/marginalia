@@ -2,7 +2,7 @@
 // Run: npm run test:speak
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import {
-  briefFor, cleanWords, EXAMINER_DEFAULT, EXAMINER_FIXED, MARK_TOOL, MAX_INSTRUCTIONS, MAX_WORDS, sessionFor,
+  briefFor, cleanWords, EXAMINER_DEFAULT, EXAMINER_FIXED, HINT_TOOL, MARK_TOOL, MAX_INSTRUCTIONS, MAX_WORDS, sessionFor,
 } from '../supabase/functions/speak/aloud.ts';
 
 const card = (w: string, extra: Record<string, string> = {}) => ({ w, d: 'meaning of ' + w, ...extra });
@@ -58,10 +58,13 @@ Deno.test('the words are listed in the order the booklet sends them', () => {
   assert(b.indexOf('1. zeal') < b.indexOf('2. apt') && b.indexOf('2. apt') < b.indexOf('3. mien'));
 });
 
-// Fault: a mark the booklet cannot read. The three results are the booklet's three stamps.
-Deno.test('the session carries the one tool and the three marks', () => {
+// Faults: a mark the booklet cannot read (the three results are the booklet's three stamps);
+// and no way to ask the booklet for a hint, which left the examiner writing its own and
+// rewording the meaning into it (December 2026).
+Deno.test('the session carries the mark and the hint tools, and the three marks', () => {
   const s = sessionFor({ model: 'gpt-realtime-2.1-mini', voice: 'cedar', words: [card('fealty')], style: '' });
-  assertEquals(s.tools, [MARK_TOOL]);
+  assertEquals(s.tools, [MARK_TOOL, HINT_TOOL]);
+  assertEquals(HINT_TOOL.name, 'give_hint');
   assertEquals(MARK_TOOL.parameters.properties.result.enum, ['got', 'hint', 'missed']);
   assertEquals(s.model, 'gpt-realtime-2.1-mini');
   assertEquals(s.audio.output.voice, 'cedar');
@@ -151,7 +154,25 @@ Deno.test('the fixed rules tell the examiner to ask each word the booklet\'s way
 // gives the answer; the hint came only when asked twice.
 Deno.test('the default gives a hint asked for, before giving the answer', () => {
   const help = EXAMINER_DEFAULT.slice(EXAMINER_DEFAULT.indexOf('How to help'));
-  const hint = help.indexOf('If they ask for a hint, or say they do not know, before you have given one: give one hint');
+  const hint = help.indexOf("If they ask for a hint, or say they do not know, before you have given one: give the booklet's hint");
   assert(hint > 0);
   assert(hint < help.indexOf('say the Arabic'), 'the answer comes before the hint');
+});
+
+// Faults: a hint written by the examiner, which gave the meaning in other words (stipulation:
+// "a condition someone insists on before agreeing to something"); a hint promised and the word
+// marked before it was given; and the console's text, which can say anything, standing between
+// the examiner and that rule. So it is in the fixed part, after the console's text.
+Deno.test('the fixed rules take the hint from the booklet and wait for the answer after it', () => {
+  assert(EXAMINER_FIXED.includes('call give_hint and say the hint it returns, word for word'));
+  assert(EXAMINER_FIXED.includes('Never make up a hint of your own'));
+  assert(EXAMINER_FIXED.includes('do not call mark_word until they have answered again after the hint'));
+  const b = briefFor([card('fealty')], '', 'Give any hint you like.');
+  assert(b.indexOf('Give any hint you like.') < b.indexOf('call give_hint'), "the console's text can overrule it");
+});
+
+// Fault: the test ended on "goodbye" while the booklet was about to show the summary; the
+// reader asked to be told the test is over and the summary is next (December 2026).
+Deno.test('the ending says the test is finished and the summary is next', () => {
+  assert(EXAMINER_FIXED.includes('say in one short sentence that the test is finished and here is their summary'));
 });
