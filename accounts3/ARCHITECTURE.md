@@ -333,6 +333,20 @@ chose the last. And the thumbnail moved to the left of the Arabic. On the right 
 past the box's gold rule, so the rule ran between the gloss and its picture; on the left the
 box keeps its rule on the card's right edge, as on a card with no picture.
 
+**A closed card says it has a picture by a turned-down corner.** With the picture inside the
+opened card, and most cards without one, nothing told a reader which cards were worth opening
+for it. Three markers were mocked on real cards: a small icon on the number's line (tried
+beside the number, then at the far left, in three shapes: a picture frame, `FIG.`, photo
+corners), a 26px peek of the picture itself by the buttons, and the card's top-right corner
+folded down. I recommended the icon, at the far left as `FIG.`: the fold is faint on cream
+paper against the night page, it sits beside the ⋯ button, and in a real book a turned-down
+corner means "I marked this", which a later bookmark feature might want. The reader chose the
+fold, as part of the card rather than a symbol added to it. Its outer half is the page's own
+night, so it reads as folded away rather than as a smudge; it goes when the card opens, when
+pictures are switched off, and in print, where it would be a dark triangle on white. A
+screen reader is told "With a picture." after the word, since the fold is only drawn. If a
+bookmark is ever wanted, this corner is the thing to revisit.
+
 **The escape hatch — "Add as needs-detail now".** Inserts the words with `f: null` and empty
 everything. Anything without a definition renders in the synthetic "Waiting for detail"
 section at the top of the book; the words are searchable immediately and move to their real

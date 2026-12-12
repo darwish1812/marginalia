@@ -499,6 +499,24 @@
     font-family:"Archivo",sans-serif; font-size:10px; font-weight:700; letter-spacing:.06em;
     color:var(--c); opacity:.65;
   }
+  /* A closed card gave no sign it held a picture: the picture waits inside the opened card,
+     and most cards have none, so a reader could not tell which were worth opening for it.
+     The top-right corner is turned down on those. The outer half is the page's own night,
+     so the corner reads as folded away; the inner half is the paper's underside, in shade.
+     Of three markers mocked (an icon by the number, a peek of the picture, this) the reader
+     chose this one. Only while closed — open, the picture is there to see — and only with
+     pictures on, or it would promise one that never comes. Screen only: on paper the
+     corner is a dark triangle on a white page and nothing opens. */
+  @media screen{
+    body:not(.nopics) .card:not(.open):has(> .body > .pic)::after{
+      content:''; position:absolute; top:0; right:0; width:18px; height:18px; pointer-events:none;
+      background:linear-gradient(225deg, var(--night) 50%, rgba(34,36,63,.16) 50%, rgba(34,36,63,.05) 100%);
+      box-shadow:-1px 1px 2px rgba(0,0,0,.12); border-bottom-left-radius:2px;
+    }
+  }
+  /* the corner is drawn, so it says nothing to a screen reader; this says it instead */
+  .pic-says{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
+  body.nopics .pic-says{display:none}
   /* and once it may shrink, a long word has to be allowed to break rather than overflow */
   .word{font-family:"Fraunces",Georgia,serif; font-weight:600; font-size:23px; letter-spacing:-.015em; line-height:1.15; margin:0; overflow-wrap:anywhere}
   .pos{display:flex; flex-wrap:wrap; gap:5px; margin-top:7px}
@@ -2928,7 +2946,7 @@ shown.forEach(f=>{
     el.dataset.ex = plainEx;
     el.innerHTML = `
       <div class="top">
-        <div><h3 class="word">${esc(x.w)}</h3><div class="pos">${posTags(x.p)}</div></div>
+        <div><h3 class="word">${esc(x.w)}</h3>${picOf(x.i)?'<span class="pic-says">With a picture.</span>':''}<div class="pos">${posTags(x.p)}</div></div>
         <div class="acts">
           <button class="say" data-say="word" aria-label="Hear ${esc(sayWord)}">${SPK}</button>
           <button class="mark" aria-pressed="false" aria-label="Mark ${esc(x.w)} as learned">✓</button>

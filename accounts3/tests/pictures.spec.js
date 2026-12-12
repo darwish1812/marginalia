@@ -121,6 +121,44 @@ test.describe('a card\'s picture', () => {
     expect(pic2.x + pic2.width).toBeLessThanOrEqual(def.x);
   });
 
+  /* Faults: a closed card giving no sign that it holds a picture, so a reader could not tell
+     which cards were worth opening for one; the sign on a card with no picture; the sign
+     left on once the card is open, or once pictures are switched off, promising a picture
+     that never comes; its outer half in any colour but the page's, where it reads as a smudge
+     rather than a fold; a dark triangle on a printed white page; and a sign only the eye gets. */
+  test('a closed card with a picture has its corner turned down', async ({ page }) => {
+    await stock(page);
+    const [photo, drawing] = await pictured(page);
+    const plain = await page.evaluate(() => W.filter(x => x.d && !x.i)[0].w);
+    const corner = (w) => card(page, w).evaluate(e => {
+      const a = getComputedStyle(e, '::after');
+      return a.content === 'none' || a.display === 'none' ? null : { w: a.width, h: a.height, top: a.top, right: a.right, bg: a.backgroundImage };
+    });
+    const night = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    for (const w of [photo, drawing]) {
+      const c = await corner(w);
+      expect(c, `${w} has a turned corner`).toMatchObject({ w: '18px', h: '18px', top: '0px', right: '0px' });
+      expect(c.bg.startsWith(`linear-gradient(225deg, ${night} 50%`), 'its outer half is the page').toBe(true);
+    }
+    expect(await corner(plain)).toBeNull();
+    await expect(card(page, photo).locator('.pic-says')).toHaveText('With a picture.');
+    await expect(card(page, plain).locator('.pic-says')).toHaveCount(0);
+
+    await card(page, photo).locator('.word').click();
+    await expect(card(page, photo)).toHaveClass(/open/);
+    expect(await corner(photo)).toBeNull();
+    await card(page, photo).locator('.word').click();
+    expect(await corner(photo)).not.toBeNull();
+
+    await page.emulateMedia({ media: 'print' });
+    expect(await corner(drawing)).toBeNull();
+    await page.emulateMedia({ media: 'screen' });
+
+    await page.evaluate(() => document.body.classList.add('nopics'));
+    expect(await corner(drawing)).toBeNull();
+    await expect(card(page, drawing).locator('.pic-says')).toBeHidden();
+  });
+
   /* Fault: a picture grown on one reading still full size the next time the card opens. */
   test('closing the card makes the picture a thumbnail again', async ({ page }) => {
     await stock(page);
