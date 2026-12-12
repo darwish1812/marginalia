@@ -2622,7 +2622,7 @@ async function cloudKeep(key, bytes, type, playRate){
     await c.put(key, new Response(bytes, {headers:{'Content-Type':type, 'X-Play-Rate':String(playRate)}}));
   }catch(e){ /* caching is a kindness, not a promise */ }
 }
-async function cloudAsk(text, voice, rate){
+async function cloudAsk(text, voice, rate, test){
   const session = await cloudSession();
   if(!session) throw new Error('signed out');
   const r = await fetch(FN_BASE + '/functions/v1/speak', {
@@ -2632,7 +2632,7 @@ async function cloudAsk(text, voice, rate){
        only way to slow a stream here would lower its pitch. */
     /* stream: this booklet can play sound piece by piece. A booklet from before streaming
        does not say so, and the gateway sends it one whole WAV, which it can play. */
-    body: JSON.stringify({text, voice, rate, stream: true}),
+    body: JSON.stringify(test ? {text, voice, rate, stream: true, for: 'aloud'} : {text, voice, rate, stream: true}),
   });
   if(!r.ok) throw new Error('it answered ' + r.status);
   return r;
@@ -2726,12 +2726,16 @@ async function aiStream(res, ctx, onFirst){
   return pcmWav(pcm, hz);
 }
 
-async function speakCloud(text, btn, done){
+/* `test`: a line of the spoken test, said in the OpenAI voice whether or not the natural voice
+   is on — that switch is for a card's word and sentence only. Asked for on the tests' switch,
+   in the reader's voice if they have chosen one, otherwise the console's default. */
+async function speakCloud(text, btn, done, test){
+  const voice = test ? (aiVoice || (GATEWAY && GATEWAY.tts && GATEWAY.tts.voice) || 'cedar') : aiVoice;
   /* once only: a failed word is cleared and then read by the device, and both say they ended */
   if(done){ const d = done; let said = false; done = ()=>{ if(!said){ said = true; d(); } }; }
   /* The server says no to the same shapes; asking anyway would spend a request
      to hear it. Anything the gateway would refuse goes straight to the device. */
-  if(!text || !aiVoice || text.length > 2000 || /[<>]/.test(text)){ speakOS(text, btn, done); return; }
+  if(!text || !voice || text.length > 2000 || /[<>]/.test(text)){ speakOS(text, btn, done); return; }
   current = btn;
   /* Woken now, inside the tap, or iPhone Safari keeps it silent. */
   const ctx = aiAudioCtx();
@@ -2754,7 +2758,7 @@ async function speakCloud(text, btn, done){
     play();
     await aiAudio.play();
   };
-  const key = '/__tts__/v3/' + aiVoice + '/' + rate + '/' + ttsHash(text);
+  const key = '/__tts__/v3/' + voice + '/' + rate + '/' + ttsHash(text);
   let heard = false;
   try{
     const hit = await cloudHit(key, rate);
@@ -2762,7 +2766,7 @@ async function speakCloud(text, btn, done){
       if(current !== btn){ clearTimeout(timer); return; }
       await playUrl(hit.url, hit.playRate); return;
     }
-    const r = await cloudAsk(text, aiVoice, rate);
+    const r = await cloudAsk(text, voice, rate, test);
     if(current !== btn){ clearTimeout(timer); try{ r.body && r.body.cancel(); }catch(e){} return; }
     const type = (r.headers.get('Content-Type') || 'audio/mpeg').split(';')[0];
     if(type === 'audio/pcm' && ctx && r.body){
@@ -3974,10 +3978,12 @@ function aloudSay(a, text, then){
     aloudPaint();
   };
   const guard = setTimeout(done, AL_LINE_MS + text.length * AL_CHAR_MS);
-  if(testAloud){ Promise.resolve(testAloud.say(text)).then(done, done); return; }
-  /* not speak(): with no button, its "a second tap stops it" would take this for a second tap */
+  if(testAloud && testAloud.say){ Promise.resolve(testAloud.say(text)).then(done, done); return; }
+  /* not speak(): with no button, its "a second tap stops it" would take this for a second tap.
+     Always the OpenAI voice, never cloudOn(): see speakCloud. The device reads a line only
+     when the voice cannot be reached. */
   stopSpeech(); current = null;
-  cloudOn() ? speakCloud(text, null, done) : speakOS(text, null, done);
+  speakCloud(text, null, done, true);
 }
 
 /* A word begins: its question, said. */

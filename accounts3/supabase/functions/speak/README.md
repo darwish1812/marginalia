@@ -47,6 +47,11 @@ npm run test:speak          # readAloud against a stand-in server: no key, no ne
 `scripts/voiceCheck.ts` runs every voice through the same code against OpenAI itself,
 and needs a key; its header says how. Run it before changing the voice model.
 
+A body with `for: 'aloud'` is a line of a spoken test. It is allowed on the *Spoken tests*
+switch (`aloud_enabled`) instead of `tts_enabled`, because the natural voice governs only a
+card's word and sentence, and the test speaks in the OpenAI voice whether or not that
+switch is on. Everything else about the request is the same, including the cap on the text.
+
 ## Tested aloud: `POST /aloud/answer`
 
 One spoken answer in a test. It is multipart form data with a reader Bearer token:

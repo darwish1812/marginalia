@@ -1332,9 +1332,15 @@ call with a voice model, and that design is gone. The entries it made wrong are 
   aloud, which was the point. (1) gives up a voice that can reply to anything: it only knows
   how to say the lines the booklet has.
 - **The booklet asks.** Each question, hint and answer is a fixed line built from the card
-  (`aloudQuestion`, `aloudHint`, `aloudAnswer`). It is said by the reading voice the
-  reader already hears on the cards: the natural voice if it is on, otherwise the device's.
-  So spoken tests no longer need a model that can hold a conversation. A line that never
+  (`aloudQuestion`, `aloudHint`, `aloudAnswer`). It is said in the OpenAI voice, in the
+  reader's chosen voice or else the console's default, whether or not the natural voice is
+  on. The lines are sent to `speak`'s `POST /` marked `for: 'aloud'`, which checks the tests'
+  switch instead of the natural voice's. The device reads a line only when the gateway cannot
+  be reached. So spoken tests no longer need a model that can hold a conversation.
+  *Corrected the same day:* the rebuild first used the reading voice: the natural voice if
+  it was on, otherwise the device's. That broke the reason the tests have their own switch.
+  The natural voice is for a card's word and sentence only. With it off, the test fell back
+  to the device's voice, and the administrator heard a machine reading a form. A line that never
   ends (a voice that drops its end event) hands over the turn after time enough to say it
   slowly. If its real end arrives later, during another line, it is ignored. The verdict's
   reason is written on the card and never spoken: what is spoken is only ever what the

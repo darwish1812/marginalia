@@ -339,8 +339,16 @@ Deno.serve(async (req) => {
 
   // ---- POST / ---------------------------------------------------------
   if (route === '/' && req.method === 'POST') {
-    if (!cfg?.tts_enabled) return json({ error: 'spoken words are off' }, 409);
     const body = await req.json().catch(() => null);
+    // A line of a spoken test goes on the tests' switch, not the natural voice's. The test
+    // spoke in the reading voice when it was rebuilt (December 2026), so with the natural
+    // voice off — which is meant to govern only a card's word and sentence — the test fell
+    // back to the device's voice and sounded like a machine reading a form. The test is the
+    // OpenAI voice whenever tests are on; the lines are capped like any other text here.
+    const forTest = body?.for === 'aloud';
+    if (forTest ? (cfg as any)?.aloud_enabled !== true : !cfg?.tts_enabled) {
+      return json({ error: forTest ? 'spoken tests are off' : 'spoken words are off' }, 409);
+    }
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
     if (typeof body?.voice !== 'string') return json({ error: 'bad request' }, 400);
     const voice = voiceFor(body.voice.toLowerCase(), cfg);

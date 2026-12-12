@@ -316,6 +316,35 @@ test.describe('tested aloud', () => {
     await turn(page);
   });
 
+  /* Fault: the test spoke in the reading voice, so with the natural voice off — a switch meant
+     only for a card's word and sentence — it fell back to the device's voice and sounded like a
+     machine. A test line goes to the OpenAI voice on the tests' own switch, in the console's
+     default voice when the reader has never chosen one, and the device never says it. */
+  test('the test speaks in the OpenAI voice with the natural voice off', async ({ page }) => {
+    await stock(page);
+    await lend(page);
+    const asked = [];
+    await page.route('**/functions/v1/speak', async (route) => {
+      asked.push(JSON.parse(route.request().postData() || '{}'));
+      return route.fulfill({ status: 200, contentType: 'audio/mpeg', body: Buffer.from([0x49, 0x44, 0x33, 0]) });
+    });
+    await page.evaluate(() => {
+      delete testAloud.say;                                  /* the real voice path, from here */
+      GATEWAY = { enabled: true, tts: { enabled: false, voice: 'marin', aloud: true } };
+      cloudSession = async () => ({ access_token: 'reader' });
+      aiVoice = null;
+      window.__device = 0;
+      speechSynthesis.speak = () => { window.__device++; };
+      HTMLAudioElement.prototype.play = function () { setTimeout(() => this.onended && this.onended(), 0); return Promise.resolve(); };
+    });
+    await page.locator('.dest[data-dest="study"]').click();
+    await page.evaluate(() => { aloudStop(); aloudStart([W.find(x => x.w === 'radish')]); });
+    await expect.poll(() => asked.length).toBeGreaterThan(0);
+    expect(asked[0]).toMatchObject({ text: 'What does “radish” mean?', voice: 'marin', for: 'aloud' });
+    await turn(page);
+    expect(await page.evaluate(() => window.__device), 'the device read a test line').toBe(0);
+  });
+
   /* Faults: a slip of the thumb sent as an answer; a hold that never sends. */
   test('held, the answer is sent on letting go; a press too short is not', async ({ page }) => {
     await stock(page);
