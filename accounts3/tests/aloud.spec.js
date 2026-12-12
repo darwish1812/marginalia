@@ -180,6 +180,12 @@ test.describe('tested aloud', () => {
     await turn(page);
     expect(await lastSaid(page)).toBe('Here is a sentence with the word left out: “He blank through three rejections.”');
     expect((await lastSaid(page)).toLowerCase()).not.toContain('persever');
+    /* Fault: the screen wrote "blank" into the sentence, where it read as one of its words
+       ("felt like an blank headquarters") rather than as the place the answer goes. The voice
+       still says "blank"; the screen draws one gap, a word wide, where the word was. */
+    await expect(page.locator('.al-said'), 'the word "blank" is on screen').toHaveText('Here is a sentence with the word left out: “He  through three rejections.”');
+    await expect(page.locator('.al-said .al-gap')).toHaveCount(1);
+    expect(await page.locator('.al-said .al-gap').evaluate(g => g.getBoundingClientRect().width), 'the gap is too narrow to see').toBeGreaterThan(40);
     expect(await page.evaluate(() => window.__asked.length), 'the Hint button asked the AI').toBe(asked);
   });
 

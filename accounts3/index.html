@@ -1587,6 +1587,9 @@
   .al-dot{width:9px; height:9px; border-radius:50%; background:var(--ink-7); animation:al-p 1.2s ease-in-out infinite}
   @keyframes al-p{0%,100%{opacity:.35} 50%{opacity:1}}
   .al-said{font-family:"Newsreader",Georgia,serif; font-size:21px; line-height:1.45; margin:0; color:var(--paper)}
+  /* where the reader's word goes: a line a word long, in the field's colour, on the baseline */
+  .al-gap{display:inline-block; width:3.4em; height:1em; vertical-align:-.12em; margin:0 .12em;
+          border-bottom:2px solid var(--c,var(--ink-1))}
   /* the hint's picture: as wide as the examiner's words and on the tint a grown picture has
      on a card, so a drawing with a transparent ground is not a hole in the night */
   .al-pic{width:min(560px,100%); margin:0; flex:none}
@@ -3916,10 +3919,16 @@ function aloudQuestion(x, kind){
    the example with the word left out — marked in asterisks, which is also how "persevered" goes
    when the word is "persevere". A card with no example gets its part of speech, and for "which
    word" its first letter too. */
+/* The left-out word, held in the line as one mark so the voice and the screen can each show it
+   their own way: the voice says "blank", and the screen draws a gap the width of a word. The
+   word "blank" written into the sentence read as part of it, not as the place the reader's
+   answer goes. A character no example can contain, so a sentence that really says "blank"
+   is left alone. */
+const AL_GAP = '\uE000';
 function aloudHint(words, i){
   const x = words[i], kind = aloudKind(words, i), e = String(x.e || '');
   if(e) return kind === 'name'
-    ? `Here is a sentence with the word left out: “${e.replace(/\*(.+?)\*/g, 'blank').replace(/\*/g, '')}”`
+    ? `Here is a sentence with the word left out: “${e.replace(/\*(.+?)\*/g, AL_GAP).replace(/\*/g, '')}”`
     : `Here it is in a sentence: “${e.replace(/\*/g, '')}”`;
   const pos = String(x.p || '').trim();
   return kind === 'name'
@@ -3955,6 +3964,7 @@ function aloudHintPic(x){
 let AL_LINE_MS = 2500, AL_CHAR_MS = 110;   /* let: tests shorten them */
 function aloudSay(a, text, then){
   a.said = text; a.state = 'speaking';
+  text = text.split(AL_GAP).join('blank');     /* the screen draws the gap; the voice says it */
   aloudPaint();
   let over = false;
   const done = ()=>{
@@ -4237,7 +4247,7 @@ function aloudPaint(){
     `<div class="al-talk">
        ${a.you ? `<p class="al-you"><b>You</b>${esc(a.you)}</p>` : ''}
        ${state}
-       ${a.said ? `<p class="al-said">${esc(a.said)}</p>` : ''}
+       ${a.said ? `<p class="al-said">${esc(a.said).split(AL_GAP).join('<span class="al-gap" role="img" aria-label="blank"></span>')}</p>` : ''}
        ${a.note ? `<p class="al-note" role="status">${esc(a.note)}</p>` : ''}
        ${marked && a.why[x.w] ? `<p class="al-you"><b>Why</b>${esc(a.why[x.w])}</p>` : ''}
      </div>
