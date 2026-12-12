@@ -125,20 +125,27 @@ test.describe('a card\'s picture', () => {
      which cards were worth opening for one; the sign on a card with no picture; the sign
      left on once the card is open, or once pictures are switched off, promising a picture
      that never comes; its outer half in any colour but the page's, where it reads as a smudge
-     rather than a fold; a dark triangle on a printed white page; and a sign only the eye gets. */
+     rather than a fold; a dark triangle on a printed white page; a sign only the eye gets; and
+     pixels showing round the fold, as the reader saw. */
   test('a closed card with a picture has its corner turned down', async ({ page }) => {
     await stock(page);
     const [photo, drawing] = await pictured(page);
     const plain = await page.evaluate(() => W.filter(x => x.d && !x.i)[0].w);
     const corner = (w) => card(page, w).evaluate(e => {
       const a = getComputedStyle(e, '::after');
-      return a.content === 'none' || a.display === 'none' ? null : { w: a.width, h: a.height, top: a.top, right: a.right, bg: a.backgroundImage };
+      return a.content === 'none' || a.display === 'none' ? null : { w: a.width, h: a.height, top: a.top, right: a.right, bg: a.backgroundImage, shadow: a.boxShadow, radius: a.borderBottomLeftRadius, corner: getComputedStyle(e).borderTopRightRadius };
     });
     const night = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     for (const w of [photo, drawing]) {
       const c = await corner(w);
       expect(c, `${w} has a turned corner`).toMatchObject({ w: '18px', h: '18px', top: '0px', right: '0px' });
       expect(c.bg.startsWith(`linear-gradient(225deg, ${night} 50%`), 'its outer half is the page').toBe(true);
+      /* fault: a shadow and a rounded corner on the square the triangle is drawn in, which
+         drew faint lines around the half that is meant to be empty page */
+      expect(c.shadow).toBe('none');
+      expect(c.radius).toBe('0px');
+      /* and the card's own corner square under it: two soft edges on one curve left a hairline */
+      expect(c.corner).toBe('0px');
     }
     expect(await corner(plain)).toBeNull();
     await expect(card(page, photo).locator('.pic-says')).toHaveText('With a picture.');

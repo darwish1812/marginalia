@@ -510,9 +510,14 @@
   @media screen{
     body:not(.nopics) .card:not(.open):has(> .body > .pic)::after{
       content:''; position:absolute; top:0; right:0; width:18px; height:18px; pointer-events:none;
-      background:linear-gradient(225deg, var(--night) 50%, rgba(34,36,63,.16) 50%, rgba(34,36,63,.05) 100%);
-      box-shadow:-1px 1px 2px rgba(0,0,0,.12); border-bottom-left-radius:2px;
+      /* The shade is drawn inside the flap, in the gradient. It was a box-shadow, and a shadow
+         follows the box, not the triangle drawn in it: faint lines showed along the square's
+         edges on the half that is meant to be empty page. */
+      background:linear-gradient(225deg, var(--night) 50%, rgba(34,36,63,.22) 50%, rgba(34,36,63,.06) 100%);
     }
+    /* and the corner is square where it folds. Rounded, the card and the fold were each cut to
+       the same curve, and the two soft edges left a hairline of paper showing round it. */
+    body:not(.nopics) .card:not(.open):has(> .body > .pic){border-top-right-radius:0}
   }
   /* the corner is drawn, so it says nothing to a screen reader; this says it instead */
   .pic-says{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
