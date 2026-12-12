@@ -17,6 +17,10 @@
 //      a shared gateway serving several apps without knowing what any of them do.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import {
+  asPicture, type Candidate, candidatesFrom, chooseContent, cleanWords, commonsUrl, MAX_WORDS as PIC_MAX,
+  parsePhrases, parsePicks, phrasesPrompt, type Picture, toBase64, UA as PIC_UA,
+} from './pictures.ts';
 
 const APP_ID = 'marginalia';
 
@@ -104,6 +108,7 @@ type CallArgs = {
   temperature: number | null;
   maxTokens: number;
   drop?: string[];        // parameters a previous attempt was told this model will not take
+  content?: unknown[];    // in place of the prompt: text and images, for the picture lookup
 };
 
 async function callModel(a: CallArgs): Promise<{ text: string; ms: number }> {
@@ -116,7 +121,7 @@ async function callModel(a: CallArgs): Promise<{ text: string; ms: number }> {
   // not "send the default".
   const body: Record<string, unknown> = {
     model: a.model,
-    messages: [{ role: 'user', content: a.prompt }],
+    messages: [{ role: 'user', content: a.content ?? a.prompt }],
   };
   if (a.temperature != null && Number.isFinite(a.temperature) && !drop.includes('temperature')) {
     body.temperature = a.temperature;
@@ -194,6 +199,32 @@ async function callModel(a: CallArgs): Promise<{ text: string; ms: number }> {
   }
 
   return { text: String(text), ms: Date.now() - started };
+}
+
+// When a provider refuses a request because of one named parameter — "`temperature` is
+// deprecated for this model" — it has told us precisely how to succeed. Dropping that
+// parameter and asking once more is unambiguous, because the request is otherwise identical.
+// Only ever tried once, and only for a parameter we actually sent. Shared by the words and
+// the pictures, so the two cannot drift into treating the same refusal differently.
+function modelCaller(prov: any, apiKey: string, model: string, temperature: number | null, maxTokens: number) {
+  const dropped: string[] = [];
+  const callOnce = async (prompt: string, content?: unknown[]) => {
+    const args = () => ({
+      adapter: prov.adapter, endpoint: prov.endpoint, apiKey,
+      model, prompt, temperature, maxTokens, drop: dropped, content,
+    });
+    try {
+      return await callModel(args());
+    } catch (e: any) {
+      const said = String(e.said ?? '');
+      const blamed = ['temperature', 'max_tokens', 'top_p'].find(
+        p => said.includes(p) && !dropped.includes(p));
+      if (!blamed || !(e.status >= 400 && e.status < 500)) throw e;
+      dropped.push(blamed);
+      return await callModel(args());
+    }
+  };
+  return { callOnce, dropped };
 }
 
 // ---------------------------------------------------------------- helpers
@@ -484,29 +515,7 @@ Deno.serve(async (req) => {
     const temperature = cfg.temperature ?? prov.data.temperature ?? null;
     const maxTokens = cfg.max_tokens ?? prov.data.max_tokens ?? 4000;
 
-    // When a provider refuses a request because of one named parameter — "`temperature` is
-    // deprecated for this model" — it has told us precisely how to succeed. Dropping that
-    // parameter and asking once more is unambiguous, because the request is otherwise
-    // identical. Only ever tried once, and only for a parameter we actually sent.
-    const dropped: string[] = [];
-    const callOnce = async (prompt: string) => {
-      try {
-        return await callModel({
-          adapter: prov.data.adapter, endpoint: prov.data.endpoint, apiKey,
-          model, prompt, temperature, maxTokens, drop: dropped,
-        });
-      } catch (e: any) {
-        const said = String(e.said ?? '');
-        const blamed = ['temperature', 'max_tokens', 'top_p'].find(
-          p => said.includes(p) && !dropped.includes(p));
-        if (!blamed || !(e.status >= 400 && e.status < 500)) throw e;
-        dropped.push(blamed);
-        return await callModel({
-          adapter: prov.data.adapter, endpoint: prov.data.endpoint, apiKey,
-          model, prompt, temperature, maxTokens, drop: dropped,
-        });
-      }
-    };
+    const { callOnce, dropped } = modelCaller(prov.data, apiKey, model, temperature, maxTokens);
 
     const chunks: string[][] = [];
     for (let i = 0; i < items.items.length; i += batch) chunks.push(items.items.slice(i, i + batch));
@@ -583,6 +592,77 @@ Deno.serve(async (req) => {
       // discovering later that a setting they typed is being quietly ignored
       dropped: dropped.length ? dropped : undefined,
     });
+  }
+
+  // ---- POST /picture ----------------------------------------------------
+  //
+  // A photograph for each word that names a thing, from Wikimedia Commons, chosen by the
+  // model from the search's top three. See pictures.ts for why it is three steps. The words
+  // are already in the booklet, so this is not counted against the monthly allowance of
+  // words; it is logged as a run of no words, so a failure shows in the console's log.
+  if (route === '/picture' && req.method === 'POST') {
+    const runAdmin = await isAdmin(user.id);
+    const tcap = await capability('translate');
+    if (!tcap?.provider_id || !tcap?.model || !tcap.provider) return json({ error: 'unconfigured' }, 503);
+    if (!tcap.enabled && !runAdmin) return json({ error: 'disabled' }, 503);
+
+    const body = await req.json().catch(() => null);
+    const words = cleanWords(body?.words);
+    if (!words) return json({ error: 'bad words', message: `Between 1 and ${PIC_MAX} words, each with "w".` }, 400);
+
+    const prov = tcap.provider;
+    const apiKey = await keyFor(tcap.provider_id, user.id);
+    if (!apiKey && !isLocalEndpoint(prov.endpoint)) return json({ error: 'no key' }, 503);
+    const temperature = cfg.temperature ?? prov.temperature ?? null;
+    const maxTokens = cfg.max_tokens ?? prov.max_tokens ?? 4000;
+    const { callOnce } = modelCaller(prov, apiKey, tcap.model, temperature, maxTokens);
+
+    const run = await db.from('runs').insert({ app_id: APP_ID, subject: user.id, model: tcap.model, requested: 0 })
+      .select('id').single();
+    const started = Date.now();
+    try {
+      const phrases = parsePhrases((await callOnce(phrasesPrompt(words))).text, words);
+
+      // Searched one after another: a few words a run, and Commons asks clients not to hammer it.
+      const found: Candidate[][] = [];
+      for (const q of phrases) {
+        if (!q) { found.push([]); continue; }
+        const r = await fetch(commonsUrl(q), { headers: { 'User-Agent': PIC_UA } });
+        found.push(r.ok ? candidatesFrom(await r.json().catch(() => null)) : []);
+      }
+
+      // The model looks at the smaller copy. An image that will not download is left out
+      // rather than failing the word, and so is a word left with nothing to look at.
+      const looked: { at: number; i: number[]; data: { data: string; type: string }[] }[] = [];
+      for (let k = 0; k < words.length; k++) {
+        const got: number[] = [], data: { data: string; type: string }[] = [];
+        for (let i = 0; i < found[k].length; i++) {
+          const r = await fetch(found[k][i].look, { headers: { 'User-Agent': PIC_UA } }).catch(() => null);
+          const type = (r?.headers.get('content-type') ?? '').split(';')[0].trim();
+          if (!r?.ok || !/^image\/(jpeg|png|gif|webp)$/.test(type)) continue;
+          data.push({ data: toBase64(new Uint8Array(await r.arrayBuffer())), type });
+          got.push(i);
+        }
+        if (data.length) looked.push({ at: k, i: got, data });
+      }
+
+      const pics: (Picture | null)[] = words.map(() => null);
+      if (looked.length) {
+        const ws = looked.map((l) => words[l.at]);
+        const content = chooseContent(prov.adapter, ws, looked.map((l) => l.data));
+        const picks = parsePicks((await callOnce('', content)).text, ws, looked.map((l) => l.data.length));
+        looked.forEach((l, j) => {
+          const p = picks[j];
+          if (p != null) pics[l.at] = asPicture(found[l.at][l.i[p]]);
+        });
+      }
+      await db.from('runs').update({ returned: pics.filter(Boolean).length, ms: Date.now() - started }).eq('id', run.data!.id);
+      return json({ pictures: words.map((x, k) => ({ w: x.w, q: phrases[k], pic: pics[k] })) });
+    } catch (e: any) {
+      await db.from('runs').update({ error: ('pictures: ' + String(e.message ?? e)).slice(0, 300), ms: Date.now() - started })
+        .eq('id', run.data!.id);
+      return json({ error: 'pictures', message: 'No pictures this time.' }, 502);
+    }
   }
 
   // ---- admin ------------------------------------------------------------

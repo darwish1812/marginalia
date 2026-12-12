@@ -131,13 +131,17 @@ test.describe('the book', () => {
     await expect(card).not.toHaveClass(/open/);
   });
 
-  /* Was: a drawing is what the word looks like and was swept in with the detail that
-     unfolds, so it waited to be asked for. */
-  test('a drawing shows on a closed card', async ({ page }) => {
+  /* Was, until December 2026: a drawing showed on a closed card, as what the word looks
+     like. A photograph of a thing is also its answer, so the picture now comes with the
+     detail that unfolds, after the reader has had a chance to recall (ARCHITECTURE.md,
+     Photographs). Fault: a picture shown before the card is opened. */
+  test('a picture waits for the card to be opened', async ({ page }) => {
     await page.setViewportSize(DESKTOP);
     await stock(page);
     const withPic = page.locator('.card', { has: page.locator('.pic') }).first();
     await expect(withPic).not.toHaveClass(/open/);
+    await expect(withPic.locator('.pic')).toBeHidden();
+    await withPic.locator('.word').click();
     await expect(withPic.locator('.pic')).toBeVisible();
   });
 

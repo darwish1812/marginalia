@@ -559,7 +559,9 @@
   .fc-replay.speaking{background:var(--c,var(--ink-1)); border-color:var(--c,var(--ink-1)); color:var(--paper)}
   #fc-say.speaking{background:rgba(201,146,47,.32); border-color:var(--c,var(--ink-1))}
   body.nosound .say,body.nosound .say-ex{display:none}
-  body.nopics .pic{display:none}
+  /* .card.open .pic outranks body.nopics .pic, so pictures switched off came back on any
+     opened card once the picture moved inside it; the switch names the opened card too. */
+  body.nopics .pic, body.nopics .card.open .pic{display:none}
   .mark:hover{border-color:var(--c)}
   .mark[aria-pressed="true"]{background:var(--c); border-color:var(--c); color:var(--paper)}
   .mark:focus-visible{outline:2px solid var(--c); outline-offset:2px}
@@ -572,23 +574,23 @@
     font-size:16px; color:rgba(34,36,63,.78); line-height:1.5;
   }
   .ex .t{font-style:italic; font-weight:600; color:var(--c)}
-  /* Only the handful of words you could point at earn a picture — a loom, a radish,
-     a blister. The card has to look finished without one, so it drops itself if the
-     file is missing rather than leaving a broken icon behind.
-
-     Parked in the bottom-right corner behind the text, so a card with a picture is
-     exactly as tall as one without and the grid row never stretches. Negative z-index
-     puts it under the words but over the paper; multiply drops the picture's light
-     ground into that paper and keeps only the subject's ink; the mask dissolves the
-     two inner edges so it fades in rather than ending on a seam. */
-  .pic{
-    position:absolute; right:0; bottom:0; z-index:-1; margin:0;
-    width:46%; max-width:200px; pointer-events:none;
-    mix-blend-mode:multiply; opacity:.24;
-    -webkit-mask-image:linear-gradient(to top left, #000 34%, transparent 84%);
-    mask-image:linear-gradient(to top left, #000 34%, transparent 84%);
-  }
-  .pic img{display:block; width:100%; height:auto}
+  /* A card's picture: a photograph of a thing, or a drawing of a scene (December 2026).
+     It was parked faded in the bottom-right corner, under the text, which suited a line
+     drawing; a photograph faded to a quarter is a brown stain you cannot read — the mock
+     of an apothecary's shop there was not recognisable. Now it is inside the card, shown
+     whole when the card is opened, as the sentence and the Arabic are: the picture comes
+     after the reader has had the chance to recall the meaning, not before. A photograph
+     carries its credit under it, which its licence asks for. Measured on the mock: the
+     tallest opened card grows from 432px to 744px on a phone, and nothing changes at rest.
+     The card still looks finished without one; a picture that will not load takes its
+     whole figure away rather than leave a broken icon. */
+  .pic{display:none; margin:12px 0 0}
+  .card.open .pic{display:block}
+  .pic img{display:block; width:100%; height:auto; max-height:260px; object-fit:contain;
+           background:rgba(34,36,63,.05); border-radius:3px}
+  .pic figcaption{margin:6px 0 0; font-family:"Archivo",sans-serif; font-size:11px;
+                  letter-spacing:.02em; line-height:1.4; color:rgba(34,36,63,.58)}
+  .pic figcaption a{color:inherit}
   .flag{
     margin:10px 0 0; font-family:"Archivo",sans-serif; font-size:13px; line-height:1.5;
     color:rgba(34,36,63,.74); padding:8px 11px; background:rgba(34,36,63,.05); border-radius:3px;
@@ -2900,7 +2902,7 @@ shown.forEach(f=>{
       <div class="body">
         ${x.d?`<p class="def">${esc(x.d)}</p>`:'<p class="def" style="opacity:.6">Captured — not enriched yet.</p>'}
         ${x.a?`<p class="ar" lang="ar" dir="rtl">${esc(x.a)}</p>`:''}
-        ${x.i?`<figure class="pic"><img src="${esc(x.i)}" alt="${esc(x.w)}" loading="lazy" decoding="async"></figure>`:''}
+        ${picHTML(x)}
         ${x.e?`<p class="ex">${ex}</p><button class="say-ex" data-say="ex">${SPK}Hear the sentence</button>`:''}
         ${x.n?`<p class="flag"><b>Careful:</b> ${esc(x.n)}</p>`:''}
         ${unfiled(x)?`<button class="filebtn">File under ▾</button>`:''}
@@ -4604,6 +4606,10 @@ function localFields(){ try{ return JSON.parse(localStorage.getItem(LOCALFLD)||'
 function setLocalFields(a){ try{ localStorage.setItem(LOCALFLD, JSON.stringify(a)); }catch(e){} }
 function localWF(){ try{ return JSON.parse(localStorage.getItem(LOCALWF)||'{}'); }catch(e){ return {}; } }
 function setLocalWF(o){ try{ localStorage.setItem(LOCALWF, JSON.stringify(o)); }catch(e){} }
+/* Photographs found for words this device holds, by norm: the pack itself is never rewritten. */
+const LOCALPIC='vocab-pic-local';
+function localPics(){ try{ return JSON.parse(localStorage.getItem(LOCALPIC)||'{}'); }catch(e){ return {}; } }
+function setLocalPics(o){ try{ localStorage.setItem(LOCALPIC, JSON.stringify(o)); }catch(e){} }
 function localGone(){ try{ return JSON.parse(localStorage.getItem(LOCALGONE)||'[]'); }catch(e){ return []; } }
 function setLocalGone(a){ try{ localStorage.setItem(LOCALGONE, JSON.stringify(a)); }catch(e){} }
 
@@ -4642,13 +4648,14 @@ const localStore = {
     const seed = localPack() || seedFile;
     const extra = localAdds();
     const gone = new Set(localGone());
-    const wf = localWF();
+    const wf = localWF(), pics = localPics();
     const words = seed.words.concat(extra.filter(x=>!seed.words.some(y=>norm(y.w)===norm(x.w))))
       .filter(x=>!gone.has(norm(x.w)))
       /* copied, not mutated: seed is the parsed file and boot() keeps it as SEED for the
          life of the page, so laying this device's changes onto it in place would make
          them look like they had been in the file all along. */
-      .map(x=>{ const k=norm(x.w); return (k in wf) ? Object.assign({}, x, {f:wf[k]}) : x; });
+      .map(x=>{ const k=norm(x.w); return (k in wf) ? Object.assign({}, x, {f:wf[k]}) : x; })
+      .map(x=>{ const k=norm(x.w); return (k in pics) ? Object.assign({}, x, {i:pics[k]}) : x; });
     const fixed = seed.corrections || [];
     const corrections = fixed.concat(localFix().filter(c=>!fixed.some(d=>norm(d.wrong)===norm(c.wrong))));
     const fields = (localFields() || seedFile.fields || [])
@@ -4676,6 +4683,7 @@ const localStore = {
     }
   },
   async addFixes(fixes){ setLocalFix(localFix().concat(fixes)); },
+  async setPictures(set){ setLocalPics(Object.assign(localPics(), set)); return true; },
   async saveField(f){
     const list = (localFields() || (SEED&&SEED.fields) || []).slice();
     const i = list.findIndex(x=>x.id===f.id);
@@ -4888,6 +4896,17 @@ const cloudStore = {
       const err = res.find(Boolean);
       if(err) throw asError(err);
     }catch(e){ syncNote('Those test results did not reach your account — ' + errText(e)); return false; }
+    await this.refreshCache();
+    return true;
+  },
+  /* As the test results are: one update a word, all tried, one note if any did not arrive. */
+  async setPictures(set){
+    try{
+      const res = await Promise.all(Object.entries(set).map(([k, i]) =>
+        sb.from('words').update({i}).eq('norm', k).then(r=>r.error, e=>e)));
+      const err = res.find(Boolean);
+      if(err) throw asError(err);
+    }catch(e){ syncNote('Those pictures did not reach your account — ' + errText(e)); return false; }
     await this.refreshCache();
     return true;
   },
@@ -6344,7 +6363,7 @@ Rules:
 7. "a" = Modern Standard Arabic for that specific sense, with diacritics on the head word. Keep it short; add " — " and a brief clarifier only where the bare gloss is ambiguous.
 8. "n" = a short warning only where one is earned: archaic or offensive register, a stress or spelling trap, a false friend, or a near-synonym worth distinguishing. Otherwise null — most words get null.
 9. Plain text in "w", "d", "e", "a" and "n". No angle brackets, no ampersands, no HTML entities there: write "and", not "&".
-10. "s" = a drawing, for any word naming something that could be photographed — a radish, a tankard, a loom, a wound, a ledger. Abstractions get none: there is no drawing of magnanimity or of nuance, and a vague shape is worse than none. Otherwise lean towards drawing. A drawing that arrives malformed is discarded on the way in and costs the word nothing, so attempting one carries no risk.
+10. "s" = a drawing, only for a word that is not a physical thing but that one small scene or familiar emblem would bring to mind at a glance: an action or a role you could see (a quarrel, a huddle, a bystander), a condition with a visible sign (famine, a tantrum), or a practice with a well-known emblem (astrology, alchemy). Draw the scene or the emblem, not a diagram of the idea. A physical thing — an object, a tool, a place, a part of the body, a creature, a plant, a food, a garment, a mark on the skin — gets null: a photograph is found for it separately. So does any word no picture would bring to mind, such as nuance or magnanimity: if the picture would need words or arrows to be understood, give null. A drawing that arrives malformed is discarded on the way in and costs the word nothing.
     Write a flat SVG and put every attribute value in single quotes — viewBox='0 0 600 400', stroke='#8b0000', fill='none' — since it travels inside a JSON string, where double quotes would each need escaping. Finish with a closing </svg>. This is the shape of a valid value, not a template to copy:
     <svg viewBox='0 0 600 400'><circle cx='300' cy='200' r='120' fill='none' stroke='#7a4b2a' stroke-width='14'/></svg>
     The subject fills most of the frame and touches no edge. No background rectangle — the card supplies the paper. Three colours at most, dark outlines, thick strokes, no text, no <style> blocks, presentation attributes only, under 1800 characters.
@@ -6727,6 +6746,99 @@ document.getElementById('copyp').addEventListener('click',async e=>{
        e.target.textContent='Copied'; setTimeout(()=>e.target.textContent='Copy prompt',1500); }catch(err){}
 });
 
+/* ---------- a card's picture ----------
+   The picture column holds one of two things. A drawing, as it always has: a data URI, or a
+   file in img/ for the cards that shipped with the booklet. Or a photograph from Wikimedia
+   Commons (December 2026), as a small JSON object with its address and its credit, since a
+   photograph's licence wants its author and licence shown with it and a bare address has
+   nowhere to keep them. That is why a photograph is an object here rather than a new column
+   beside the old one: no change to the table, and a re-enrichment carries it across exactly
+   as it carries a drawing.
+
+   A photograph is accepted only from Commons' own file hosts (upload. and thumb.), and its credit link only to a
+   Commons file page. The object can arrive from a pasted reply or from anything with a
+   session, and an image address is still a request to whoever it names. Function
+   declarations with the patterns inside: render() runs before a const further down the
+   file would be initialised. */
+function picOf(i){
+  if(typeof i!=='string' || !i) return null;
+  if(i[0]!=='{') return {src:i};
+  let o; try{ o = JSON.parse(i); }catch(e){ return null; }
+  if(!o || typeof o.src!=='string' || !/^https:\/\/(upload|thumb)\.wikimedia\.org\/wikipedia\/commons\/[^\s"'<>]+$/.test(o.src)) return null;
+  const page = typeof o.page==='string' && /^https:\/\/commons\.wikimedia\.org\/wiki\/File:[^\s"'<>]+$/.test(o.page) ? o.page : '';
+  return {src:o.src, photo:true, by:String(o.by||'unknown').slice(0,80), lic:String(o.lic||'').slice(0,40), page};
+}
+function picHTML(x){
+  const p = picOf(x.i);
+  if(!p) return '';
+  const where = p.page ? `<a href="${esc(p.page)}" target="_blank" rel="noopener">Wikimedia Commons</a>` : 'Wikimedia Commons';
+  const credit = p.photo ? `<figcaption>Photo: ${esc(p.by)}${p.lic ? ' · ' + esc(p.lic) : ''} · ${where}</figcaption>` : '';
+  return `<figure class="pic"><img src="${esc(p.src)}" alt="${esc(x.w)}" loading="lazy" decoding="async">${credit}</figure>`;
+}
+/* ---------- finding photographs ----------
+   For words that name a thing, after they are merged: the gateway's /picture searches
+   Commons and has the model choose (supabase/functions/enrich/pictures.ts). Only with a
+   gateway, since the choice is the model's, and only for words with no picture yet — a
+   drawing the reply made is a scene, kept. `replace` is for the pass over a booklet's
+   existing words, where a drawing of a thing is what the photograph is meant to replace;
+   the gateway gives no photograph for a word that is not a thing, so a scene's drawing
+   stays either way. Twenty words a request, which is the gateway's limit. */
+let testPicture = null;     // a test lends the gateway's answer here
+function photosOn(){
+  return !!testPicture || (ACCOUNTS && store===cloudStore && !!(GATEWAY && GATEWAY.enabled));
+}
+async function askPictures(words){
+  if(testPicture) return testPicture(words);
+  const {data:{session}} = await sb.auth.getSession();
+  if(!session) return null;
+  const r = await fetch(FN + '/picture', {method:'POST',
+    headers:{Authorization:'Bearer ' + session.access_token, 'Content-Type':'application/json'},
+    body: JSON.stringify({words})});
+  if(!r.ok) return null;
+  const b = await r.json().catch(()=>null);
+  return b && Array.isArray(b.pictures) ? b.pictures : null;
+}
+async function findPhotos(list, replace){
+  if(!photosOn()) return 0;
+  const want = (list||[]).filter(x=>x && x.w && x.d && (replace ? !(picOf(x.i)||{}).photo : !x.i));
+  let found = 0;
+  for(let k = 0; k < want.length; k += 20){
+    let got = null;
+    try{ got = await askPictures(want.slice(k, k + 20).map(x=>({w:x.w, p:x.p||'', d:x.d||''}))); }catch(e){}
+    if(!got) continue;
+    const set = {};
+    got.forEach(g=>{
+      if(!g || !g.pic) return;
+      const v = photoValue(g.pic);
+      if(!picOf(v)) return;                                   // not from Commons: not kept
+      const x = W.find(o=>norm(o.w)===norm(String(g.w||'')));
+      if(!x || (!replace && x.i)) return;                     // gone, or pictured meanwhile
+      set[norm(x.w)] = v;
+    });
+    if(!Object.keys(set).length || !(await store.setPictures(set))) continue;
+    for(const [n, v] of Object.entries(set)){
+      const x = W.find(o=>norm(o.w)===n);
+      if(x){ x.i = v; repaintPic(x); found++; }
+    }
+  }
+  return found;
+}
+/* One card's figure, in place: a whole render would close the card being read. */
+function repaintPic(x){
+  const el = [...book.querySelectorAll('.card')].find(c=>c.dataset.w===x.w);
+  const body = el && el.querySelector('.body');
+  if(!body) return;
+  const old = body.querySelector('.pic'); if(old) old.remove();
+  const t = document.createElement('template'); t.innerHTML = picHTML(x).trim();
+  const fig = t.content.firstElementChild;
+  if(!fig) return;
+  body.insertBefore(fig, body.querySelector('.ex, .flag, .filebtn'));
+  fig.querySelector('img').addEventListener('error', ()=>fig.remove());
+}
+
+/* A photograph as the column stores it. */
+function photoValue(p){ return JSON.stringify({src:p.src, by:p.by, lic:p.lic, page:p.page}); }
+
 /* A drawing arrives as "s": raw SVG typed by a model and pasted through a chat window.
    It is never written into the card's HTML. It becomes the src of an <img>, where the
    browser will not run script even if the markup carries some — and the strip below is
@@ -6863,6 +6975,8 @@ async function mergeArray(arr){
     await store.addFixes(fixes);
   }
   render(); loadProgress(); showLocal();
+  /* Not awaited: the words are in, and their photographs arrive on the cards when found. */
+  findPhotos(canon);
   return {ok:true, added:add.length, fixes:fixes.length, drawn, dropped, dropWhy};
 }
 
@@ -7046,7 +7160,7 @@ async function takeCopy(){
 function forgetDevice(uid){
   const keys = ['vocab-booklet-progress','vocab-words-cache','vocab-words-local',
                 'vocab-fix-local','vocab-fields-local','vocab-gone-local',
-                'vocab-wordfield-local','vocab-pack-local','vocab-seeded-local'];
+                'vocab-wordfield-local','vocab-pack-local','vocab-seeded-local','vocab-pic-local'];
   if(uid) keys.push('vocab-rows-' + uid);
   keys.forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} });
 }

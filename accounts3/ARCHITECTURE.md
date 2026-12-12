@@ -259,6 +259,54 @@ from. That is the seam a future API call would use without touching any of the b
    and `store.addWords(add, retired)` writes them. Then `render()`, `loadProgress()`,
    `showLocal()`.
 
+**Photographs, from Wikimedia Commons (December 2026).** The model drew a picture for any
+word naming something that could be photographed, and those drawings misled: a loom drawn by
+a model is a few lines that could be anything, and a reader trusts a picture before a
+definition. Asked the same word twice, the model also drew it once and not the next time. Max
+tokens was suspected and is not the cause: a reply that runs out is cut off mid-array and the
+whole batch fails, which had not happened since the limit was raised; one word's reply was
+747 characters. Now a word that names a thing gets a photograph, and the drawing rule (rule 10)
+covers only words that are not things but that a scene or emblem shows — a quarrel, famine,
+astrology. Words nothing shows get no picture.
+
+Five libraries were tried on the same eight searches. Commons had the right picture in its top
+three for all eight, every licence allows any use, and it needs no key. Openverse is mostly
+Flickr, with almost half its results barred from commercial use or change; the Smithsonian and
+the Art Institute matched words in titles rather than objects ("radish" found a seashell,
+"blister" a self-portrait), and the Art Institute's images would not load off its own site;
+The Met's search answered 410 Gone. Pixabay needs a key and was not tried.
+
+Commons' first result is not enough — "blister" found blister beetles first — so the gateway's
+`/picture` (`enrich/pictures.ts`) is three steps: the model says which words name a thing and
+what to search for; Commons is searched and the top three kept; the model is shown the three
+images and picks one or none. A wrong picture is worse than none, so none is an answer. The
+search phrase matters as much as the choice: on the mock, "blister on skin" and "apothecary
+shop" found the wrong things where "blister foot" and "apothecary shop interior" did not.
+The images are fetched by the gateway and sent as data, since Commons asks clients to name
+themselves. It asks for Commons' standard widths, 500px for the card and 250 for the model:
+asked for 640, Commons answered with 960 at up to half a megabyte. Its thumbnails come from
+`thumb.wikimedia.org` now as well as `upload.`; the first live search kept none of them until
+both were allowed. A lookup is logged as a run of no words, so failures show in the console
+and it is not charged against the allowance — words already enriched are not words again.
+Known gap: nothing limits how often a reader asks.
+
+A photograph is stored in the existing picture column as `{src, by, lic, page}`, not in a new
+column: its licence wants the author and licence shown, a bare address has nowhere to keep
+them, and `merge_words()` and the carry-across in `mergeArray` already move `i` untouched.
+`picOf()` accepts a photograph only from Commons' file hosts and links its credit only to a
+Commons file page. The booklet asks after a merge, for new words with no picture, and only
+with a gateway. Photographs are loaded from Commons each time, not copied: offline, a card shows
+no picture rather than a broken one.
+
+The picture moved into the opened card, between the meaning and the sentence, shown whole with
+its credit. It was a quarter-strength drawing in the corner behind the text; a photograph at a
+quarter is a stain. Three placements were mocked on real cards: that corner, a thumbnail
+beside the word, and inside the opened card. Inside was chosen: the thumbnail had to shrink to
+48px on a phone and the square crop cut the subjects. Measured, the tallest opened card grows
+from 432px to 744px on a phone, and nothing changes at rest. This reverses an earlier decision
+that a drawing shows on a closed card, because it is what the word looks like: with a
+photograph it is also the answer, and it now comes after the reader has had a chance to recall.
+
 **The escape hatch — "Add as needs-detail now".** Inserts the words with `f: null` and empty
 everything. Anything without a definition renders in the synthetic "Waiting for detail"
 section at the top of the book; the words are searchable immediately and move to their real
@@ -902,7 +950,7 @@ matter. There is no build artefact and nothing to invalidate.
 | `supabase/gateway.sql` | The gateway's own tables — providers, their secrets, `app_config`, and `app_capabilities` — plus the migrations applied since. Four of them have no RLS policies at all: only the service role reads them, and it exists only inside the function. Idempotent, and the migrations that read columns a later migration drops are guarded so a second run does not fail at a line that has already done its work. |
 | `supabase/functions/enrich/` | The Edge Function that holds the API key and calls the model, with the README that deploys and proves it. |
 | `extension/` | The capture extension. Its own spec, its own storage; it adds words and never enriches. |
-| `img/` | Optional drawings for a few concrete words. A missing file removes the figure rather than showing a broken icon. |
+| `img/` | Drawings for the few words the booklet shipped with. A missing file removes the figure rather than showing a broken icon. |
 | `manifest.json`, `icon.svg`, `icon-512.png`, `apple-touch-icon.png` | Make "Add to Home Screen" work. |
 | `README.md` | Setup and use. |
 | `ARCHITECTURE.md` | This file. |
@@ -1440,7 +1488,7 @@ A word, in all three of its homes:
 | `e` | `e` | An example sentence, with the inflected target word in `*asterisks*`. |
 | `a` | `a` | Modern Standard Arabic for that specific sense. |
 | `n` | `n` | A caution, only where one is earned. Usually absent. |
-| `i` | `i` | A picture — a path in `img/`, or a `data:` URI produced by `artToSrc()`. |
+| `i` | `i` | A picture — a path in `img/`, a `data:` URI produced by `artToSrc()`, or a photograph as JSON `{src, by, lic, page}` from Wikimedia Commons, read by `picOf()`. |
 | — | `norm` | `norm(w)`. Carries the uniqueness constraint. Never leaves the database. |
 | — | `done` | The ✓ mark. Per account, which is what makes a tick on the iPad show on the laptop. |
 | — | `id`, `user_id`, `created_at` | Bookkeeping. Dropped by `rowToWord`. |
