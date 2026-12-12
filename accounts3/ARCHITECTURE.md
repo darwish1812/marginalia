@@ -307,6 +307,23 @@ from 432px to 744px on a phone, and nothing changes at rest. This reverses an ea
 that a drawing shows on a closed card, because it is what the word looks like: with a
 photograph it is also the answer, and it now comes after the reader has had a chance to recall.
 
+That placement was right about *when* and wrong about *how big*. Shown at the card's full width
+and up to 260px tall, the picture made every opened card that much taller on a laptop as well as
+a phone, and a drawing such as alchemy's flask sat alone in a wide empty panel. Three ways to
+make it smaller were mocked on five real cards (two drawings, three photographs, one of them a
+tall print) and measured with all five opened: a shorter full-width picture saved 12-19%; the
+picture beside the text saved 33-36% on tablet and laptop but only 12% on a phone, where the
+card is too narrow for two columns; a thumbnail beside the Arabic saved 37-45% at every width.
+The thumbnail was chosen. It is 64px wide and exactly as tall as the Arabic box beside it (or
+the meaning, for a word with no Arabic), so both its edges line up with the box's; a fixed
+64px square hung below a one-line gloss and stopped short of a two-line one. A tap grows it to
+the card's width with its credit, a second tap or closing the card shrinks it. It is a
+button, so the tap does not reach the card and close it. What it costs: a photograph says
+little at 64px, so seeing one properly takes a tap. The mock's first measurements were wrong
+twice over, and are recorded so the method is not trusted blindly: the frame was squeezed to
+the narrow pane, so "768px" was really 463, and the first pass ran before the fonts and the
+tall photograph had arrived.
+
 **The escape hatch — "Add as needs-detail now".** Inserts the words with `f: null` and empty
 everything. Anything without a definition renders in the synthetic "Waiting for detail"
 section at the top of the book; the words are searchable immediately and move to their real

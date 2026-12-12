@@ -10,8 +10,9 @@ const PHONE = { width: 390, height: 844 };
 const SRC = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/aa/Loom.jpg/500px-Loom.jpg';
 const PAGE = 'https://commons.wikimedia.org/wiki/File:Loom.jpg';
 const PHOTO = { src: SRC, by: 'Jane Doe', lic: 'CC BY 4.0', page: PAGE };
-/* a one-pixel PNG, for every image Commons would serve */
-const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+/* a 4×3 PNG, for every image Commons would serve: not square, so a picture shown at full
+   width cannot pass for a 64px square thumbnail, as a one-pixel image did */
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAADklEQVR4nGNoQAIMODkAXzYSAY5zHKsAAAAASUVORK5CYII=', 'base64');
 
 test.beforeEach(async ({ page }) => {
   page.__errors = [];
@@ -45,37 +46,82 @@ const card = (page, w) => page.locator(`.card[data-w="${w}"]`);
 
 test.describe('a card\'s picture', () => {
   /* Faults: the picture showing at rest, before the reader has tried to recall the meaning;
-     a photograph with no credit, which its licence asks for; and the credit linking
-     anywhere but the file's own page. */
-  test('shows only when the card is opened, a photograph with its credit', async ({ page }) => {
+     the picture opening at full size, which is what made opened cards up to 260px taller;
+     a tap on it reaching the card and closing it; a photograph whose credit, which its
+     licence asks for, never shows or links anywhere but the file's own page; and a control
+     that only a mouse can use. */
+  test('opens as a thumbnail, and a tap grows it with its credit and shrinks it again', async ({ page }) => {
     await stock(page);
     const [photo, drawing] = await pictured(page);
-    await expect(card(page, photo).locator('.pic')).toBeHidden();
-    await card(page, photo).locator('.word').click();
-    const fig = card(page, photo).locator('.pic');
-    await expect(fig).toBeVisible();
-    await expect(fig.locator('img')).toHaveAttribute('src', SRC);
+    const c = card(page, photo), fig = c.locator('.pic'), img = fig.locator('img'), grow = fig.locator('.pic-grow');
+    await expect(fig).toBeHidden();
+    await c.locator('.word').click();
+    await expect(img).toHaveAttribute('src', SRC);
+    expect((await img.boundingBox()).width).toBe(64);
+    await expect(fig.locator('figcaption')).toBeHidden();
+
+    await grow.click();
+    await expect(c).toHaveClass(/open/);
+    expect((await img.boundingBox()).width).toBeGreaterThan(250);
+    await expect(fig.locator('figcaption')).toBeVisible();
     await expect(fig.locator('figcaption')).toHaveText('Photo: Jane Doe · CC BY 4.0 · Wikimedia Commons');
     await expect(fig.locator('figcaption a')).toHaveAttribute('href', PAGE);
+    await expect(grow).toHaveAttribute('aria-expanded', 'true');
+    await expect(grow).toHaveAttribute('aria-label', 'Show the picture smaller');
 
-    /* a drawing takes the same place, and has no credit to give */
+    await grow.focus();
+    await page.keyboard.press('Enter');
+    await expect(c).toHaveClass(/open/);
+    expect((await img.boundingBox()).width).toBe(64);
+    await expect(grow).toHaveAttribute('aria-label', 'Show the picture larger');
+
+    /* a drawing takes the same place, whole rather than cropped, and has no credit to give */
     await card(page, drawing).locator('.word').click();
     await expect(card(page, drawing).locator('.pic img')).toBeVisible();
+    expect(await card(page, drawing).locator('.pic img').evaluate(e => getComputedStyle(e).objectFit)).toBe('contain');
     await expect(card(page, drawing).locator('.pic figcaption')).toHaveCount(0);
   });
 
-  /* Fault: a picture laid over the card's words, as the faded corner drawing was, instead of
-     taking its own room in the card. */
-  test('sits between the meaning and the sentence, inside the card', async ({ page }) => {
+  /* Faults: the thumbnail on a line of its own, adding its height to the card instead of
+     sitting in the Arabic's; a picture laid over the card's words, as the faded corner
+     drawing was; a word with no Arabic leaving the thumbnail alone on its row; and a tall
+     picture making the thumbnail taller than the box, so the edges no longer line up. */
+  test('sits beside the Arabic, or beside the meaning when there is none', async ({ page }) => {
+    /* a tall picture, as the loom print is: left to its own shape it is taller than the box */
+    await page.route(/https:\/\/(upload|thumb)\.wikimedia\.org\/.*/, r => r.fulfill({ body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAAICAIAAABcT7kVAAAADklEQVR4nGNoAAMGUikAoFYYAdZfJ+sAAAAASUVORK5CYII=', 'base64'), contentType: 'image/png' }));
     await stock(page);
     const [photo] = await pictured(page);
-    await card(page, photo).locator('.word').click();
-    const [def, pic, ex, c] = await Promise.all(['.def', '.pic', '.ex', ''].map(s =>
-      (s ? card(page, photo).locator(s) : card(page, photo)).boundingBox()));
-    expect(pic.y).toBeGreaterThanOrEqual(def.y + def.height);
-    expect(ex.y).toBeGreaterThanOrEqual(pic.y + pic.height);
-    expect(pic.x).toBeGreaterThanOrEqual(c.x);
-    expect(pic.x + pic.width).toBeLessThanOrEqual(c.x + c.width);
+    const c = card(page, photo);
+    await c.locator('.word').click();
+    const box = (s) => c.locator(s).boundingBox();
+    /* the image, not its figure: the figure stretches to the row whatever the image does */
+    let [ar, pic, ex, whole] = await Promise.all(['.ar', '.pic img', '.ex', '.body'].map(box));
+    /* both edges level with the Arabic box, whether the gloss runs to one line or two */
+    expect(Math.abs(pic.y - ar.y)).toBeLessThan(1);
+    expect(Math.abs(pic.y + pic.height - (ar.y + ar.height))).toBeLessThan(1);
+    expect(pic.x).toBeGreaterThanOrEqual(ar.x + ar.width);
+    expect(pic.x + pic.width).toBeLessThanOrEqual(whole.x + whole.width + 1);
+    expect(ex.y).toBeGreaterThanOrEqual(Math.max(ar.y + ar.height, pic.y + pic.height));
+
+    await page.evaluate((w) => { const x = W.find(o => o.w === w); x.a = ''; render(); }, photo);
+    await c.locator('.word').click();
+    const [def, pic2] = await Promise.all(['.def', '.pic img'].map(box));
+    expect(Math.abs(pic2.y - def.y)).toBeLessThan(1);
+    expect(pic2.x).toBeGreaterThanOrEqual(def.x + def.width);
+  });
+
+  /* Fault: a picture grown on one reading still full size the next time the card opens. */
+  test('closing the card makes the picture a thumbnail again', async ({ page }) => {
+    await stock(page);
+    const [photo] = await pictured(page);
+    const c = card(page, photo);
+    await c.locator('.word').click();
+    await c.locator('.pic-grow').click();
+    await c.locator('.word').click();
+    await expect(c).not.toHaveClass(/open/);
+    await c.locator('.word').click();
+    expect((await c.locator('.pic img').boundingBox()).width).toBe(64);
+    await expect(c.locator('.pic-grow')).toHaveAttribute('aria-expanded', 'false');
   });
 
   /* Faults: a photograph from another host shown, so a stored row or a pasted reply could send
@@ -94,13 +140,17 @@ test.describe('a card\'s picture', () => {
     await expect(card(page, again).locator('.pic figcaption a')).toHaveCount(0);
   });
 
-  /* Fault: the pictures switch no longer reaching a picture that moved. */
-  test('the pictures switch still hides it', async ({ page }) => {
+  /* Faults: the pictures switch no longer reaching a picture that moved; and, with pictures
+     off, the Arabic still leaving room beside it for a thumbnail that is not there. */
+  test('the pictures switch hides it, and leaves no gap where it was', async ({ page }) => {
     await stock(page);
     const [photo] = await pictured(page);
     await page.evaluate(() => document.body.classList.add('nopics'));
-    await card(page, photo).locator('.word').click();
-    await expect(card(page, photo).locator('.pic')).toBeHidden();
+    const c = card(page, photo);
+    await c.locator('.word').click();
+    await expect(c.locator('.pic')).toBeHidden();
+    const [ar, body] = await Promise.all(['.ar', '.body'].map(s => c.locator(s).boundingBox()));
+    expect(ar.width).toBeGreaterThan(body.width - 2);
   });
 });
 

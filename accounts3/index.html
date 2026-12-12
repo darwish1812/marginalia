@@ -576,21 +576,48 @@
   .ex .t{font-style:italic; font-weight:600; color:var(--c)}
   /* A card's picture: a photograph of a thing, or a drawing of a scene (December 2026).
      It was parked faded in the bottom-right corner, under the text, which suited a line
-     drawing; a photograph faded to a quarter is a brown stain you cannot read — the mock
-     of an apothecary's shop there was not recognisable. Now it is inside the card, shown
-     whole when the card is opened, as the sentence and the Arabic are: the picture comes
-     after the reader has had the chance to recall the meaning, not before. A photograph
-     carries its credit under it, which its licence asks for. Measured on the mock: the
-     tallest opened card grows from 432px to 744px on a phone, and nothing changes at rest.
-     The card still looks finished without one; a picture that will not load takes its
-     whole figure away rather than leave a broken icon. */
-  .pic{display:none; margin:12px 0 0}
+     drawing; a photograph faded to a quarter is a brown stain you cannot read. It moved
+     inside the opened card, full width, and that made an opened card up to 260px taller on
+     a laptop as well as a phone, with a drawing such as alchemy's flask alone in a wide
+     empty panel. So it is a 64px thumbnail beside the Arabic, and a tap grows it to the
+     card's width with its credit, which its licence asks for; a second tap shrinks it.
+     Three ways were mocked on five real cards; with all five opened this one made them
+     37-45% shorter at every width, against 12-19% for a shorter full-width picture and
+     12-36% for the picture beside the text, which only saved on wide cards. It costs a tap
+     before a photograph says much, since 64px does not show detail. It still comes only
+     when the card is opened, after the reader has had the chance to recall the meaning.
+     A picture that will not load takes its whole figure away rather than leave a broken
+     icon. The grid is set only while pictures are on: with them off the Arabic kept a
+     64px gap beside it for a picture that was not there. */
+  .pic{display:none; margin:11px 0 0}
   .card.open .pic{display:block}
-  .pic img{display:block; width:100%; height:auto; max-height:260px; object-fit:contain;
-           background:rgba(34,36,63,.05); border-radius:3px}
-  .pic figcaption{margin:6px 0 0; font-family:"Archivo",sans-serif; font-size:11px;
+  body:not(.nopics) .card.open .body:has(> .pic){display:grid; grid-template-columns:minmax(0,1fr) 64px;
+                                               column-gap:12px; align-items:start}
+  body:not(.nopics) .card.open .body:has(> .pic) > *{grid-column:1 / -1}
+  body:not(.nopics) .card.open .body:has(> .pic) > :is(.say-ex,.filebtn){justify-self:start}
+  body:not(.nopics) .card.open .body:has(> .pic) > .ar{grid-column:1; grid-row:2}
+  body:not(.nopics) .card.open .body:has(> .pic) > .pic:not(.big){grid-column:2; grid-row:2}
+  /* a word with no Arabic: the thumbnail sits beside the meaning instead */
+  body:not(.nopics) .card.open .body:has(> .pic:not(.big)):not(:has(> .ar)) > .def{grid-column:1; grid-row:1}
+  body:not(.nopics) .card.open .body:has(> .pic:not(.big)):not(:has(> .ar)) > .pic{grid-row:1; margin-top:9px}   /* .def's own gap */
+  .pic-grow{display:block; width:100%; padding:0; border:0; background:none; cursor:zoom-in; border-radius:4px}
+  /* The thumbnail is as tall as the Arabic beside it, so both its edges line up with the
+     box's. At a fixed 64px square it hung below a one-line gloss and stopped short of a
+     two-line one. The image is taken out of the flow so its own shape cannot set the row's
+     height: only the text beside it does. */
+  .pic:not(.big){position:relative; align-self:stretch; min-height:48px}
+  .pic:not(.big) .pic-grow{position:absolute; inset:0}
+  .pic img{display:block; width:100%; height:100%; object-fit:cover; border-radius:4px;
+           box-shadow:0 0 0 1px rgba(34,36,63,.14)}
+  /* a drawing is a whole scene on a wide canvas: cropped to a square it loses its edges */
+  .pic:not(:has(figcaption)) img{object-fit:contain; background:#fff}
+  .pic figcaption{display:none; margin:6px 0 0; font-family:"Archivo",sans-serif; font-size:11px;
                   letter-spacing:.02em; line-height:1.4; color:rgba(34,36,63,.58)}
   .pic figcaption a{color:inherit}
+  .pic.big .pic-grow{cursor:zoom-out}
+  .pic.big img{width:100%; height:auto; max-height:260px; object-fit:contain;
+               background:rgba(34,36,63,.05); box-shadow:none}
+  .pic.big figcaption{display:block}
   .flag{
     margin:10px 0 0; font-family:"Archivo",sans-serif; font-size:13px; line-height:1.5;
     color:rgba(34,36,63,.74); padding:8px 11px; background:rgba(34,36,63,.05); border-radius:3px;
@@ -3065,6 +3092,14 @@ book.addEventListener('click',e=>{
     e.stopPropagation();
     const card = s.closest('.card');
     speak(s.dataset.say==='word' ? card.dataset.word : card.dataset.ex, s);
+    return;
+  }
+  const grow = e.target.closest('.pic-grow');
+  if(grow){
+    const fig = grow.closest('.pic'), big = !fig.classList.contains('big');
+    keepStill(grow.closest('.card'), ()=> fig.classList.toggle('big', big));
+    grow.setAttribute('aria-expanded', String(big));
+    grow.setAttribute('aria-label', big ? 'Show the picture smaller' : 'Show the picture larger');
     return;
   }
   /* All of these stop the click travelling: a bare tap on the card toggles it open, and
@@ -5951,6 +5986,11 @@ book.addEventListener('click',e=>{
   keepStill(card, ()=>{
     book.querySelectorAll('.card.open').forEach(c=>{ if(c!==card) c.classList.remove('open'); });
     card.classList.toggle('open', !wasOpen);
+    /* a picture grown on one reading is a thumbnail again on the next */
+    book.querySelectorAll('.card:not(.open) .pic.big').forEach(f=>{
+      f.classList.remove('big'); const g=f.querySelector('.pic-grow');
+      g.setAttribute('aria-expanded','false'); g.setAttribute('aria-label','Show the picture larger');
+    });
   });
 });
 
@@ -6773,7 +6813,8 @@ function picHTML(x){
   if(!p) return '';
   const where = p.page ? `<a href="${esc(p.page)}" target="_blank" rel="noopener">Wikimedia Commons</a>` : 'Wikimedia Commons';
   const credit = p.photo ? `<figcaption>Photo: ${esc(p.by)}${p.lic ? ' · ' + esc(p.lic) : ''} · ${where}</figcaption>` : '';
-  return `<figure class="pic"><img src="${esc(p.src)}" alt="${esc(x.w)}" loading="lazy" decoding="async">${credit}</figure>`;
+  /* a button, so the tap that grows it is not also a tap on the card, which would close it */
+  return `<figure class="pic"><button class="pic-grow" aria-expanded="false" aria-label="Show the picture larger"><img src="${esc(p.src)}" alt="${esc(x.w)}" loading="lazy" decoding="async"></button>${credit}</figure>`;
 }
 /* ---------- finding photographs ----------
    For words that name a thing, after they are merged: the gateway's /picture searches
