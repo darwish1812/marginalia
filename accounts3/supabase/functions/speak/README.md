@@ -47,34 +47,58 @@ npm run test:speak          # readAloud against a stand-in server: no key, no ne
 `scripts/voiceCheck.ts` runs every voice through the same code against OpenAI itself,
 and needs a key; its header says how. Run it before changing the voice model.
 
-## Tested aloud: `POST /aloud`
+## Tested aloud: `POST /aloud/answer`
 
-`{words:[{w,p,d,e,n,a}], voice}` with a reader Bearer token; back comes
-`{pass, expires_at, calls}`. The pass is an OpenAI client secret good for 60 seconds, minted
-with the administrator's key; the booklet sends its WebRTC offer to `calls` with it, and from
-then on the reader's browser and OpenAI talk directly — no audio passes through here. The
-examiner's rules and the session are in `aloud.ts`; why they are fixed is in
-`ARCHITECTURE.md`, under *Tested aloud*.
+One spoken answer in a test. It is multipart form data with a reader Bearer token:
 
-The reply also carries `hold`: whether the console's *Hold to answer* is on, read from
-`app_config.aloud_hold` (`aloud-hold.sql`). With it the session has no turn detection and
-the booklet sends the reader's answer only while a button is held. The booklet takes the way
-of answering from this reply, not from `/me`, so it always matches the session.
+- `audio`: the recording, at most 5 MB, as webm, ogg, mp4, m4a, aac, mp3 or wav;
+- `card`: `{w, d}` as JSON;
+- `kind`: `meaning` or `name`.
 
-Refused with 409 unless `app_config.aloud_enabled` is on (`aloud-switch.sql`). That is the
-console's *Spoken tests* switch, and it is not the voice's: with `tts_enabled` off the device
-reads the cards and `POST /` refuses, while tests still run. Both need `tts_tested_at`.
+Back comes `{heard, verdict, why}`. `verdict` is one of the following:
 
-Needs `aloud.sql` run once in the SQL editor first: it gives `tts_log` the `kind` column the
-daily count reads. Without it every pass fails to log and the count is wrong.
+- `right`, `half` or `wrong`: an answer, with a short `why`;
+- `help`, `repeat` or `other`: the reader asked for something instead of answering;
+- `nothing`: nothing could be written down.
 
-Refusals: words missing, more than eight, a card without its word and meaning, or a field
-over its limit → 400. The voice off or untested → 409, and a model without *realtime* in its
-name → 409. Ten passes already today (UTC) → 429. OpenAI refusing the pass → 502 with its
-reason.
+The booklet says every line of the test itself. This route only listens to one answer.
+Why the live conversation that came before it was dropped is in `ARCHITECTURE.md`, under
+*Tested aloud*.
+
+Two providers handle each answer:
+
+1. The voice's provider writes the recording down with `gpt-transcribe`. The OpenAI
+   shape is required, and the provider's key is used.
+2. The words' provider judges it, using its own model through `_shared/model.ts`, the same
+   caller the enrichment uses. The words must be switched on and tested.
+
+The answer is deliberately not sent to the transcriber as a keyword. If it were, the
+transcriber would hear the word whether or not it was said. The judge's prompt and the
+strict reading of its reply are in `aloud.ts`. A reply that is not one of the six verdicts
+counts as a failure, not as a guess.
+
+The reply carries `Server-Timing` for `gateway`, `hear` and `judge`. The first real answer
+shows where the time goes.
+
+Refusals:
+
+- 409 unless `app_config.aloud_enabled` is on (`aloud-switch.sql`). That is the console's
+  *Spoken tests* switch, not the voice's.
+- 400 for a missing or oversized recording, an unknown format, a card without its word and
+  meaning, or an unknown kind.
+- 409 when nobody can write an answer down or judge it.
+- 429 once a reader has sent 160 answers today (UTC).
+- 502 when a step fails, with `heard` if the writing down got that far. The booklet then
+  marks nothing and asks the reader to say it again.
+
+Every answer is logged to `tts_log` with kind `aloud`, which is what the day's count reads.
+`aloud.sql` must have been run once to add that column.
+
+The old `POST /aloud` returned a pass for a live call. It now answers 410, so a booklet
+left open from before the change is told to reload rather than failing silently.
 
 ```bash
-npm run test:speak          # also runs tests/aloud.test.ts: the brief and the session
+npm run test:speak          # also runs tests/aloud.test.ts: the checks, the judge's prompt and its reading
 ```
 
 ## Which provider speaks

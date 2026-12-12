@@ -1,3 +1,8 @@
+-- NO LONGER READ (December 2026). Spoken tests stopped being a live call with a voice model:
+-- the booklet says every line itself and the reader always holds a button to answer, so
+-- the switch it adds has nothing left to control. Kept so a fresh database matches one that ran it;
+-- running it does no harm. See ARCHITECTURE.md, "The conversation was replaced".
+--
 -- Hold to answer: whether a spoken test listens all the time or only while the reader holds
 -- a button. Run once in the SQL editor before deploying the speak and enrich functions that
 -- read it. Safe to run again.

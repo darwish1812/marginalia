@@ -296,38 +296,12 @@ test('a default voice that no longer exists shows as Cedar', async ({ page }) =>
   expect(r.value).toBe('cedar');
 });
 
-/* Hold to answer. Faults: a setting you must press to read; a press that writes nothing; and
-   Save settings changing it as a side effect, which the switches under What is on are kept
-   out of for the same reason. */
-test('the answering switch shows its setting and writes only on its own press', async ({ page }) => {
-  await console_(page);
-  await expect(page.locator('#hold-off')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#hold-on')).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.locator('#holdnote')).toContainText('A TV or another person');
-  await page.evaluate((s) => {
-    window.__posts = [];
-    api = async (path, opts) => {
-      if (opts && opts.body) window.__posts.push(JSON.parse(opts.body));
-      if (opts && opts.body && 'aloud_hold' in (JSON.parse(opts.body).config || {}))
-        s.config = { ...s.config, aloud_hold: JSON.parse(opts.body).config.aloud_hold };
-      return s;
-    };
-    refresh = async () => paint(s);
-  }, STATE);
-  await page.locator('#hold-on').click();
-  await expect(page.locator('#hold-on')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#holdnote')).toContainText('only while the reader holds the button');
-  expect(await page.evaluate(() => __posts)).toEqual([{ config: { aloud_hold: true } }]);
-  expect(await page.evaluate(() => 'aloud_hold' in configFromForm()), 'Save settings would write it too').toBe(false);
-});
-
 /* Spoken tests' own switch. Faults: tests rode on the voice's switch, so turning the natural
    voice off to let the device read the cards took them away too; a test switched on before the
-   voice ever answered, or on a model that cannot hold a conversation, offers readers a button
-   that cannot work; and Save settings writing it as a side effect. */
+   voice ever answered, or with nobody to write an answer down or judge it, offers readers a
+   button that cannot work; and Save settings writing it as a side effect. */
 test('spoken tests switch on by themselves, with the voice off, and only when they can work', async ({ page }) => {
   const s = JSON.parse(JSON.stringify(STATE));
-  s.providers[2].voice_model = 'gpt-realtime-2.1-mini';
   s.config.tts_tested_at = '2026-12-08T08:52:00Z';
   await page.goto('/admin.html');
   await page.waitForFunction(() => typeof paint === 'function');
@@ -351,14 +325,20 @@ test('spoken tests switch on by themselves, with the voice off, and only when th
   expect(await page.evaluate(() => 'aloud_enabled' in configFromForm()), 'Save settings would write it too').toBe(false);
 });
 
-test('spoken tests refuse to switch on before the voice can hold a conversation', async ({ page }) => {
-  for (const [why, model, tested, needs] of [
-    ['a reading-only model', 'gpt-4o-mini-tts', '2026-12-08T08:52:00Z', 'hold a conversation'],
-    ['a voice never tested', 'gpt-realtime-2.1-mini', null, 'voice test passed'],
+/* Faults (December 2026): the switch still asking for a voice that can hold a conversation,
+   which the booklet no longer needs, so a reading-only voice refused tests that would work; and
+   tests switched on with nobody to judge an answer — the words provider off or never tested —
+   or a voice provider that cannot write speech down. */
+test('spoken tests refuse to switch on until an answer can be written down and judged', async ({ page }) => {
+  for (const [why, change, needs] of [
+    ['a voice never tested', s => { s.config.tts_tested_at = null; }, 'voice test passed'],
+    ['the words off', s => { s.capabilities[0].enabled = false; }, 'the words on and tested'],
+    ['the words never tested', s => { s.capabilities[0].tested_at = null; }, 'the words on and tested'],
+    ['a voice that cannot write speech down', s => { s.providers[2].adapter = 'anthropic'; }, 'write down speech'],
   ]) {
     const s = JSON.parse(JSON.stringify(STATE));
-    s.providers[2].voice_model = model;
-    s.config.tts_tested_at = tested;
+    s.config.tts_tested_at = '2026-12-08T08:52:00Z';
+    change(s);
     await page.goto('/admin.html');
     await page.waitForFunction(() => typeof paint === 'function');
     await page.evaluate((st) => {
@@ -410,39 +390,4 @@ test('test voice plays a streamed word whole and says how soon a reader would he
   expect(r.size).toBe(44 + 4);
   expect(r.note).toContain('Readers would hear it after');
   expect(r.note).toContain('ours 0.3 s, the voice 0.4 s');
-});
-
-/* The examiner's instructions. Faults: the box shown before aloud-instructions.sql has run, so
-   Save settings names a column that does not exist and every setting fails to save; the text
-   not written by Save settings, so editing it changes nothing a reader hears; and a prose box
-   that scrolls inside itself, or runs its lines off the side at phone width. */
-test('the examiner box appears with its column, saves with the settings, and is read whole', async ({ page }) => {
-  await console_(page);
-  await expect(page.locator('#exambox'), 'shown before the column exists').toBeHidden();
-  expect(await page.evaluate(() => 'aloud_instructions' in configFromForm()),
-    'a save would name a column that is not there').toBe(false);
-
-  const s = JSON.parse(JSON.stringify(STATE));
-  s.config.aloud_instructions = 'How to ask\n' + '- Ask one short question about the current word, and vary the kind. '.repeat(12);
-  await page.evaluate((x) => paint(x), s);
-  await expect(page.locator('#exambox')).toBeVisible();
-  await expect(page.locator('#examcount')).toHaveText(s.config.aloud_instructions.length + ' / 4000');
-
-  await page.locator('#aloudinstructions').fill('  Ask only for sentences.  ');
-  expect(await page.evaluate(() => configFromForm().aloud_instructions)).toBe('Ask only for sentences.');
-
-  await page.evaluate((x) => paint(x), s);
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.evaluate(() => syncExam());
-  const box = await page.evaluate(() => {
-    const t = document.getElementById('aloudinstructions');
-    return { inner: t.scrollHeight - t.clientHeight, wide: t.scrollWidth - t.clientWidth };
-  });
-  expect(box.inner, 'the text scrolls inside the box').toBeLessThanOrEqual(2);
-  expect(box.wide, 'a line runs off the side of the box').toBeLessThanOrEqual(0);
-
-  /* the answering choice moved with it: it is about the tests, not the voice */
-  const heads = await page.evaluate(() => ['holdlbl', 'aloudinstructions'].map(id =>
-    document.getElementById(id).closest('section').querySelector('h2').textContent));
-  expect(heads).toEqual(['Spoken tests', 'Spoken tests']);
 });

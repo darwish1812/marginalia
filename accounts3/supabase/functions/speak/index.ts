@@ -21,7 +21,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { firstSound, isRealtime, linePool, RATE, realtimeUrl, speedFor, wantsStream } from './readAloud.ts';
 import { voiceFor } from './voices.ts';
 import { keepFor } from './keep.ts';
-import { cleanWords, PASS_SECONDS, PER_DAY, sessionFor } from './aloud.ts';
+import { audioName, cleanCard, hearForm, judgePrompt, KINDS, MAX_AUDIO, PER_DAY, readVerdict, type Kind } from './aloud.ts';
+import { modelCaller } from '../_shared/model.ts';
 
 const APP_ID = 'marginalia';
 
@@ -127,6 +128,26 @@ async function ttsKey(_cfg: unknown): Promise<{ key: string; endpoint: string; m
   };
 }
 
+// Who judges a spoken answer: the provider that writes the words (the translate row), on the
+// model it writes them with. Judging a meaning is a words job, and that provider has answered
+// the console's test, which no other text model here has. Its own key first, the shared one
+// second, as enrich does.
+async function judgeKey(userId: string): Promise<{ provider: any; model: string; key: string } | { error: string }> {
+  const { data: cap } = await db.from('app_capabilities')
+    .select('*').eq('app_id', APP_ID).eq('job', 'translate').maybeSingle();
+  if (!cap?.enabled || !cap.provider_id || !cap.tested_at) {
+    return { error: 'answers are checked by the words provider, and it is off or untested' };
+  }
+  const { data: p } = await db.from('providers').select('*').eq('id', cap.provider_id).maybeSingle();
+  if (!p?.model) return { error: 'the words provider has no model set' };
+  const own = await db.from('provider_secrets').select('api_key')
+    .eq('provider_id', p.id).eq('user_id', userId).maybeSingle();
+  const shared = own.data?.api_key ? null : await db.from('provider_secrets').select('api_key')
+    .eq('provider_id', p.id).is('user_id', null).maybeSingle();
+  const key = own.data?.api_key ?? shared?.data?.api_key ?? '';
+  return { provider: p, model: String(p.model), key };
+}
+
 // Kept for a minute between taps; see keep.ts for why and what it costs. A refusal is not
 // kept, so a key added in the console works on the next tap.
 const KEEP_MS = 60_000;
@@ -149,7 +170,7 @@ Deno.serve(async (req) => {
   // to the database before OpenAI was even called, on every word a reader tapped. The key is
   // fetched before the caller is known, but nothing is done with it until they are.
   const t0 = Date.now();
-  const speaking = (route === '/' || route === '/test') && req.method === 'POST';
+  const speaking = (route === '/' || route === '/test' || route === '/aloud/answer') && req.method === 'POST';
   // Each lookup's own time, for Server-Timing. One test showed 3.2 s of ours before OpenAI was
   // asked anything, and nothing said which lookup it was.
   const took: Record<string, number> = {};
@@ -328,83 +349,85 @@ Deno.serve(async (req) => {
   }
 
   // ---- POST /aloud ----------------------------------------------------
-  // A pass for a spoken test on up to eight of the reader's own cards. Its own switch, and the
-  // voice's test, because it is the same voice — but not the voice's switch: the natural voice
-  // can be off, with the device reading the cards, while tests stay on. See aloud.ts for why
-  // the browser gets a pass and not a key, and why the rules are written here.
+  // The live examiner's pass, gone (December 2026). A booklet opened before the change still
+  // asks here; it is told to reload rather than shown a bare "not found".
   if (route === '/aloud' && req.method === 'POST') {
-    if ((cfg as any)?.aloud_enabled !== true) return json({ error: 'spoken tests are off' }, 409);
-    const body = await req.json().catch(() => null);
-    const cleaned = cleanWords(body?.words);
-    if ('error' in cleaned) return json({ error: cleaned.error }, 400);
-    const voice = voiceFor(typeof body?.voice === 'string' ? body.voice.toLowerCase() : '', cfg);
-    const chars = cleaned.words.reduce((n, c) => n + c.w.length + c.d.length, 0);
+    return json({ error: 'the spoken test has changed — reload the booklet' }, 410);
+  }
 
-    // Today's sessions, counted from midnight UTC. A failed mint is logged too but does not
-    // count against the reader: they were not given a session.
+  // ---- POST /aloud/answer ---------------------------------------------
+  // One spoken answer: the recording and the card it answers, as a form. Written down by the
+  // voice's provider, judged by the provider that writes the words, and both handed back. See
+  // aloud.ts for why this is all the AI a spoken test has. Its own switch, as before.
+  if (route === '/aloud/answer' && req.method === 'POST') {
+    if ((cfg as any)?.aloud_enabled !== true) return json({ error: 'spoken tests are off' }, 409);
+    const form = await req.formData().catch(() => null);
+    const audio = form?.get('audio');
+    if (!(audio instanceof File) || !audio.size) return json({ error: 'no answer was sent' }, 400);
+    if (audio.size > MAX_AUDIO) return json({ error: 'that answer is too long' }, 413);
+    const name = audioName(audio.type);
+    if (!name) return json({ error: 'that recording is in a format the test cannot read' }, 415);
+    let raw: unknown = null;
+    try { raw = JSON.parse(String(form?.get('card') ?? '')); } catch { /* checked below */ }
+    const cleaned = cleanCard(raw);
+    if ('error' in cleaned) return json({ error: cleaned.error }, 400);
+    const kind = String(form?.get('kind') ?? '') as Kind;
+    if (!KINDS.includes(kind)) return json({ error: 'bad request' }, 400);
+
     const since = new Date(); since.setUTCHours(0, 0, 0, 0);
     const { count } = await db.from('tts_log').select('id', { count: 'exact', head: true })
       .eq('subject', userId).eq('kind', 'aloud').is('error', null).gte('started_at', since.toISOString());
     if ((count ?? 0) >= PER_DAY) {
-      return json({ error: `that is today's ${PER_DAY} spoken tests — more tomorrow` }, 429);
+      return json({ error: `that is today's ${PER_DAY} spoken answers — more tomorrow` }, 429);
     }
 
-    const resolved = await ttsKey(cfg);
-    if ('error' in resolved) return json({ error: resolved.error }, 502);
-    // Only a Realtime model can hold a conversation. The gateway tells the booklet the same
-    // thing (enrich /me, tts.aloud), so a reader should never get here with the wrong one.
-    if (!isRealtime(resolved.model)) {
-      return json({ error: 'the voice reads cards but cannot hold a conversation' }, 409);
-    }
-
-    // Read here, once, and sent back with the pass: the booklet takes the way of answering
-    // from what this session was actually minted with, so a switch flipped in the console
-    // mid-test cannot leave a button that the session does not listen to.
-    const hold = (cfg as any)?.aloud_hold === true;
-
-    const log = async (error: string | null) => {
+    // One row an answer; a failure is logged too but does not count against the reader.
+    const log = async (chars: number, error: string | null) => {
       try {
-        await db.from('tts_log').insert({ app_id: APP_ID, subject: userId, chars, voice, error, kind: 'aloud' });
+        await db.from('tts_log').insert({ app_id: APP_ID, subject: userId, chars, voice: '', error, kind: 'aloud' });
       } catch { /* logging must never fail the request */ }
     };
+    const tAsk = Date.now();
+    let tHeard = 0, heard = '';
     try {
-      const res = await fetch(resolved.endpoint + '/realtime/client_secrets', {
+      const ear = early ?? await ttsKey(cfg);
+      if ('error' in ear) throw new Error(ear.error);
+      const judge = await judgeKey(userId);
+      if ('error' in judge) throw new Error(judge.error);
+
+      const res = await fetch(ear.endpoint + '/audio/transcriptions', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + resolved.key,
-          // Lets OpenAI tell one reader from another if one misuses it, without telling it
-          // who anybody is: a hash of the account id, never the id or an address.
-          'OpenAI-Safety-Identifier': await safetyId(userId),
-        },
-        body: JSON.stringify({
-          expires_after: { anchor: 'created_at', seconds: PASS_SECONDS },
-          session: sessionFor({
-            model: resolved.model, voice, words: cleaned.words,
-            style: String((cfg as any)?.tts_instructions ?? '').slice(0, 1000),
-            // The console's examiner instructions; empty or missing means the default.
-            teaching: (cfg as any)?.aloud_instructions,
-            hold,
-          }),
-        }),
+        headers: { Authorization: 'Bearer ' + ear.key, 'OpenAI-Safety-Identifier': await safetyId(userId) },
+        body: hearForm(audio, name),
       });
       const out = await res.json().catch(() => null);
-      if (!res.ok || !out?.value) {
-        throw new Error('it answered ' + res.status + (out?.error?.message ? ' — ' + out.error.message : ''));
+      if (!res.ok) throw new Error('writing it down failed: ' + res.status + (out?.error?.message ? ' — ' + out.error.message : ''));
+      heard = String(out?.text ?? '').trim().slice(0, 1000);
+      tHeard = Date.now();
+      // Nothing heard is not an answer, and asking a model to judge silence is asking it to
+      // make something up. The booklet says it caught nothing.
+      if (!heard) {
+        await log(0, null);
+        return json({ heard: '', verdict: 'nothing', why: '' });
       }
-      await log(null);
-      return new Response(JSON.stringify({
-        pass: out.value,
-        expires_at: out.expires_at ?? null,
-        // Where the browser sends its half of the call. Built from the provider's own
-        // endpoint, not trusted from the request.
-        calls: resolved.endpoint + '/realtime/calls',
-        hold,
-      }), { status: 200, headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+      const { callOnce } = modelCaller(judge.provider, judge.key, judge.model, null, 300);
+      const said = await callOnce(judgePrompt(cleaned.card, kind, heard));
+      const v = readVerdict(said.text);
+      if (!v) throw new Error('the answer could not be judged: ' + said.text.slice(0, 120));
+      await log([...heard].length, null);
+      return new Response(JSON.stringify({ heard, ...v }), {
+        status: 200,
+        headers: {
+          ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store',
+          // Where an answer's wait goes: ours, writing it down, judging it. Measured here
+          // rather than claimed, because how long a turn takes was never measured before.
+          'Server-Timing': [`gateway;dur=${tAsk - t0}`, `hear;dur=${tHeard - tAsk}`, `judge;dur=${Date.now() - tHeard}`].join(', '),
+        },
+      });
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
-      await log(why);
-      return json({ error: 'the voice did not answer — ' + why }, 502);
+      await log([...heard].length, why);
+      return json({ error: why, heard }, 502);
     }
   }
 

@@ -1,3 +1,8 @@
+-- NO LONGER READ (December 2026). Spoken tests stopped being a live call with a voice model:
+-- the booklet says every line itself and the reader always holds a button to answer, so
+-- the column it adds has nothing left to control. Kept so a fresh database matches one that ran it;
+-- running it does no harm. See ARCHITECTURE.md, "The conversation was replaced".
+--
 -- The spoken examiner's instructions, editable from the console (December 2026).
 --
 -- They were fixed in the speak function. A real session showed two things a teacher would

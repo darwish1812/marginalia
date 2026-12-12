@@ -1313,7 +1313,63 @@ up to eight of the ticked words, one at a time, listens to the answer, and marks
 *Got it*, *With a hint* or *Missed*. Three designs were mocked — a free conversation, a
 strict quiz, and an examiner who helps — and the third was chosen; the mock is not kept.
 
-- **The browser talks to OpenAI directly, over WebRTC.** Audio both ways through an Edge
+**The conversation was replaced (December 2026).** Most of what follows describes a live
+call with a voice model, and that design is gone. The entries it made wrong are marked
+*Replaced*; the reasoning is kept, because it is why the new design looks the way it does.
+
+- **What failed.** A reader asked for a hint. The examiner said "Got it, let me think about a
+  helpful hint for the meaning", and then said nothing. Each earlier fix in this section had
+  taken one more decision away from the model: the order, the timing, the kind of question,
+  the hint's words. Each fix was right, and each left the model fewer chances to go wrong.
+  This one could not be fixed that way. Saying the hint needed the model to call a tool,
+  wait, and read out what came back, and here it ended its turn instead. The cause is **not
+  verified**: `speak` was deployed a minute after the commit that added `give_hint`, so a
+  missing tool is ruled out, and a model ending its turn early is the likely reading.
+- **Three designs were mocked side by side, and the first was chosen.** (1) The booklet says
+  every line itself, and AI only writes down the answer and judges it. (2) The same live call,
+  with its words fixed by the booklet. (3) No voice at all: written answers, judged.
+  (2) keeps the fault's cause, a model deciding when to speak. (3) gives up being asked
+  aloud, which was the point. (1) gives up a voice that can reply to anything: it only knows
+  how to say the lines the booklet has.
+- **The booklet asks.** Each question, hint and answer is a fixed line built from the card
+  (`aloudQuestion`, `aloudHint`, `aloudAnswer`). It is said by the reading voice the
+  reader already hears on the cards: the natural voice if it is on, otherwise the device's.
+  So spoken tests no longer need a model that can hold a conversation. A line that never
+  ends (a voice that drops its end event) hands over the turn after time enough to say it
+  slowly. If its real end arrives later, during another line, it is ignored. The verdict's
+  reason is written on the card and never spoken: what is spoken is only ever what the
+  booklet wrote.
+- **The reader answers by holding the button.** Press starts a recording and release sends
+  it. This is the old *Hold to answer*, now the only way to answer, because nothing listens
+  between answers. A TV in the room is therefore never heard, and the console's switch for
+  it is gone. *Say it again*, *Hint* and *Tell me* are buttons too, so the commonest
+  requests never depend on being understood.
+- **The gateway writes the answer down, then judges it.** `speak`'s `POST /aloud/answer`
+  takes the recording and the card. The voice's provider writes it down with
+  `gpt-transcribe`, in English. The words' provider then judges it, through the same
+  `modelCaller` the enrichment uses (moved to `_shared/model.ts`). The judge gets the card,
+  the question and what was heard, and must answer with one of six verdicts: *right*,
+  *half*, *wrong*, or *help*, *repeat*, *other* for when the reader asked for something
+  instead of answering. Anything else counts as a failure, not as a guess. The transcriber is
+  deliberately not given the answer as a keyword: primed with the word, it would hear the
+  word.
+- **A failure marks nothing.** If the writing down or the judging fails, the word stays
+  unmarked and the reader is asked to say it again. A word is never marked missed because
+  the gateway broke.
+- **What it needs, in the console:** the voice's provider OpenAI-shaped (it writes speech
+  down), the words switched on and tested (they judge), and the voice's test passed. `/me`
+  reports `tts.aloud` on the same rule. The examiner's instructions box and
+  `app_config.aloud_instructions` and `aloud_hold` are no longer read. The columns are
+  left in place, because dropping them is not undone by a republish.
+- **What bounds the spend now:** 160 answers a reader a day, counted from `tts_log`
+  rows of kind `aloud`. Each recording is at most 5 MB and one minute. With no session
+  there is nothing to bill while nobody speaks. **Not measured:** the time from release to
+  verdict on a real phone (the reply carries `Server-Timing` for *hear* and *judge*, so the
+  first real answer will say); how `gpt-transcribe` copes with a one-word answer; how often
+  the judge agrees with a person; and whether an iPhone plays the next line, which starts
+  outside a tap. The test's first, silent line is said inside the Start tap for that reason.
+
+- **The browser talks to OpenAI directly, over WebRTC.** *Replaced: no call; each answer is a recording sent to `speak`.* Audio both ways through an Edge
   Function would be a long-lived relay the platform is not built for. Instead `speak`'s
   `POST /aloud` mints a *pass* — an OpenAI client secret that lasts 60 seconds — with the
   administrator's key, carrying a session whose rules are assembled in `aloud.ts` from the
@@ -1329,7 +1385,7 @@ strict quiz, and an examiner who helps — and the third was chosen; the mock is
   mock asked "what is this in Arabic?" and the reader did not want it. `tts_instructions`
   goes last, as delivery only, as it does for reading.
 - **The examiner's teaching is the console's to edit; the test's machinery is not (December
-  2026).** The rules were fixed in `aloud.ts`, on the reasoning that the console's box is
+  2026).** *Replaced: there is no examiner to instruct; the box is gone.* The rules were fixed in `aloud.ts`, on the reasoning that the console's box is
   for how the voice sounds and not for what it does. A real session showed that reasoning
   went too far. The examiner asked "Can you explain what 'reveling in mediocrity' means —
   loving being average, content with low standards?", so the question carried its own
@@ -1385,7 +1441,7 @@ strict quiz, and an examiner who helps — and the third was chosen; the mock is
   failed save keeps it. Signed out, results stay on the device as before. Known gap:
   `merge_words()` replaces a re-enriched word with a new row and carries only its tick, so a
   re-enriched word starts its results again.
-- **The booklet decides the order and the timing, not the model.** The model reports each
+- **The booklet decides the order and the timing, not the model.** *Replaced, and taken to its end: the booklet now decides everything that is said.* The model reports each
   verdict by calling `mark_word` (its other tool, `give_hint`, is the next entry's). The booklet holds back the answer to that call
   while the reader looks at the card — four seconds, or as long as they like with *Stay on
   this card* — and the answer names the next word. So the move on is automatic and can be
@@ -1430,7 +1486,7 @@ strict quiz, and an examiner who helps — and the third was chosen; the mock is
   loomed over the mountains", and incense's picture is smoke and its sentence anger. Asking a
   model which meaning each picture shows was the precise alternative; the reader chose the
   certain rule, which costs only those cards' pictures in a hint.
-- **The end of a test waits for the examiner to say it is over (December 2026).** The last
+- **The end of a test waits for the examiner to say it is over (December 2026).** *Replaced: the summary opens once the last line has been said.* The last
   word first waited out the card's four-second pause, and the reader sat in front of a
   finished test. It was then sent straight to the results, which was wrong in a way the
   first fix did not see: the examiner comments on the last answer and calls `mark_word` in
@@ -1449,7 +1505,7 @@ strict quiz, and an examiner who helps — and the third was chosen; the mock is
 - **Nothing is ticked unless asked.** The results list every word with its mark and the
   examiner's reason; *Tick the N I got* ticks only the first-time answers, through
   `setLearned()`. A hint is not a ✓.
-- **The wait before the first question is a circle that wakes.** It was one word,
+- **The wait before the first question is a circle that wakes.** *Replaced: there is no call to connect; the first question is said straight after Start.* It was one word,
   *Connecting*, which hid the one wait the reader controls: the phone asking for the
   microphone. A list of three ticked steps replaced it and was itself replaced the same day as
   plain. Now one line under a circle in the field's ink names the step, a ring fills a third
@@ -1459,7 +1515,7 @@ strict quiz, and an examiner who helps — and the third was chosen; the mock is
   said as the call connects is answered instead of word 1. When the voice starts, the circle
   flies into the *Speaking* bars. The microphone level is tested with a silent stream; whether
   it moves well with a real voice has only been seen with a test tone.
-- **Hold to answer, a switch in the console (December 2026).** With the microphone open
+- **Hold to answer, a switch in the console (December 2026).** *Replaced: holding is the only way to answer, and the switch is gone.* With the microphone open
   through the whole test, a TV or another person in the room was heard as an answer. No
   setting of the voice's own listening can tell their voice from the reader's, so the fix is
   not to listen: under *Voice → Answering in spoken tests*, *Hold to answer* mints the session
@@ -1479,7 +1535,7 @@ strict quiz, and an examiner who helps — and the third was chosen; the mock is
   real iPhone or Android despite the blocks is known only on the device.
 - **The reader is told once, before the microphone is asked for,** that their voice and those
   cards go to OpenAI. One sentence and *Not now*; remembered per device.
-- **Offered only where it can work.** `/me` reports `tts.aloud` — spoken tests are switched
+- **Offered only where it can work.** *Replaced: the device needs a recorder, not WebRTC, and the rule is the one in* What it needs *above.* `/me` reports `tts.aloud` — spoken tests are switched
   on, the voice has passed its test, and its model has *realtime* in the name — and the device
   must have WebRTC and a microphone.
 - **Spoken tests have their own switch (December 2026).** This bullet used to say "the voice
@@ -1489,7 +1545,7 @@ strict quiz, and an examiner who helps — and the third was chosen; the mock is
   `app_config.aloud_enabled` (`aloud-switch.sql`, seeded from `tts_enabled` so nothing
   changed the day it ran) is checked by `speak /aloud`, by `/me`, and by the console, which
   refuses to turn it on before the voice has passed its test on a model that can hold a
-  conversation. `speak /` alone checks `tts_enabled`. The console row is *Spoken tests*
+  conversation (*since replaced: see* What it needs *above*). `speak /` alone checks `tts_enabled`. The console row is *Spoken tests*
   under *What is on*, and the voice's row is called *Natural voice*: with it off the cards
   are still read aloud, by the device, so "reading aloud" named the wrong thing. Separate
   providers for reading and tests were considered and not built: after 6 January both run
@@ -1497,14 +1553,14 @@ strict quiz, and an examiner who helps — and the third was chosen; the mock is
   different model for tests is the one reason that might change. **Not verified:** the
   gateway halves of this have no automated test (the routes are not unit-tested); they were
   checked by type-checking and by reading, and need one real test with the voice off.
-- **What bounds the spend:** eight words a session, a 60-second pass, a 15-minute cap in the
+- **What bounds the spend:** *Replaced; see* What bounds the spend now *above.* eight words a session, a 60-second pass, a 15-minute cap in the
   booklet, `max_output_tokens` of 1,024 a turn, and ten sessions a reader a day, counted
   from `tts_log` rows of `kind = 'aloud'` (`aloud.sql`). Ten is provisional. **Not
   measured:** what a session costs. By the token rates (audio in at $10 a million, out at $20,
   about 20 tokens a second out and 10 in) a five-minute session with the voice speaking half
   the time would be in the order of $0.05–0.10, but no real session has been run and billed,
   and the instructions are re-read as input on every turn, which this estimate leaves out.
-- **Not verified anywhere but on paper:** the WebRTC call itself. The page's side is tested
+- **Not verified anywhere but on paper:** the WebRTC call itself. *Replaced: there is no call. The booklet is tested with a stand-in for the voice and the gateway (`tests/aloud.spec.js`), the checks and the judge's prompt with Deno (`tests/aloud.test.ts`).* The page's side is tested
   with a stand-in transport (`tests/aloud.spec.js`) and the brief with Deno
   (`tests/aloud.test.ts`); whether the model follows the brief — asks in English, holds the
   Arabic back, waits for the tool's answer — is known only once a person has been tested by it.
@@ -1551,7 +1607,7 @@ day's spoken tests can be counted apart from words read out.
 | `enrich` | `GET/POST /me`, `POST /run` | any reader |
 | | `GET/POST /admin/config`, `POST /admin/capability`, `GET /admin/errors`, `POST /admin/provider/{delete,models,forget-key}` | administrators |
 | `speak` | `POST /` — audio for a word or a sentence: streamed bare PCM from a Realtime model, at the reader's `rate`; MP3 from an `/audio/speech` one | any reader |
-| | `POST /aloud` — a 60-second pass for a spoken test on up to eight cards | any reader |
+| | `POST /aloud/answer` — one spoken answer, written down and judged against its card | any reader |
 | | `POST /test` — the same, and marks the voice tested | administrators |
 | `delete-account` | the one irreversible thing a reader can do to themselves | the reader |
 

@@ -1634,39 +1634,15 @@
   .al-key{display:none; color:var(--dim)}
   @media(min-width:1200px){ .al-key{display:inline} }
 
-  /* While connecting: a circle in the field's ink, a ring that fills a third per step, and
-     once the microphone is open the circle moves with what it hears (--lv, 0 to 1). */
-  .al-wake{margin:auto 0; display:flex; flex-direction:column; align-items:center; gap:22px; text-align:center}
-  .al-orb{position:relative; width:180px; height:180px; --k:var(--c,var(--ink-1))}
-  .al-orb svg{position:absolute; inset:0; transform:rotate(-90deg)}
-  .al-trk{fill:none; stroke:var(--rule); stroke-width:3}
-  .al-arc{fill:none; stroke:var(--k); stroke-width:3; stroke-linecap:round; transition:stroke-dashoffset .5s ease}
-  .al-ring{position:absolute; inset:22px; border-radius:50%; border:1.5px solid var(--k); opacity:0;
-    animation:al-ring 2.4s ease-out infinite}
-  .al-ring + .al-ring{animation-delay:1.2s}
-  @keyframes al-ring{0%{transform:scale(.45); opacity:.8} 100%{transform:scale(1); opacity:0}}
-  .al-core,.al-ghost{width:76px; height:76px; border-radius:50%; background:var(--c,var(--ink-1));
-    display:flex; align-items:center; justify-content:center; gap:5px}
-  .al-core{position:absolute; left:50%; top:50%; margin:-38px 0 0 -38px; --lv:0;
-    transform:scale(calc(1 + var(--lv) * .28));
-    box-shadow:0 0 calc(30px + var(--lv) * 50px) color-mix(in srgb, var(--k) 60%, transparent);
-    transition:transform .08s linear, box-shadow .08s linear; animation:al-breathe 2.4s ease-in-out infinite}
-  @keyframes al-breathe{0%,100%{scale:.94} 50%{scale:1.04}}
-  .al-core i{width:4px; height:calc(6px + var(--lv) * 20px); border-radius:2px; background:var(--night)}
-  .al-core i:nth-child(2){height:calc(6px + var(--lv) * 30px)}
-  /* hearing: the circle answers the microphone, so it stops breathing and the rings stop */
-  .al-wake.hearing .al-core{animation:none}
-  .al-wake.hearing .al-ring{animation:none}
-  .al-what{margin:0; font-family:"Archivo",sans-serif; font-size:10.5px; font-weight:700; letter-spacing:.16em;
-    text-transform:uppercase; color:var(--dim)}
-  .al-step{margin:0; min-height:48px; font-size:18px; line-height:1.35; display:flex; flex-direction:column; align-items:center}
-  .al-step small{font-size:14px; font-style:italic; color:var(--dim)}
-  .al-step.in{animation:al-in .35s ease both}
-  @keyframes al-in{from{opacity:0; transform:translateY(6px)} to{opacity:1; transform:none}}
-  .al-ghost{position:fixed; z-index:70; pointer-events:none}
-  @media (prefers-reduced-motion:reduce){
-    .al-ring{animation:none} .al-core{animation:none; transition:none} .al-step.in{animation:none}
-  }
+  /* Say it again, Hint, Tell me: the three things a reader asks for, as buttons under the answer
+     button, so none of them waits on the AI to understand a sentence (December 2026). Saying
+     them still works; the buttons are the way that cannot be misheard. */
+  .al-asks{display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:4px}
+  .al-asks button{font-family:"Archivo",sans-serif; font-size:11.5px; font-weight:600; letter-spacing:.1em;
+    text-transform:uppercase; background:transparent; border:1px solid rgba(241,239,233,.3);
+    color:var(--paper); border-radius:99px; padding:11px 16px; min-height:42px; cursor:pointer}
+  .al-asks button:disabled{opacity:.35; cursor:default}
+  .al-asks button:focus-visible{outline:2px solid var(--paper); outline-offset:3px}
   .al-notice{width:min(480px,100%); text-align:center}
   .al-notice p:not(.fc-h){font-size:16px; line-height:1.55}
   .al-notice .fc-acts{margin-top:18px}
@@ -2563,15 +2539,18 @@ function speak(text, btn){
   speakOS(text, btn);
 }
 
-function speakOS(text, btn){
-  if(!TTS) return;
+/* `done`, here and in speakCloud, runs once the line has been said, or has failed to be: the
+   spoken test says its next line, or hands the reader their turn, only then. Not called for a
+   line another tap stopped; the test does not wait on those (aloudSay). */
+function speakOS(text, btn, done){
+  if(!TTS){ if(done) done(); return; }
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   if(voice) u.voice = voice;
   u.lang = voice ? voice.lang : 'en-GB';
   u.rate = rate; u.pitch = 1;
   current = btn; if(btn) btn.classList.add('speaking');
-  u.onend = u.onerror = ()=>{ if(btn) btn.classList.remove('speaking'); if(current===btn) current=null; };
+  u.onend = u.onerror = ()=>{ if(btn) btn.classList.remove('speaking'); if(current===btn) current=null; if(done) done(); };
   speechSynthesis.speak(u);
 }
 
@@ -2744,10 +2723,12 @@ async function aiStream(res, ctx, onFirst){
   return pcmWav(pcm, hz);
 }
 
-async function speakCloud(text, btn){
+async function speakCloud(text, btn, done){
+  /* once only: a failed word is cleared and then read by the device, and both say they ended */
+  if(done){ const d = done; let said = false; done = ()=>{ if(!said){ said = true; d(); } }; }
   /* The server says no to the same shapes; asking anyway would spend a request
      to hear it. Anything the gateway would refuse goes straight to the device. */
-  if(!text || !aiVoice || text.length > 2000 || /[<>]/.test(text)){ speakOS(text, btn); return; }
+  if(!text || !aiVoice || text.length > 2000 || /[<>]/.test(text)){ speakOS(text, btn, done); return; }
   current = btn;
   /* Woken now, inside the tap, or iPhone Safari keeps it silent. */
   const ctx = aiAudioCtx();
@@ -2759,7 +2740,7 @@ async function speakCloud(text, btn){
   const unmark = ()=>{ clearTimeout(timer);
     if(btn){ btn.classList.remove('loading'); btn.classList.remove('speaking');
       try{ btn.removeAttribute('aria-busy'); }catch(e){} } };
-  const clear = ()=>{ unmark(); if(current===btn) current = null; };
+  const clear = ()=>{ unmark(); if(current===btn) current = null; if(done) done(); };
   const play = ()=>{ clearTimeout(timer);
     if(btn){ btn.classList.remove('loading'); btn.classList.add('speaking'); try{ btn.removeAttribute('aria-busy'); }catch(e){} } };
   const playUrl = async (url, playRate)=>{
@@ -2808,10 +2789,12 @@ async function speakCloud(text, btn){
     if(current !== btn){ clearTimeout(timer); return; }
     await playUrl(URL.createObjectURL(new Blob([bytes], {type})), rate);
   }catch(e){
-    clear();
+    /* not clear(): that says the line is over, and the device may be about to read it */
+    unmark(); if(current===btn) current = null;
     /* Once a word has started in the voice, the device saying it again from the top would be
        stranger than the voice stopping short. Before that, the device reads it. */
-    if(!heard && !(e && e.heard)) speakOS(text, btn);
+    if(!heard && !(e && e.heard)) speakOS(text, btn, done);
+    else if(done) done();
   }
 }
 function stopAudioOnly(){
@@ -3806,39 +3789,45 @@ function fcDone(){
 }
 
 /* ---------- tested aloud ----------
-   A third way of being asked: a voice examines you on up to eight of the ticked words, you
-   answer by speaking, and each word gets a mark. The voice is OpenAI's Realtime model, reached
-   straight from here over WebRTC with a pass the speak function mints (supabase/functions/
-   speak/aloud.ts, where the examiner's rules are written). Nothing here holds a key.
+   A third way of being asked: the booklet asks about up to eight of the ticked words, out loud,
+   the reader holds a button and answers in their own words, and each word gets a mark.
 
-   Who decides what. The model asks and judges, and reports each verdict by calling
-   mark_word. This page decides which word comes next and when: it holds back the answer to
-   that call until the reader has had a moment with the card, and the answer names the next
-   word. So the move on is automatic, can be held, and the model cannot skip a word — a mark
-   it sends is always taken as the mark for the word on screen.
+   Who does what (December 2026). The booklet says every line — each question, the hint, the
+   answer — from fixed text, in the reading voice the cards use, and decides the order, the
+   hint and the end. One thing it cannot do is understand an answer in the reader's own words,
+   so each answer goes to the speak function (supabase/functions/speak/aloud.ts), which writes
+   it down and asks a text model one closed question: right, half, wrong, or the reader asking
+   for help, to hear it again, or something else. The model never speaks to the reader.
 
-   No swipe. In the deck a swipe is the reader's verdict, Know or Again; here the verdict is
-   the examiner's, and the same gesture meaning something else would be a trap. */
+   It replaced a live examiner, OpenAI's Realtime voice holding the conversation itself over
+   WebRTC. Each fix to it took a decision back — which question, which hint, when to mark, when
+   to end — until what it still decided was only whether to do those things, and that failed in
+   front of the reader: asked for a hint, it said "Got it, let me think about a helpful hint for
+   the meaning" and stopped. Three designs were mocked: this one, the live voice with every line
+   scripted, and a test prepared in advance with four choices. The reader chose this one. What it
+   gives up: no conversation ("is it like soup?" gets "say what it means, or ask for a hint"),
+   and the voice cannot be interrupted.
+
+   No swipe. In the deck a swipe is the reader's verdict, Know or Again; here the verdict is the
+   judge's, and the same gesture meaning something else would be a trap. */
 const ALOUD_MAX = 8;
 let aloudPause = 4000;          /* the moment with a card before the next word; tests shorten it */
-const ALOUD_CAP = 15 * 60 * 1000;   /* a session that runs this long is ended, whatever it is doing */
+const ALOUD_CAP = 15 * 60 * 1000;   /* a test that runs this long is ended, whatever it is doing */
 const AOK = 'vocab-aloud-ok';   /* the notice is read once per device */
-let A = null;                   /* the session, or null */
-/* Seam for the suite, as testSession is for the voice: tests lend a transport, so the
-   session can be driven without a key, a microphone or a network. Production never sets it. */
+let A = null;                   /* the test, or null */
+/* Seam for the suite, as testSession is for the voice. Tests lend {say(text), answer(card,
+   kind)}: say resolves when a line would have finished, answer with what the gateway would
+   send. So the test runs without a key, a microphone or a network. Production never sets it. */
 let testAloud = null;
 
-/* Offered only where it can work: the gateway says tests are on and its model can hold a
-   conversation, and this device can make the call. A button that cannot work is not offered —
-   the same rule the voice list keeps.
-
-   Not the natural voice's switch. This used to start from cloudOn(), which is that switch, so
-   turning the voice off to let the device read the cards took spoken tests away as well. The
-   gateway's tts.aloud carries the tests' own switch now. */
+/* Offered only where it can work: the gateway says tests are on and both of the providers an
+   answer needs are there (enrich /me, tts.aloud), and this device can record. A button that
+   cannot work is not offered — the same rule the voice list keeps. Not the natural voice's
+   switch: with that off the device's own voice asks the questions. */
 function aloudAllowed(g){ return !!(g && g.tts && g.tts.aloud); }
 function aloudOn(){
   if(testAloud) return true;
-  return !!(ACCOUNTS && aloudAllowed(GATEWAY) && window.RTCPeerConnection
+  return !!(ACCOUNTS && aloudAllowed(GATEWAY) && window.MediaRecorder
             && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 }
 
@@ -3850,17 +3839,16 @@ function aloudStart(chosen){
   const inks = chosen ? [...new Set(words.map(aloudInk))] : [];
   fcInk = only ? only.ink : inks.length === 1 ? inks[0] : 'var(--ink-1)';
   fcEl.style.setProperty('--c', fcInk);
-  A = {words, at:0, marks:{}, why:{}, said:'', you:'', note:'', state:'connecting',
-       call:null, hold:false, timer:null, cap:null, byeT:null, t:null, ended:false, bye:false,
-       step:0, askMic:false, micT:null, meter:null, mic:null, byButton:false, pressed:null, shortT:null, short:false, field: only ? only.name : '',
-       /* the hint and the end: see aloudGiveHint, aloudMark and aloudLast */
-       turns:0, hintAt:null, refused:0, pic:null, part:'', closing:'', closeT:null, heard:false, audioOn:false, stopped:false};
+  A = {words, at:0, marks:{}, why:{}, said:'', you:'', note:'', state:'starting', line:'',
+       hint:false, pic:null, hold:false, waiting:false, timer:null, cap:null, ended:false,
+       mic:null, rec:null, meter:null, pressed:null, shortT:null, short:false, field: only ? only.name : ''};
   let seen = false; try{ seen = localStorage.getItem(AOK) === '1'; }catch(e){}
-  seen ? aloudConnect() : aloudNotice();
+  seen ? aloudBegin() : aloudNotice();
 }
 
 /* Said once, before the microphone is ever asked for: what is about to happen and where the
-   voice goes. Not a consent form — one plain sentence, and a way out. */
+   voice goes. Not a consent form — plain sentences, and a way out. Two places now: what is said
+   is written down by OpenAI, and checked by whichever provider writes the booklet's words. */
 function aloudNotice(){
   const n = A.words.length;
   /* not "answering": between tablet and laptop widths that pins .fc-acts to the bottom
@@ -3870,8 +3858,9 @@ function aloudNotice(){
   fcBody.innerHTML =
     `<div class="al-notice">
        <p class="fc-h">Before it starts</p>
-       <p>A voice will ask you about ${n} word${n===1?'':'s'} and listen to your answers. Your voice
-          and ${n===1?'that card':'those cards'} are sent to OpenAI to run the test.</p>
+       <p>You will be asked about ${n} word${n===1?'':'s'}. Hold the button and say your answer.
+          What you say is sent to OpenAI to be written down, then checked against ${n===1?'the card':'the cards'}
+          by the AI that fills in your words.</p>
        <p class="fc-sub">You will be asked to allow the microphone next. You can finish at any time.</p>
        <div class="fc-acts">
          <button class="fc-again" data-al="back">Not now</button>
@@ -3880,248 +3869,67 @@ function aloudNotice(){
      </div>`;
 }
 
-async function aloudConnect(){
+/* The microphone is opened once and kept for the test, so a held button records from its first
+   moment; opened on each press, the first syllable was lost while it woke. Everything that must
+   happen inside the reader's tap happens before the first await: iPhone Safari will not start
+   sound outside a tap, and the questions are spoken later, after the network. */
+async function aloudBegin(){
   try{ localStorage.setItem(AOK, '1'); }catch(e){}
   const a = A;
+  aiAudioCtx();
+  if(TTS && !testAloud){ try{ speechSynthesis.speak(new SpeechSynthesisUtterance('')); }catch(e){} }
   fcBody.classList.add('answering');
-  a.state = 'connecting'; aloudPaint();
-  let t;
-  const step = (n, mic)=>aloudStep(a, n, mic);
-  try{ t = testAloud ? await testAloud(a.words, step) : await aloudDial(a.words, step); }
-  catch(e){ if(A === a) aloudFail(e && e.message ? e.message : String(e)); return; }
-  /* closed while connecting: hang up what just arrived rather than leave it listening */
-  if(A !== a || a.ended){ try{ t.close(); }catch(e){} return; }
-  a.t = t;
-  aloudBegin(a);
-  a.byButton = !!t.byButton;
-  if(a.byButton) aloudKeys(true);
+  a.state = 'starting'; aloudPaint();
+  if(!testAloud){
+    try{ a.mic = await navigator.mediaDevices.getUserMedia({audio:true}); }
+    catch(e){ if(A === a) aloudFail('The test needs the microphone, and it was not allowed.'); return; }
+    /* closed while the phone was asking: let the microphone go at once */
+    if(A !== a || a.ended){ a.mic.getTracks().forEach(t=>t.stop()); return; }
+  }
+  aloudKeys(true);
   a.cap = setTimeout(()=>aloudFinish('time'), ALOUD_CAP);
+  aloudAsk(a);
 }
 
-/* The call itself. The pass comes from speak; the offer goes to the address speak named, not
-   to one this page made up, so a provider change on the server is the only change needed. */
-async function aloudDial(words, step){
-  step(0);
-  const session = await cloudSession();
-  if(!session) throw new Error('Sign in again to be tested aloud.');
-  const r = await fetch(FN_BASE + '/functions/v1/speak/aloud', {
-    method:'POST',
-    headers:{Authorization:'Bearer ' + session.access_token, 'Content-Type':'application/json'},
-    body: JSON.stringify({
-      voice: aiVoice || (GATEWAY.tts && GATEWAY.tts.voice) || 'cedar',
-      words: words.map(x=>({w:x.w, p:x.p||'', d:x.d||'', e:x.e||'', n:x.n||'', a:x.a||''})),
-    }),
-  });
-  const got = await r.json().catch(()=>null);
-  if(!r.ok || !got || !got.pass) throw new Error((got && got.error) || ('The voice answered ' + r.status + '.'));
-
-  let mic;
-  step(1);
-  try{ mic = await navigator.mediaDevices.getUserMedia({audio:true}); }
-  catch(e){ throw new Error('The test needs the microphone, and it was not allowed.'); }
-  step(2, mic);
-
-  const pc = new RTCPeerConnection();
-  const audio = new Audio(); audio.autoplay = true;
-  pc.ontrack = e=>{ audio.srcObject = e.streams[0]; };
-  /* Hold to answer (set in the console, and sent back with the pass so it always matches the
-     session): the call gets its own copy of the microphone, silent until the button is held.
-     A copy, not the track itself, because the waking circle and the button's ring read the
-     microphone too, and a silenced track would silence them with it. */
-  const byButton = !!got.hold;
-  const sent = byButton ? mic.getAudioTracks().map(tr=>{ const c = tr.clone(); c.enabled = false; return c; }) : mic.getTracks();
-  sent.forEach(tr=>pc.addTrack(tr, mic));
-  const dc = pc.createDataChannel('oai-events');
-  const close = ()=>{
-    try{ dc.close(); }catch(e){} try{ pc.close(); }catch(e){}
-    mic.getTracks().forEach(tr=>tr.stop());
-    if(byButton) sent.forEach(tr=>tr.stop());
-    try{ audio.pause(); audio.srcObject = null; }catch(e){}
-  };
-  try{
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-    const ans = await fetch(got.calls, {method:'POST', body: offer.sdp,
-      headers:{Authorization:'Bearer ' + got.pass, 'Content-Type':'application/sdp'}});
-    if(!ans.ok) throw new Error('The voice answered ' + ans.status + '.');
-    await pc.setRemoteDescription({type:'answer', sdp: await ans.text()});
-  }catch(e){ close(); throw e; }
-
-  /* What the booklet sends before the channel opens waits for it: the first word and the
-     examiner's first turn are sent as soon as the call is answered, which is before then. */
-  const early = [];
-  const t = {send: ev=>{ if(dc.readyState === 'open') dc.send(JSON.stringify(ev)); else if(dc.readyState === 'connecting') early.push(ev); },
-             close, byButton, talk: on=>sent.forEach(tr=>{ tr.enabled = on; })};
-  dc.onopen = ()=> early.splice(0).forEach(t.send);
-  dc.onmessage = e=>{ let ev; try{ ev = JSON.parse(e.data); }catch(err){ return; } aloudEvent(ev); };
-  pc.onconnectionstatechange = ()=>{
-    if(pc.connectionState === 'failed' && A && !A.ended) aloudFinish('lost');
-  };
-  return t;
-}
-
-/* Everything the voice says arrives here, from the data channel or from a test. */
-function aloudEvent(ev){
-  const a = A;
-  if(!a) return;
-  if(a.ended){
-    /* the goodbye has been said: now the line can go */
-    if(a.bye && ev.type === 'response.done') aloudHangUp(a);
-    return;
-  }
-  switch(ev.type){
-    case 'response.created':
-      a.said = ''; a.part = ''; a.state = 'speaking'; break;
-    case 'response.output_audio_transcript.delta': {
-      /* One turn can arrive in more than one part, and the parts were joined as they came:
-         "a quick hint from the example.Hint: it's a condition". A new part after a full stop
-         gets its space. */
-      const part = `${ev.item_id || ''}:${ev.output_index || 0}:${ev.content_index || 0}`, d = ev.delta || '';
-      if(a.said && a.part && part !== a.part && !/\s$/.test(a.said) && !/^\s/.test(d)) a.said += ' ';
-      a.part = part; a.said += d; a.state = 'speaking'; break;
-    }
-    /* A turn of the reader's, handed over: counted so a mark that comes before the reader has
-       answered the hint can be told apart from one that comes after (aloudMark). */
-    case 'input_audio_buffer.committed':
-      a.turns++; return;
-    /* The voice's own audio, playing and stopped. Only the end of the test waits on it. */
-    case 'output_audio_buffer.started':
-      a.audioOn = true; return;
-    case 'output_audio_buffer.stopped':
-      a.audioOn = false; a.stopped = true;
-      if(a.closing === 'said') aloudClose(a, true);
-      return;
-    case 'input_audio_buffer.speech_started':
-      /* answering by button, the button says when the reader is heard, not the voice */
-      if(a.byButton) return;
-      a.state = 'hearing'; break;
-    case 'conversation.item.input_audio_transcription.completed':
-      a.you = String(ev.transcript || '').trim(); break;
-    case 'response.done': {
-      const out = (ev.response && ev.response.output) || [];
-      const call = out.find(o=>o && o.type === 'function_call' && o.name === 'mark_word');
-      const hint = out.find(o=>o && o.type === 'function_call' && o.name === 'give_hint');
-      /* the test is over and the examiner has said so: the summary waits for its voice */
-      if(a.closing === 'asked' && !call && !hint) return aloudClosingSaid(a);
-      if(hint) return aloudGiveHint(hint, call);
-      if(call) return aloudMark(call);
-      a.state = 'listening'; break;
-    }
-    case 'error':
-      a.note = (ev.error && ev.error.message) || 'The voice reported a problem.'; break;
-    default: return;
-  }
-  aloudPaint();
-}
-
-/* Hold to answer. The microphone the call hears is on only while the button (or the space
-   bar) is held: a TV or another person in the room is otherwise heard as an answer, and no
-   setting of the voice's own listening can tell their voice from the reader's. On press,
-   what the call heard before is thrown away; on release, what was said is handed over and the
-   examiner is asked to answer it — the steps OpenAI gives for answering by button.
-
-   Only on the reader's turn. While the examiner speaks the button waits: interrupting it would
-   need its audio cut off mid-word, and "wait" said while holding does the same job. */
-const AL_SHORT = 400;          /* shorter than this is a slip, not an answer */
-const AL_TAIL  = 250;          /* the last syllable is still on its way when the thumb lifts */
-const AL_LONGEST = 60000;      /* a button held this long is let go for the reader */
-function aloudPress(){
-  const a = A;
-  if(!a || a.ended || !a.byButton || a.pressed || a.call || a.state !== 'listening') return;
-  clearTimeout(a.shortT); a.short = false;
-  a.t.send({type:'input_audio_buffer.clear'});
-  a.t.talk(true);
-  a.pressed = {at: performance.now(), cap: setTimeout(aloudRelease, AL_LONGEST)};
-  a.state = 'hearing';
-  if(a.mic) aloudMeter(a, a.mic);
-  aloudPaint();
-}
-function aloudRelease(){
-  const a = A;
-  if(!a || !a.pressed) return;
-  const held = performance.now() - a.pressed.at;
-  clearTimeout(a.pressed.cap); a.pressed = null;
-  aloudMeterStop(a);
-  if(held < AL_SHORT){
-    /* a slip: nothing is sent, and the screen says how it works */
-    a.t.talk(false); a.t.send({type:'input_audio_buffer.clear'});
-    a.state = 'listening'; a.short = true;
-    a.shortT = setTimeout(()=>{ if(A === a){ a.short = false; aloudPaint(); } }, 1800);
-    return aloudPaint();
-  }
-  a.state = 'sent'; aloudPaint();
-  setTimeout(()=>{
-    if(A !== a || a.ended) return;
-    a.t.talk(false);
-    a.t.send({type:'input_audio_buffer.commit'});
-    a.t.send({type:'response.create'});
-  }, AL_TAIL);
-}
-/* Space bar on a keyboard; and anything that takes the reader away mid-hold lets go, or the
-   microphone would stay on with nobody holding it. */
-function aloudKeyDown(e){
-  if(e.code !== 'Space' || e.repeat || !A || !A.byButton || fcEl.hidden) return;
-  if(e.target.closest && e.target.closest('input,textarea,select')) return;
-  e.preventDefault(); aloudPress();
-}
-function aloudKeyUp(e){
-  if(e.code !== 'Space' || !A || !A.pressed) return;
-  e.preventDefault(); aloudRelease();
-}
-function aloudLetGo(){ if(A && A.pressed) aloudRelease(); }
-function aloudKeys(on){
-  const f = on ? 'addEventListener' : 'removeEventListener';
-  document[f]('keydown', aloudKeyDown); document[f]('keyup', aloudKeyUp);
-  window[f]('blur', aloudLetGo); document[f]('visibilitychange', aloudLetGo);
-  window[f]('pointerup', aloudLetGo); window[f]('pointercancel', aloudLetGo);
-}
-
-/* How to ask each word, decided here and sent with it (December 2026). The examiner was told
-   in general never to put the answer in its question, and to vary the kind of question, and
-   it chose a kind and then broke its rule: "Final word: sycophantic. Which word means
-   flattering the powerful excessively to gain something?" names the word and gives its
-   meaning in one breath. A general rule read once at the start loses to the moment; one kind
-   of question, named with the word it is for and with the one rule that kind needs, is what
-   the examiner has in front of it when it asks.
-
-   Two kinds now, what it means and which word it is, in turn (December 2026). A third asked
-   for a sentence of the reader's own, and the reader asked for it to go: the booklet is for
-   knowing what a word means, and a reader who does not know it has no honest sentence to give.
-   A word with a note was once asked every third time against "the near word in its note". Most
-   notes name no near word — they warn of a spelling, a stress, a register or a second meaning —
-   so the examiner, with nothing to compare, passed the instruction on: the reader was asked
-   about "near words in the note", a note they cannot see. That kind went too.
-
-   Each word goes with the rule for its hint. The examiner wrote its own hints, and gave the
-   meaning in other words: for stipulation, "a condition someone insists on before agreeing to
-   something", the card's meaning reworded. The booklet writes the hint now (aloudHint) and the
-   examiner asks for it with give_hint and reads it out. */
+/* How each word is asked. Two kinds, in turn: what it means, and which word it is (the reader
+   asked for the third, a sentence of their own, to go: a reader who does not know a word has no
+   honest sentence to give). "Which word" reads the card's meaning aloud, so a meaning that holds
+   the word itself — "To loom: to appear large…" — would give the answer as it asks; such a word
+   is asked what it means instead. */
 function aloudKind(words, i){
-  return ['meaning', 'name'][i % 2];
+  const x = words[i], w = String(x.w || '').toLowerCase();
+  const stem = w.slice(0, Math.max(4, w.length - 2));
+  if(i % 2 === 1 && !String(x.d || '').toLowerCase().includes(stem)) return 'name';
+  return 'meaning';
 }
-const AL_HINT_RULE = ' If they ask for a hint, say they do not know, or answer wrong or only half right, and you have not given a hint yet: call give_hint, then say the hint it returns, word for word, and wait for their answer. Never make up a hint of your own. Do not call mark_word until they have answered again after the hint.';
-function aloudAsk(words, i){
-  const x = words[i], w = '"' + x.w + '"';
-  return {
-    meaning:  `Say ${w} and ask what it means. Your question gives nothing of its meaning: no synonym, no paraphrase, no example.`,
-    name:     `Describe the meaning of ${w} in your own words and ask which word it is. Do not say ${w} or any form of it, and do not announce it, until they have answered.`,
-  }[aloudKind(words, i)] + AL_HINT_RULE;
+/* The question, word for word as the gateway's judge reads it (questionFor in aloud.ts). Curly
+   quotes, as everywhere else the booklet quotes a word; the voice does not read them. */
+function aloudQuestion(x, kind){
+  if(kind === 'meaning') return `What does “${x.w}” mean?`;
+  const d = String(x.d || '').replace(/\.\s*$/, '');
+  return `Which word means: ${d.charAt(0).toLowerCase() + d.slice(1)}?`;
 }
-/* The hint for a word, from its own card and never from its meaning. Asked what a word means,
-   the reader has heard the word, so the hint is the example as it stands; asked which word it
-   is, they are looking for the word, so the example has it left out — the booklet marks it in
-   asterisks, which is also how "persevered" goes when the word is "persevere". Every card
-   enriched has an example; one without gets its part of speech, and for "which word" its
-   first letter too. */
+/* The hint for a word, from its own card and never from its meaning. The examiner wrote its
+   own hints and gave the meaning in other words: for stipulation, "a condition someone insists
+   on before agreeing to something", the card's meaning reworded. Asked what a word means, the
+   reader has heard the word, so the hint is the example as it stands; asked which word it is,
+   the example with the word left out — marked in asterisks, which is also how "persevered" goes
+   when the word is "persevere". A card with no example gets its part of speech, and for "which
+   word" its first letter too. */
 function aloudHint(words, i){
   const x = words[i], kind = aloudKind(words, i), e = String(x.e || '');
   if(e) return kind === 'name'
-    ? `Here is a sentence with the word left out: "${e.replace(/\*(.+?)\*/g, 'blank').replace(/\*/g, '')}"`
-    : `Here it is in a sentence: "${e.replace(/\*/g, '')}"`;
+    ? `Here is a sentence with the word left out: “${e.replace(/\*(.+?)\*/g, 'blank').replace(/\*/g, '')}”`
+    : `Here it is in a sentence: “${e.replace(/\*/g, '')}”`;
   const pos = String(x.p || '').trim();
   return kind === 'name'
-    ? `It ${pos ? `is a ${pos} and ` : ''}begins with "${x.w.charAt(0)}".`
+    ? `It ${pos ? `is a ${pos} and ` : ''}begins with “${x.w.charAt(0)}”.`
     : pos ? `It is a ${pos}.` : 'Think of where you have met it.';
+}
+/* The answer, said after a word is missed. English only: the Arabic is on the card that comes up
+   with it, and an English voice reading Arabic says nothing anyone could use. */
+function aloudAnswer(x, kind){
+  return kind === 'name' ? `The word is “${x.w}”. ${x.d}` : `It means: ${x.d}`;
 }
 /* A card that holds two meanings, as enrichment writes them: "A machine for weaving cloth. As a
    verb: to appear large and threatening." Its picture shows one meaning and its example may use
@@ -4138,170 +3946,184 @@ function aloudHintPic(x){
   return picOf(x.i);
 }
 
-/* The first word, said the way the others are, before the examiner's first turn. */
-function aloudBegin(a){
-  a.t.send({type:'conversation.item.create', item:{type:'message', role:'system',
-    content:[{type:'input_text', text: `Word 1 of ${a.words.length}: ${a.words[0].w}. ${aloudAsk(a.words, 0)}`}]}});
-  a.t.send({type:'response.create'});
+/* One line, said by the booklet. The screen shows it as it is said; `then` runs once it has been
+   said, and once only, and not after the test has ended. A line the voice never finishes does
+   not hold the test: after long enough for it to have been said slowly, the reader gets their
+   turn anyway — and if its real end then arrives, during a later line, it is ignored. A new
+   line can only start on the reader's turn, so ending each line once is all that keeps two
+   lines from handing over the turn between them. */
+let AL_LINE_MS = 2500, AL_CHAR_MS = 110;   /* let: tests shorten them */
+function aloudSay(a, text, then){
+  a.said = text; a.state = 'speaking';
+  aloudPaint();
+  let over = false;
+  const done = ()=>{
+    if(over) return; over = true; clearTimeout(guard);
+    if(A !== a || a.ended) return;
+    (then || (()=>{ a.state = 'listening'; }))();
+    aloudPaint();
+  };
+  const guard = setTimeout(done, AL_LINE_MS + text.length * AL_CHAR_MS);
+  if(testAloud){ Promise.resolve(testAloud.say(text)).then(done, done); return; }
+  /* not speak(): with no button, its "a second tap stops it" would take this for a second tap */
+  stopSpeech(); current = null;
+  cloudOn() ? speakCloud(text, null, done) : speakOS(text, null, done);
 }
 
-/* The examiner asks for the hint (give_hint): the booklet answers with it, and shows the card's
-   picture beside it. One hint a word; asked again, it is told to give the answer instead, as
-   its rules say. A mark sent in the same turn is not taken: the reader has not tried again. */
-function aloudGiveHint(call, mark){
-  const a = A;
-  if(!a || a.ended) return;
+/* A word begins: its question, said. */
+function aloudAsk(a){
   const x = a.words[a.at];
-  const answer = (id, out)=>a.t.send({type:'conversation.item.create', item:{type:'function_call_output',
-    call_id: id, output: JSON.stringify(out)}});
-  /* a word already marked, or the test already over: nothing to hint, and nothing to say */
-  if(!x || a.call || a.closing){ answer(call.call_id, {why: 'This word is finished. Say nothing.'}); return; }
-  if(a.hintAt === null){
-    a.hintAt = a.turns;
-    const p = aloudHintPic(x);
-    a.pic = p ? {w: x.w, src: p.src, kind: aloudKind(a.words, a.at)} : null;
-    answer(call.call_id, {hint: aloudHint(a.words, a.at)});
-  }else{
-    answer(call.call_id, {why: 'The hint has been given. If they still do not know, say the Arabic from the card, then the meaning in one short sentence.'});
-  }
-  if(mark) answer(mark.call_id, {accepted: false, why: 'Not yet: give the hint and wait for their answer.'});
-  a.t.send({type:'response.create'});
-  a.state = 'speaking';
-  aloudPaint();
+  Object.assign(a, {hint:false, pic:null, you:'', note:'', hold:false, waiting:false});
+  a.line = aloudQuestion(x, aloudKind(a.words, a.at));
+  aloudSay(a, a.line);
 }
 
-/* Why a mark is not taken yet, or '' if it is. The examiner promised a hint and marked the word
-   in the same breath ("Let me give you a hint from the example", then "missed"), in 5 of 108
-   simulated answers even with the hint a tool; the reader would have moved on never having
-   had it. Now the booklet knows when the hint was given and when the reader answered, so it
-   holds the mark back: a word missed, or got with a hint, before any hint; or a mark after the
-   hint before the reader has said anything. Twice at most a word, so an examiner that will
-   not do it cannot hold the test still. */
-const AL_REFUSE_MAX = 2;
-function aloudNotYet(a, res){
-  if(a.refused >= AL_REFUSE_MAX) return '';
-  if(a.hintAt === null && res !== 'got') return 'Not yet: they have not had the hint. Call give_hint, say it, and let them try once more.';
-  if(a.hintAt !== null && a.turns === a.hintAt) return 'Not yet: they have not answered since the hint. Wait for their answer, then mark the word.';
-  return '';
-}
-
-/* A verdict. Always for the word on screen, whatever word the model named. */
-function aloudMark(call){
-  const a = A;
-  if(!a || a.call) return;              /* one verdict at a time */
+/* The hint, said, once a word. `lead` is what comes before it: "Not quite." after an answer,
+   nothing when the reader asked. The card's picture comes with it. */
+function aloudGiveHint(a, lead){
   const x = a.words[a.at];
-  if(!x) return;
-  let args = {}; try{ args = JSON.parse(call.arguments || '{}'); }catch(e){}
-  const res = ['got','hint','missed'].includes(args.result) ? args.result : 'missed';
-  const why = aloudNotYet(a, res);
-  if(why){
-    a.refused++;
-    a.t.send({type:'conversation.item.create', item:{type:'function_call_output', call_id: call.call_id,
-      output: JSON.stringify({accepted: false, why})}});
-    a.t.send({type:'response.create'});
-    a.state = 'speaking'; aloudPaint();
-    return;
+  a.hint = true;
+  const p = aloudHintPic(x);
+  a.pic = p ? {w: x.w, src: p.src, kind: aloudKind(a.words, a.at)} : null;
+  a.line = (lead ? lead + ' ' : '') + aloudHint(a.words, a.at);
+  aloudSay(a, a.line);
+}
+
+/* A verdict on the word on screen. What is said is the booklet's: the judge's reason goes on the
+   card, in writing, and is never spoken, so nothing the model writes reaches the reader's ears.
+   The next word waits until the line has been said, then for the moment with the card. */
+function aloudMark(a, res, why){
+  const x = a.words[a.at], kind = aloudKind(a.words, a.at);
+  a.marks[x.w] = res; a.why[x.w] = String(why || '').slice(0, 300);
+  a.state = 'marked'; a.pic = null;
+  const line = res === 'got' ? 'That’s right.' : res === 'hint' ? 'Right, with the hint.' : aloudAnswer(x, kind);
+  a.line = line;
+  aloudSay(a, line, ()=>{
+    a.state = 'marked';
+    if(a.hold) return;
+    a.waiting = true;
+    a.timer = setTimeout(()=>aloudNext(), aloudPause);
+  });
+}
+
+/* What came back for an answer. Every outcome is said in the booklet's words. Before the hint, an
+   answer not right gets the hint; after it, the word is missed. Asked for help, the same. */
+function aloudVerdict(a, r){
+  if(A !== a || a.ended || a.state !== 'thinking') return;
+  a.you = String(r.heard || '').trim();
+  const v = r.verdict, x = a.words[a.at];
+  if(v === 'nothing'){
+    a.state = 'listening'; a.note = 'I did not catch anything. Hold the button while you speak.';
+    return aloudPaint();
   }
-  a.marks[x.w] = res;
-  a.why[x.w] = String(args.reason || '').slice(0, 300);
-  a.call = call.call_id; a.state = 'marked'; a.hold = false;
-  clearTimeout(a.timer);
-  if(a.at === a.words.length - 1) return aloudLast();
-  a.timer = setTimeout(aloudNext, aloudPause);
-  aloudPaint();
+  if(v === 'right') return aloudMark(a, a.hint ? 'hint' : 'got', r.why);
+  if(v === 'half' || v === 'wrong') return a.hint ? aloudMark(a, 'missed', r.why) : aloudGiveHint(a, 'Not quite.');
+  if(v === 'help') return a.hint ? aloudMark(a, 'missed', '') : aloudGiveHint(a, '');
+  if(v === 'repeat') return aloudSay(a, a.line);
+  /* "other": anything that is not an answer. One fixed line back to the word, never a reply. */
+  return aloudSay(a, aloudKind(a.words, a.at) === 'name'
+    ? 'Say which word it is, or ask for a hint.' : 'Say what it means, or ask for a hint.');
 }
 
-/* The end of the test (December 2026). First the last word went to the results after the
-   card's four-second pause, and the reader sat in front of a finished test. Then it went
-   straight there, and the summary took the screen while the examiner was still talking about
-   the last answer: it says that and calls mark_word in the same turn, and the call arrives with
-   the words, seconds before the voice has said them. Now the last card stays, marked, while
-   the examiner finishes; it is told the test is over and says so ("the test is finished and
-   here is your summary"); and the summary opens when its voice stops. A button to open it was
-   mocked and turned down: the reader wanted it to come by itself, only not before the voice
-   had finished. */
-let aloudCloseWait = 10000;     /* for the closing words to come, and then for their audio to stop */
-function aloudLast(){
+/* One answer to the gateway: the recording, the card's word and meaning, and which question. */
+async function aloudPost(blob, x, kind){
+  const session = await cloudSession();
+  if(!session) throw new Error('Sign in again to be tested aloud.');
+  const f = new FormData();
+  f.append('audio', blob, 'answer');
+  f.append('card', JSON.stringify({w: x.w, d: x.d || ''}));
+  f.append('kind', kind);
+  const r = await fetch(FN_BASE + '/functions/v1/speak/aloud/answer', {
+    method:'POST', headers:{Authorization:'Bearer ' + session.access_token}, body: f});
+  const got = await r.json().catch(()=>null);
+  if(!r.ok || !got || !got.verdict) throw Object.assign(new Error((got && got.error) || ('it answered ' + r.status)), {status: r.status});
+  return got;
+}
+async function aloudSend(a, blob){
+  const x = a.words[a.at], kind = aloudKind(a.words, a.at);
+  a.state = 'thinking'; a.note = ''; aloudPaint();
+  let r;
+  try{ r = testAloud ? await testAloud.answer(x, kind) : await aloudPost(blob, x, kind); }
+  catch(e){
+    if(A !== a || a.ended) return;
+    /* Nothing is marked on a failure: a guess would mark a word the reader knew as missed. The
+       limit for the day is the one failure worth naming, because trying again will not help. */
+    a.state = 'listening';
+    a.note = e && e.status === 429 ? e.message.charAt(0).toUpperCase() + e.message.slice(1) + '.'
+           : 'I could not check that answer. Nothing has been marked; say it again.';
+    return aloudPaint();
+  }
+  aloudVerdict(a, r);
+}
+
+/* Hold to answer, the only way now. With no live call there is nothing listening between
+   answers, so a TV or another person in the room is never taken for the reader. On press the
+   recording starts; on release, a moment later for the last syllable, it stops and goes. Only
+   on the reader's turn: the button waits while a line is being said. */
+const AL_SHORT = 400;          /* shorter than this is a slip, not an answer */
+const AL_TAIL  = 250;          /* the last syllable is still on its way when the thumb lifts */
+const AL_LONGEST = 60000;      /* a button held this long is let go for the reader */
+function aloudPress(){
   const a = A;
-  a.t.send({type:'conversation.item.create', item:{type:'function_call_output', call_id: a.call,
-    output: JSON.stringify({done: true})}});
-  a.t.send({type:'response.create'});
-  a.closing = 'asked'; a.bye = true; a.stopped = false;
-  /* if the closing words never come, the summary does not wait for them for ever */
-  a.closeT = setTimeout(()=>aloudClose(a), aloudCloseWait * 2);
+  if(!a || a.ended || a.pressed || a.state !== 'listening') return;
+  clearTimeout(a.shortT); a.short = false; a.note = '';
+  a.pressed = {at: performance.now(), cap: setTimeout(aloudRelease, AL_LONGEST), parts: []};
+  if(a.mic){
+    try{
+      const rec = new MediaRecorder(a.mic), p = a.pressed;
+      rec.ondataavailable = e=>{ if(e.data && e.data.size) p.parts.push(e.data); };
+      rec.start(); p.rec = rec;
+    }catch(e){ a.pressed = null; a.note = 'The microphone could not record.'; return aloudPaint(); }
+  }
+  a.state = 'hearing';
+  if(a.mic) aloudMeter(a, a.mic);
   aloudPaint();
 }
-/* The closing words are all here; their voice may still be speaking. If it stopped before the
-   words finished arriving, there is nothing to wait for. Otherwise the summary waits for it to
-   stop, and no longer than aloudCloseWait. */
-function aloudClosingSaid(a){
-  a.closing = 'said';
-  clearTimeout(a.closeT);
-  if(a.stopped && !a.audioOn) return aloudClose(a, true);
-  a.closeT = setTimeout(()=>aloudClose(a), aloudCloseWait);
-  aloudPaint();
-}
-/* `heard`: the closing words have been said and their voice has stopped, so the line can go at
-   once. Opened any other way — a limit run out, or moved on early — the voice may still be
-   speaking, and aloudFinish gives it its time before hanging up. */
-function aloudClose(a, heard){
-  if(A !== a || a.ended) return;
-  clearTimeout(a.closeT);
-  a.heard = !!heard;
-  aloudFinish('done');
-}
-
-/* Answer the verdict, which names the next word, and let the examiner go on. */
-function aloudNext(){
+function aloudRelease(){
   const a = A;
-  /* on the last word, moving on is the summary */
-  if(a && a.closing) return aloudClose(a);
-  if(!a || !a.call || a.ended) return;
-  clearTimeout(a.timer);
-  const call = a.call; a.call = null; a.hold = false;
-  a.hintAt = null; a.refused = 0; a.pic = null;
-  a.at++;
-  const next = a.words[a.at];
-  a.t.send({type:'conversation.item.create', item:{type:'function_call_output', call_id: call,
-    output: JSON.stringify(next ? {next_word: next.w, number: a.at + 1, of: a.words.length, ask: aloudAsk(a.words, a.at)} : {done: true})}});
-  a.t.send({type:'response.create'});
-  a.said = ''; a.you = ''; a.state = 'speaking';
-  if(!next){ a.bye = true; return aloudFinish('done'); }
-  aloudPaint();
+  if(!a || !a.pressed) return;
+  const p = a.pressed, held = performance.now() - p.at;
+  clearTimeout(p.cap); a.pressed = null;
+  aloudMeterStop(a);
+  if(held < AL_SHORT){
+    /* a slip: nothing is sent, and the screen says how it works */
+    if(p.rec) try{ p.rec.onstop = null; p.rec.stop(); }catch(e){}
+    a.state = 'listening'; a.short = true;
+    a.shortT = setTimeout(()=>{ if(A === a){ a.short = false; aloudPaint(); } }, 1800);
+    return aloudPaint();
+  }
+  a.state = 'thinking'; aloudPaint();
+  setTimeout(()=>{
+    if(A !== a || a.ended) return;
+    if(!p.rec) return aloudSend(a, null);
+    p.rec.onstop = ()=>{
+      if(A !== a || a.ended) return;
+      aloudSend(a, new Blob(p.parts, {type: p.rec.mimeType || 'audio/webm'}));
+    };
+    try{ p.rec.stop(); }catch(e){ aloudSend(a, new Blob(p.parts, {type: p.rec.mimeType || 'audio/webm'})); }
+  }, AL_TAIL);
+}
+/* Space bar on a keyboard; and anything that takes the reader away mid-hold lets go, or the
+   microphone would stay on with nobody holding it. */
+function aloudKeyDown(e){
+  if(e.code !== 'Space' || e.repeat || !A || fcEl.hidden) return;
+  if(e.target.closest && e.target.closest('input,textarea,select,button:not([data-al="mic"])')) return;
+  e.preventDefault(); aloudPress();
+}
+function aloudKeyUp(e){
+  if(e.code !== 'Space' || !A || !A.pressed) return;
+  e.preventDefault(); aloudRelease();
+}
+function aloudLetGo(){ if(A && A.pressed) aloudRelease(); }
+function aloudKeys(on){
+  const f = on ? 'addEventListener' : 'removeEventListener';
+  document[f]('keydown', aloudKeyDown); document[f]('keyup', aloudKeyUp);
+  window[f]('blur', aloudLetGo); document[f]('visibilitychange', aloudLetGo);
+  window[f]('pointerup', aloudLetGo); window[f]('pointercancel', aloudLetGo);
 }
 
-function aloudHold(){
-  const a = A;
-  if(!a || !a.call) return;
-  a.hold = true; clearTimeout(a.timer);
-  aloudPaint();
-}
-
-/* Where the connecting has got to, shown as one circle in the field's ink that wakes up.
-   The first design was one word, "Connecting", and it hid the only wait the reader controls:
-   the phone's own question about the microphone. The second, built and replaced the same
-   day, listed the three steps and ticked them; it said everything and looked like a form.
-
-   This keeps what that one said, in one line under the circle, and a ring that fills a third
-   per step. The microphone line says the phone is asking only once the step has taken long
-   enough to be the phone asking — once allowed, the phone remembers, the step is instant, and
-   a line about asking would be false. And once the microphone is open the circle moves with
-   what it hears, so a muted or wrong microphone shows here, not as an examiner waiting for an
-   answer it cannot hear. The reader is not asked to speak: a "say something" spoken as the
-   call connects is heard by the examiner, which answers it instead of asking word 1. */
-const AL_STEPS = ['Getting your words ready', 'Opening the microphone', 'Calling the voice'];
-function aloudStep(a, n, mic){
-  if(A !== a || a.ended || a.state !== 'connecting') return;
-  a.step = n; clearTimeout(a.micT);
-  if(n === 1) a.micT = setTimeout(()=>{
-    if(A === a && a.state === 'connecting' && a.step === 1){ a.askMic = true; aloudPaint(); }
-  }, 600);
-  if(mic){ a.mic = mic; aloudMeter(a, mic); }
-  aloudPaint();
-}
-
-/* The circle's response to the microphone. Runs only while connecting — a second or two — and
-   reads the same stream the call uses, through its own AudioContext, closed when it stops. */
+/* The button's ring answers the microphone while it is held, so a muted or wrong microphone
+   shows as a still ring and not as an answer nobody heard. Its own AudioContext, closed with it. */
 function aloudMeter(a, mic){
   const AC = window.AudioContext || window.webkitAudioContext;
   if(!AC || a.meter) return;
@@ -4312,11 +4134,10 @@ function aloudMeter(a, mic){
   const buf = new Uint8Array(an.fftSize);
   a.meter = {ac, raf:0};
   const tick = ()=>{
-    if(A !== a || a.ended || !(a.state === 'connecting' || a.pressed)) return aloudMeterStop(a);
+    if(A !== a || a.ended || !a.pressed) return aloudMeterStop(a);
     an.getByteTimeDomainData(buf);
     let m = 0; for(const v of buf) m = Math.max(m, Math.abs(v - 128));
-    /* the circle while connecting; the button's ring while it is held */
-    const el = fcBody.querySelector(a.state === 'connecting' ? '.al-core' : '.al-mic');
+    const el = fcBody.querySelector('.al-mic');
     if(el) el.style.setProperty('--lv', Math.min(1, m / 50).toFixed(3));
     a.meter.raf = requestAnimationFrame(tick);
   };
@@ -4329,15 +4150,31 @@ function aloudMeterStop(a){
   a.meter = null;
 }
 
+/* Move on: the next word, or on the last one the results. */
+function aloudNext(){
+  const a = A;
+  if(!a || a.ended || a.state !== 'marked') return;
+  clearTimeout(a.timer);
+  if(a.at + 1 >= a.words.length) return aloudFinish('done');
+  a.at++;
+  aloudAsk(a);
+}
+function aloudHold(){
+  const a = A;
+  if(!a || a.ended || !a.marks[a.words[a.at].w]) return;
+  a.hold = true; a.waiting = false; clearTimeout(a.timer);
+  aloudPaint();
+}
+
+/* Everything this test holds: timers, the voice, the recording, the microphone. */
 function aloudHangUp(a){
   if(!a) return;
-  clearTimeout(a.timer); clearTimeout(a.cap); clearTimeout(a.byeT); clearTimeout(a.micT);
-  /* the meter's own frame loop also stops it, but frames pause in a hidden tab, and the
-     microphone's AudioContext would stay open until the tab was looked at again */
+  clearTimeout(a.timer); clearTimeout(a.cap); clearTimeout(a.shortT);
   aloudMeterStop(a);
-  clearTimeout(a.shortT); if(a.pressed) clearTimeout(a.pressed.cap);
+  if(a.pressed){ clearTimeout(a.pressed.cap); if(a.pressed.rec) try{ a.pressed.rec.onstop = null; a.pressed.rec.stop(); }catch(e){} a.pressed = null; }
   aloudKeys(false);
-  if(a.t){ try{ a.t.close(); }catch(e){} a.t = null; }
+  stopSpeech(); current = null;
+  if(a.mic){ a.mic.getTracks().forEach(t=>t.stop()); a.mic = null; }
 }
 /* Gone entirely: closing the deck, or going back to the fields. */
 function aloudStop(){ const a = A; A = null; aloudHangUp(a); }
@@ -4347,12 +4184,7 @@ function aloudFinish(why){
   if(!a || a.ended) return;
   a.ended = true; a.end = why;
   aloudRecord(a);
-  clearTimeout(a.timer); clearTimeout(a.cap);
-  clearTimeout(a.closeT);
-  /* after the last word the examiner says the test is over; if it has not been heard yet,
-     give it the time to, then hang up */
-  if(why === 'done' && a.t && !a.heard) a.byeT = setTimeout(()=>aloudHangUp(a), 8000);
-  else aloudHangUp(a);
+  aloudHangUp(a);
   aloudResults();
 }
 
@@ -4373,24 +4205,20 @@ function aloudPaint(){
   const a = A;
   if(!a || a.ended) return;
   const n = a.words.length, x = a.words[a.at], last = a.at + 1 >= n;
+  /* a word is marked from the moment its verdict is in: the card is up while its line is said */
+  const m = x ? a.marks[x.w] : null, marked = !!m;
   fcCount.textContent = `${Math.min(a.at + 1, n)} / ${n}`;
-  fcBar.style.width = Math.max(2, (a.at + (a.call ? 1 : 0)) / n * 100) + '%';
+  fcBar.style.width = Math.max(2, (a.at + (m ? 1 : 0)) / n * 100) + '%';
 
   const state = {
-    connecting: '',
+    starting:   `<p class="al-state">Opening the microphone</p>`,
     speaking:   `<p class="al-state"><span class="al-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Speaking</p>`,
-    /* answering by button, the button lighting up is the turn: a "Your turn" line over the
-       captions said it a second time (cut on the reader's word: too much description) */
-    listening:  a.byButton ? ''
-                : `<p class="al-state al-live"><span class="al-dot" aria-hidden="true"></span>Listening</p>`,
-    sent:       `<p class="al-state">Thinking</p>`,
+    thinking:   `<p class="al-state">Checking</p>`,
     hearing:    `<p class="al-state al-live"><span class="al-dot" aria-hidden="true"></span>Hearing you</p>`,
-    marked:     '',
   }[a.state] || '';
 
-  const m = a.call && x ? a.marks[x.w] : null;
   const ex = x && x.e ? esc(x.e).replace(/\*(.+?)\*/g, '<span class="t">$1</span>') : '';
-  const card = m ? `<div class="fc-deck"><article class="fc-card al-card" style="--c:${esc(fcInk)}">
+  const card = marked ? `<div class="fc-deck"><article class="fc-card al-card" style="--c:${esc(fcInk)}">
        <span class="fc-stamp ${m === 'got' ? 'know' : m === 'hint' ? 'al-hint' : 'again'}">${AL_MARK[m]}</span>
        <h2 class="fc-w">${esc(x.w)}</h2>
        <div class="fc-rev"><p class="def">${esc(x.d || '')}</p>
@@ -4398,108 +4226,56 @@ function aloudPaint(){
          ${ex ? `<p class="ex">${ex}</p>` : ''}</div>
      </article></div>` : '';
 
-  const move = !a.call ? '' : a.closing
-    ? `<div class="al-move"><span class="al-movenote">That was the last word</span></div>`
-    : a.hold
+  const move = !marked ? '' : a.hold
     ? `<div class="al-move"><span class="al-movenote">Staying on this card</span>
-         <button class="fc-know" data-al="next">${last ? 'See how it went' : 'Next word'}</button></div>`
+         <button class="fc-know" data-al="next"${a.state === 'marked' ? '' : ' disabled'}>${last ? 'See how it went' : 'Next word'}</button></div>`
     : `<div class="al-move"><span class="al-movenote">${last ? 'Nearly done' : 'Next word in a moment'}</span>
-         <span class="al-wait" aria-hidden="true"><i style="animation-duration:${aloudPause}ms"></i></span>
+         ${a.waiting ? `<span class="al-wait" aria-hidden="true"><i style="animation-duration:${aloudPause}ms"></i></span>` : '<span class="al-wait" aria-hidden="true"></span>'}
          <button class="al-hold" data-al="hold">Stay on this card</button></div>`;
-
-  if(a.state === 'connecting') return aloudPaintWake(a);
-  /* the circle, if it was up, becomes the Speaking bars: measured before the page changes */
-  const orb = fcBody.querySelector('.al-orb'), from = orb && orb.getBoundingClientRect();
 
   fcBody.innerHTML =
     `<div class="al-talk">
        ${a.you ? `<p class="al-you"><b>You</b>${esc(a.you)}</p>` : ''}
        ${state}
        ${a.said ? `<p class="al-said">${esc(a.said)}</p>` : ''}
-       ${a.note ? `<p class="al-note">${esc(a.note)}</p>` : ''}
+       ${a.note ? `<p class="al-note" role="status">${esc(a.note)}</p>` : ''}
+       ${marked && a.why[x.w] ? `<p class="al-you"><b>Why</b>${esc(a.why[x.w])}</p>` : ''}
      </div>
      ${aloudPicHTML(a, x)}${card}${move}
-     ${aloudDock(a)}
+     ${marked ? '' : aloudDock(a)}
      <button class="al-finish" data-al="finish">Finish here</button>`;
-  if(from) aloudFly(from);
 }
 
-/* The card's picture, with the hint, until the word is marked. Large, under the examiner's
-   words: in a spoken test the eyes are on the screen for a moment, and a thumbnail to tap (as
-   on an opened card) was too small at arm's length — of three ways mocked, the reader chose
-   this. Asked "which word is this?", the picture's name for a screen reader is not the word. */
+/* The card's picture, with the hint, until the word is marked. Large, under the words: in a
+   spoken test the eyes are on the screen for a moment, and a thumbnail to tap (as on an opened
+   card) was too small at arm's length — of three ways mocked, the reader chose this. Asked
+   "which word is this?", the picture's name for a screen reader is not the word. */
 function aloudPicHTML(a, x){
-  if(!a.pic || !x || a.pic.w !== x.w || a.call) return '';
+  if(!a.pic || !x || a.pic.w !== x.w) return '';
   const alt = a.pic.kind === 'name' ? 'The picture for this word' : x.w;
   return `<figure class="al-pic"><img src="${esc(a.pic.src)}" alt="${esc(alt)}" decoding="async"></figure>`;
 }
 
-/* The answer button, when answering by button, and not while a marked card is up. The press
-   is caught here; the release is caught on the window (aloudKeys), because this button is
-   repainted while it is held and a pointerup on a button that has gone is never heard. */
+/* The answer button and the three asks. The press is caught on the body (pointerdown below); the
+   release on the window (aloudKeys), because this button is repainted while it is held and a
+   pointerup on a button that has gone is never heard. One line under the button, and only the
+   line that is true now. */
 function aloudDock(a){
-  if(!a.byButton || a.call) return '';
-  const on = !!a.pressed, ready = a.state === 'listening' || on;
-  /* One line under the button, and only the line that is true now. The space bar is a few
-     words on the same line where there is likely to be a keyboard, not a line of its own. */
+  const on = !!a.pressed, ready = a.state === 'listening';
   const hint = a.short ? '<span class="al-hint2 warn">Hold while you speak</span>'
     : on ? '<span class="al-hint2">Let go to send</span>'
     : ready ? '<span class="al-hint2">Hold to answer<span class="al-key"> · or space</span></span>'
     : '<span class="al-hint2"></span>';
+  const off = ready ? '' : ' disabled';
   return `<div class="al-dock">
-      <button class="al-mic${on ? ' on' : ''}" data-al="mic" aria-label="Hold to answer"${ready ? '' : ' disabled'}>
+      <button class="al-mic${on ? ' on' : ''}" data-al="mic" aria-label="Hold to answer"${ready || on ? '' : ' disabled'}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-      </button>${hint}</div>`;
-}
-
-/* Painted once and then changed in place. Repainting it whole on each step restarted the
-   rings and snapped the ring's fill instead of letting it run. */
-const AL_RING = 2 * Math.PI * 86;
-function aloudPaintWake(a){
-  let w = fcBody.querySelector('.al-wake');
-  if(!w){
-    const n = a.words.length;
-    fcBody.innerHTML =
-      `<div class="al-wake">
-         <div class="al-orb" aria-hidden="true">
-           <svg viewBox="0 0 180 180"><circle class="al-trk" cx="90" cy="90" r="86"/>
-             <circle class="al-arc" cx="90" cy="90" r="86" stroke-dasharray="${AL_RING}" stroke-dashoffset="${AL_RING}"/></svg>
-           <span class="al-ring"></span><span class="al-ring"></span>
-           <span class="al-core"><i></i><i></i><i></i></span>
-         </div>
-         <p class="al-what">${n} word${n === 1 ? '' : 's'}${a.field ? ' · ' + esc(a.field) : ''}</p>
-         <p class="al-step" role="status"></p>
-       </div>
-       <button class="al-finish" data-al="finish">Finish here</button>`;
-    w = fcBody.querySelector('.al-wake');
-  }
-  /* a third of the ring per step: the current one shows a sliver so the ring is never still */
-  w.querySelector('.al-arc').style.strokeDashoffset = AL_RING * (1 - (a.step + 0.12) / 3);
-  w.classList.toggle('hearing', !!a.meter);
-  const line = a.step === 1 && a.askMic
-    ? 'Allow the microphone<small>Your phone is asking to use it</small>' : AL_STEPS[a.step];
-  const el = w.querySelector('.al-step');
-  if(el.innerHTML !== line){
-    el.innerHTML = line;
-    /* a changed line fades in; the class is taken off and put back, or it plays only once */
-    el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
-  }
-}
-
-/* The circle flies to where the Speaking bars now are and shrinks into them. A copy flies,
-   on top of the deck; the page under it is already the conversation. */
-function aloudFly(from){
-  const to = fcBody.querySelector('.al-bars');
-  if(!to || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const t = to.getBoundingClientRect();
-  const ghost = document.createElement('span');
-  ghost.className = 'al-ghost';
-  ghost.style.cssText = `left:${from.left + from.width/2 - 38}px; top:${from.top + from.height/2 - 38}px`;
-  fcEl.appendChild(ghost);
-  const dx = t.left + t.width/2 - (from.left + from.width/2), dy = t.top + t.height/2 - (from.top + from.height/2);
-  const go = ghost.animate([{transform:'none', opacity:1}, {transform:`translate(${dx}px,${dy}px) scale(.12)`, opacity:0}],
-    {duration:550, easing:'cubic-bezier(.6,0,.4,1)'});
-  go.onfinish = go.oncancel = ()=>ghost.remove();
+      </button>${hint}
+      <div class="al-asks">
+        <button data-al="repeat"${off}>Say it again</button>
+        <button data-al="hint"${a.hint ? ' disabled' : off}>Hint</button>
+        <button data-al="tell"${off}>Tell me</button>
+      </div></div>`;
 }
 
 function aloudResults(){
@@ -4654,9 +4430,13 @@ function aloudTick(btn){
 
 function aloudAct(b){
   switch(b.dataset.al){
-    case 'begin':  return aloudConnect();
+    case 'begin':  return aloudBegin();
     case 'back':   aloudStop(); return fcPickScreen();
     case 'hold':   return aloudHold();
+    /* The three asks need no AI: the booklet knows what each one means. */
+    case 'repeat': if(A && A.state === 'listening'){ A.note = ''; aloudSay(A, A.line); } return;
+    case 'hint':   if(A && A.state === 'listening' && !A.hint){ A.note = ''; A.you = ''; aloudGiveHint(A, ''); } return;
+    case 'tell':   if(A && A.state === 'listening'){ A.note = ''; A.you = ''; aloudMark(A, 'missed', ''); } return;
     case 'next':   return aloudNext();
     case 'finish': return aloudFinish('early');
     case 'tick':   return aloudTick(b);

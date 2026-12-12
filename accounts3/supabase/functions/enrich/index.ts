@@ -21,6 +21,7 @@ import {
   asPicture, type Candidate, candidatesFrom, chooseContent, cleanWords, commonsUrl, MAX_WORDS as PIC_MAX,
   parsePhrases, parsePicks, phrasesPrompt, type Picture, toBase64, UA as PIC_UA,
 } from './pictures.ts';
+import { modelCaller } from '../_shared/model.ts';
 
 const APP_ID = 'marginalia';
 
@@ -92,139 +93,6 @@ function validFields(fields: unknown): { ok: true; fields: any[] } | { ok: false
     out.push({ id, name, note });
   }
   return { ok: true, fields: out };
-}
-
-// ---------------------------------------------------------------- the model call
-//
-// Isolated behind one interface on purpose. If this ever moves to a shared gateway serving
-// several apps, extraction is a URL and a shared secret rather than a rewrite — everything
-// above and below this function stays where it is.
-type CallArgs = {
-  adapter: string;
-  endpoint: string;
-  apiKey: string;
-  model: string;
-  prompt: string;
-  temperature: number | null;
-  maxTokens: number;
-  drop?: string[];        // parameters a previous attempt was told this model will not take
-  content?: unknown[];    // in place of the prompt: text and images, for the picture lookup
-};
-
-async function callModel(a: CallArgs): Promise<{ text: string; ms: number }> {
-  const started = Date.now();
-  const drop = a.drop ?? [];
-
-  // Sent only when somebody has deliberately chosen one. It is a tuning knob most readers
-  // never touch, enrichment wants consistent output rather than varied, and newer models
-  // reject it outright — so an unset temperature means "do not mention temperature",
-  // not "send the default".
-  const body: Record<string, unknown> = {
-    model: a.model,
-    messages: [{ role: 'user', content: a.content ?? a.prompt }],
-  };
-  if (a.temperature != null && Number.isFinite(a.temperature) && !drop.includes('temperature')) {
-    body.temperature = a.temperature;
-  }
-  if (!drop.includes('max_tokens')) {
-    // Anthropic requires it; the OpenAI shape treats it as optional.
-    body[a.adapter === 'anthropic' ? 'max_tokens' : 'max_tokens'] = a.maxTokens;
-  }
-
-  const res = a.adapter === 'anthropic'
-    ? await fetch(a.endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          // A local model has no key and no use for the header; sending an empty one makes
-          // some servers answer 401 about a credential nobody asked for.
-          ...(a.apiKey ? { 'x-api-key': a.apiKey } : {}),
-          'anthropic-version': '2023-06-01',
-        },
-        body: JSON.stringify(body),
-      })
-    // Everything else speaks the OpenAI body.
-    : await fetch(a.endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(a.apiKey ? { Authorization: `Bearer ${a.apiKey}` } : {}),
-        },
-        body: JSON.stringify(body),
-      });
-
-  if (!res.ok) {
-    const body = await res.text();
-    // Providers put a precise, actionable sentence in here — "your credit balance is too
-    // low", "model not found", "max_tokens too large" — and both the OpenAI and Anthropic
-    // shapes keep it in the same place. Flattening that to "could not be reached" throws
-    // away the only part of the answer worth reading.
-    let said = '';
-    try { said = JSON.parse(body)?.error?.message ?? ''; } catch (_) {}
-    // The status is carried so the app can tell "the key was refused" from "slow down",
-    // which are different messages to a reader and different actions to an administrator.
-    throw Object.assign(new Error(body.slice(0, 400)), { status: res.status, said });
-  }
-
-  const j = await res.json();
-
-  // Anthropic answers with an array of content blocks, not one string. Reading [0].text
-  // assumes the first block is the text — it is not, whenever the model emits anything
-  // before it, and the result is a silent empty reply. Take every text block and join them.
-  // The OpenAI shape can also hand back a null content with the words somewhere else.
-  const text = a.adapter === 'anthropic'
-    ? (Array.isArray(j?.content) ? j.content : [])
-        .filter((b: any) => b && (b.type === 'text' || typeof b.text === 'string'))
-        .map((b: any) => b.text ?? '').join('')
-    : (j?.choices?.[0]?.message?.content
-       ?? j?.choices?.[0]?.message?.reasoning_content
-       ?? j?.choices?.[0]?.text
-       ?? '');
-
-  // An empty reply is a failure, and until now it was a silent one: the function reported
-  // success with nothing in it and the console said "not valid JSON", which is true of ""
-  // and tells nobody anything. Say what actually came back instead.
-  if (!String(text).trim()) {
-    const why = j?.stop_reason ?? j?.choices?.[0]?.finish_reason ?? 'no reason given';
-    const shape = a.adapter === 'anthropic'
-      ? 'content blocks: ' + (Array.isArray(j?.content)
-          ? (j.content.map((b: any) => b?.type ?? '?').join(', ') || 'none')
-          : typeof j?.content)
-      : 'choices: ' + (Array.isArray(j?.choices) ? j.choices.length : typeof j?.choices);
-    throw Object.assign(
-      new Error('the model returned no text (' + shape + ', stop reason: ' + why + ')'),
-      { status: 502, said: 'The model answered with no text at all. Stop reason: ' + why
-        + '. If that is "max_tokens", raise the limit; if the batch was large, lower the words per request.' },
-    );
-  }
-
-  return { text: String(text), ms: Date.now() - started };
-}
-
-// When a provider refuses a request because of one named parameter — "`temperature` is
-// deprecated for this model" — it has told us precisely how to succeed. Dropping that
-// parameter and asking once more is unambiguous, because the request is otherwise identical.
-// Only ever tried once, and only for a parameter we actually sent. Shared by the words and
-// the pictures, so the two cannot drift into treating the same refusal differently.
-function modelCaller(prov: any, apiKey: string, model: string, temperature: number | null, maxTokens: number) {
-  const dropped: string[] = [];
-  const callOnce = async (prompt: string, content?: unknown[]) => {
-    const args = () => ({
-      adapter: prov.adapter, endpoint: prov.endpoint, apiKey,
-      model, prompt, temperature, maxTokens, drop: dropped, content,
-    });
-    try {
-      return await callModel(args());
-    } catch (e: any) {
-      const said = String(e.said ?? '');
-      const blamed = ['temperature', 'max_tokens', 'top_p'].find(
-        p => said.includes(p) && !dropped.includes(p));
-      if (!blamed || !(e.status >= 400 && e.status < 500)) throw e;
-      dropped.push(blamed);
-      return await callModel(args());
-    }
-  };
-  return { callOnce, dropped };
 }
 
 // ---------------------------------------------------------------- helpers
@@ -405,9 +273,11 @@ Deno.serve(async (req) => {
     // which is not the same question as which provider produces it — that one moved to
     // app_capabilities, and it is the only part of speech that did.
     //
-    // `aloud` says whether the same voice can also hold a spoken test. Only a Realtime model
-    // can (speak/aloud.ts), and without this the booklet would offer Aloud to every reader
-    // the moment the voice was on, whatever model was behind it — the button that cannot work.
+    // `aloud` says whether a spoken test can work. It needed a Realtime model, which held the
+    // conversation itself; since December 2026 the booklet holds it, and each answer needs two
+    // things instead (speak/aloud.ts): the voice's provider to write it down, which only the
+    // OpenAI shape can, and the words provider to judge it. Without this the booklet would
+    // offer Aloud with nobody behind it to check an answer — the button that cannot work.
     //
     // Spoken tests have their own switch (aloud-switch.sql). They used to need the voice on
     // as well, so turning the natural voice off to let the device read the cards took the
@@ -420,7 +290,8 @@ Deno.serve(async (req) => {
     const tts = {
       enabled: on,
       voice: String(cfg.tts_voice || 'cedar'),
-      aloud: testsOn && /realtime/i.test(scap?.model || ''),
+      aloud: testsOn && scap?.provider?.adapter === 'openai'
+        && !!(tcap?.enabled && tcap.provider_id && tcap.model && tcap.tested_at),
     };
     return json({
       admin,
@@ -759,18 +630,11 @@ Deno.serve(async (req) => {
                          'app_budget', 'tts_enabled', 'tts_voice', 'tts_instructions']) {
           if (k in c) patch[k] = c[k];
         }
-        // Hold to answer in spoken tests (aloud-hold.sql). Written as a strict boolean: a
-        // string "false" from a hand-made request would otherwise be truthy in the column.
-        if ('aloud_hold' in c) patch.aloud_hold = c.aloud_hold === true;
-    // Spoken tests' own switch. Written only as a strict boolean, like aloud_hold, so a
-    // stray string cannot turn tests on for every reader.
-    if ('aloud_enabled' in c) patch.aloud_enabled = c.aloud_enabled === true;
-        // The examiner's instructions (aloud-instructions.sql). Text only, and capped where the
-        // speak function caps it, so what is saved is what the examiner gets.
-        if ('aloud_instructions' in c) {
-          patch.aloud_instructions = typeof c.aloud_instructions === 'string'
-            ? c.aloud_instructions.slice(0, 4000) : '';
-        }
+        // Spoken tests' own switch. Written only as a strict boolean: a string "false" from a
+        // hand-made request would be truthy in the column and turn tests on for every reader.
+        // aloud_hold and aloud_instructions are no longer written: since the spoken test
+        // stopped being a live call (December 2026) nothing reads them.
+        if ('aloud_enabled' in c) patch.aloud_enabled = c.aloud_enabled === true;
         await db.from('app_config').update(patch).eq('app_id', APP_ID);
       }
 
