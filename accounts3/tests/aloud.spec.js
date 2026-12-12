@@ -472,6 +472,54 @@ test('a spoken test is offered on the tests switch alone, whatever the voice is 
   expect(r).toEqual({ voiceOff: true, testsOff: false, noGateway: false });
 });
 
+/* Fault: Aloud is offered only by the gateway's answer, and the picker was drawn once, when
+   Study opened. Opened before the answer came, it had no Aloud until the reader left Study and
+   came back. The answer now redraws the picker, keeping what was ticked — but never what is on
+   screen instead of it: a deck being turned must not be thrown back to the picker. */
+test('Aloud appears on an open picker when the gateway answers, and a deck is left alone', async ({ page }) => {
+  await stock(page);
+  await page.locator('.dest[data-dest="study"]').click();
+  await expect(page.locator('#fc .seg button[data-front="aloud"]'), 'offered before any answer').toHaveCount(0);
+  await page.locator('#fc-all').click();
+  const ticked = await page.locator('#fc-go').textContent();
+  await page.evaluate(() => { testAloud = { answer: async () => ({ verdict: 'right' }) }; gatewayShow(); });
+  await expect(page.locator('#fc .seg button[data-front="aloud"]'), 'the answer came and Aloud did not').toHaveCount(1);
+  expect(await page.locator('#fc-go').textContent(), 'the redraw lost what was ticked').toBe(ticked);
+
+  await page.locator('#fc-go').click();                    /* a deck of The word */
+  await expect(page.locator('#fc-go')).toHaveCount(0);
+  const card = await page.locator('#fc').innerHTML();
+  await page.evaluate(() => gatewayShow());
+  expect(await page.locator('#fc').innerHTML(), 'a deck in progress was redrawn').toBe(card);
+});
+
+/* Fault: the gateway was asked only after the reader's words had loaded, so its answer — and
+   Aloud with it — waited behind the whole booklet. It is asked as the words start loading. */
+test('the gateway is asked while the words load, not after', async ({ page }) => {
+  await stock(page);
+  const order = await page.evaluate(async () => {
+    const seen = [], load = store.load;
+    store.load = async (d) => { seen.push('words asked'); await new Promise(r => setTimeout(r, 300)); seen.push('words in'); return load.call(store, d); };
+    loadGateway = async () => { seen.push('gateway asked'); };
+    await apply(SEED);
+    store.load = load;
+    return seen;
+  });
+  expect(order.indexOf('gateway asked'), 'the gateway waited for the words').toBeLessThan(order.indexOf('words in'));
+  expect(order.filter(x => x === 'gateway asked'), 'asked twice').toHaveLength(1);
+});
+
+/* Fault: with the gateway asked before the words are in, the layout remembered from the last
+   answer is now applied after it — and a booklet with no accounts, told "manual", was turned
+   to the remembered automatic layout, offering enrichment with nobody behind it. */
+test('a remembered automatic layout does not overturn a booklet with no gateway', async ({ page }) => {
+  await stock(page);
+  await page.evaluate(() => localStorage.setItem('vocab-enrich-mode', 'auto'));
+  await page.reload();
+  await page.locator('.card').first().waitFor();
+  expect(await page.evaluate(() => document.body.classList.contains('auto-enrich')), 'automatic with no gateway').toBe(false);
+});
+
 /* Still slipping: each test's results kept per word, and the words that keep going wrong
    offered at the end of a test, to test just those. */
 test.describe('still slipping', () => {

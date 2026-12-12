@@ -5153,6 +5153,11 @@ document.getElementById('packgo').addEventListener('click', async e=>{
 });
 
 async function apply(data){
+  /* The gateway is asked while the words load, not after. Asked after, its answer waited
+     behind the whole booklet, and Aloud — which only that answer can offer — came seconds
+     after the picker. Safe to start here: every caller of apply has awaited something first,
+     so the lets loadGateway reads further down this file (GATEWAY, gatewayAt) exist. */
+  const asked = loadGateway();
   const loaded = await store.load(data);
   /* Fields come from the store now, not from the file. The file only supplies them to an
      account that has never been stocked; after that they are the reader's own, renamed
@@ -5164,10 +5169,11 @@ async function apply(data){
   /* Deliberately not awaited: the booklet is already readable, and whether there is a
      gateway behind it changes one button. A slow or dead function must not hold up the
      words. It resolves into manual mode if anything at all goes wrong. Until it does, the
-     Add page shows the layout it last showed. Only before the first answer: gatewayAt is
-     read here after the await above, by which time its declaration further down has run. */
+     Add page shows the layout it last showed — only if it has not already answered while
+     the words loaded. gatewayAt is read after the await above, by which time its
+     declaration further down has run. */
   if(!gatewayAt) enrichFromMemory();
-  loadGateway();
+  asked.catch(()=>{});
   document.body.classList.remove('first-run');
   document.getElementById('firstrun').hidden=true;
   document.getElementById('app').hidden=false;
@@ -6214,14 +6220,18 @@ function enrichFromMemory(){
 }
 
 async function loadGateway(){
-  if(!ACCOUNTS){ setEnrichMode('manual'); return; }
-  try{
-    const cfg = await sb.from('app_config').select('template,propose_template')
-                        .eq('app_id','marginalia').maybeSingle();
-    if(cfg.data){
+  /* gatewayAt set here too: now that this starts while the words load, the remembered layout
+     (enrichFromMemory) is read after it, and must not overturn a booklet with no accounts. */
+  if(!ACCOUNTS){ setEnrichMode('manual'); gatewayAt = Date.now(); return; }
+  /* The template and the account are asked at once: neither needs the other, and asked one
+     after the other the account's answer waited on the template's. */
+  const template = sb.from('app_config').select('template,propose_template')
+    .eq('app_id','marginalia').maybeSingle()
+    .then(cfg=>{ if(cfg && cfg.data){
       TEMPLATE = cfg.data.template || '';
       PROPOSE  = cfg.data.propose_template || '';
-    }
+    } }, ()=>{});
+  try{
     const {data:{session}} = await sb.auth.getSession();
     if(!session) throw new Error('signed out');
     const r = await fetch(FN + '/me', {headers:{Authorization:'Bearer '+session.access_token}});
@@ -6230,6 +6240,12 @@ async function loadGateway(){
   }catch(e){
     GATEWAY = {enabled:false, auto_merge:false, quota_used:0, quota_limit:0, resets:''};
   }
+  await template;   /* both in hand before anything is shown, as when they came in turn */
+  gatewayShow();
+}
+/* What the gateway's answer changes on screen, apart from asking for it, so a test can give
+   the booklet an answer and see what it does. */
+function gatewayShow(){
   setEnrichMode(GATEWAY.enabled ? 'auto' : 'manual');
   try{ localStorage.setItem(ENRICH_SEEN, GATEWAY.enabled ? 'auto' : 'manual'); }catch(e){}
   showQuota();
@@ -6244,6 +6260,17 @@ async function loadGateway(){
   }
   applyCloudVoice();
   gatewayAt = Date.now();
+  fcPickAgain();
+}
+/* Aloud is offered or not by the gateway's answer, and the picker is drawn once, when Study
+   opens. Opened before the answer came — as it was on most loads, the answer waiting behind
+   the reader's words — the picker had no Aloud, and nothing drew it again: it appeared only
+   when the reader left Study and came back. Redrawn only while it is the picker on screen,
+   never under a running test, a deck or the results. The fields ticked and the way of
+   asking are kept, so the reader loses nothing they chose. */
+function fcPickAgain(){
+  if(fcEl.hidden || fcDeck.length || (A && !A.ended) || !fcBody.querySelector('#fc-go')) return;
+  fcPickScreen();
 }
 
 /* Live settings: admin changes reach open booklets without a reload. Realtime is the
