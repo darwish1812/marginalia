@@ -75,18 +75,28 @@ test.describe('a card\'s picture', () => {
     expect((await img.boundingBox()).width).toBe(64);
     await expect(grow).toHaveAttribute('aria-label', 'Show the picture larger');
 
-    /* a drawing takes the same place, whole rather than cropped, and has no credit to give */
-    await card(page, drawing).locator('.word').click();
-    await expect(card(page, drawing).locator('.pic img')).toBeVisible();
-    expect(await card(page, drawing).locator('.pic img').evaluate(e => getComputedStyle(e).objectFit)).toBe('contain');
-    await expect(card(page, drawing).locator('.pic figcaption')).toHaveCount(0);
+    /* A drawing takes the same place, whole rather than cropped, and has no credit to give.
+       Fault: a drawing on a white tile, which looked stuck onto the card and changed colour
+       when it grew; it is on the Arabic box's own tint, small and grown. */
+    const dc = card(page, drawing), dimg = dc.locator('.pic img');
+    await dc.locator('.word').click();
+    await expect(dimg).toBeVisible();
+    expect(await dimg.evaluate(e => getComputedStyle(e).objectFit)).toBe('contain');
+    await expect(dc.locator('.pic figcaption')).toHaveCount(0);
+    /* fault: a drawing fitted whole into 64px, where the alchemy flask was a speck */
+    expect((await dimg.boundingBox()).width).toBeGreaterThan(80);
+    const tint = await dc.locator('.ar').evaluate(e => getComputedStyle(e).backgroundColor);
+    expect(await dimg.evaluate(e => getComputedStyle(e).backgroundColor)).toBe(tint);
+    await dc.locator('.pic-grow').click();
+    expect(await dimg.evaluate(e => getComputedStyle(e).backgroundColor)).toBe(tint);
   });
 
   /* Faults: the thumbnail on a line of its own, adding its height to the card instead of
      sitting in the Arabic's; a picture laid over the card's words, as the faded corner
-     drawing was; a word with no Arabic leaving the thumbnail alone on its row; and a tall
+     drawing was; the thumbnail on the right, where the Arabic box's gold rule ran between
+     the gloss and its picture; a word with no Arabic leaving the thumbnail alone on its row; and a tall
      picture making the thumbnail taller than the box, so the edges no longer line up. */
-  test('sits beside the Arabic, or beside the meaning when there is none', async ({ page }) => {
+  test('sits left of the Arabic, or of the meaning when there is none', async ({ page }) => {
     /* a tall picture, as the loom print is: left to its own shape it is taller than the box */
     await page.route(/https:\/\/(upload|thumb)\.wikimedia\.org\/.*/, r => r.fulfill({ body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAAICAIAAABcT7kVAAAADklEQVR4nGNoAAMGUikAoFYYAdZfJ+sAAAAASUVORK5CYII=', 'base64'), contentType: 'image/png' }));
     await stock(page);
@@ -99,15 +109,16 @@ test.describe('a card\'s picture', () => {
     /* both edges level with the Arabic box, whether the gloss runs to one line or two */
     expect(Math.abs(pic.y - ar.y)).toBeLessThan(1);
     expect(Math.abs(pic.y + pic.height - (ar.y + ar.height))).toBeLessThan(1);
-    expect(pic.x).toBeGreaterThanOrEqual(ar.x + ar.width);
-    expect(pic.x + pic.width).toBeLessThanOrEqual(whole.x + whole.width + 1);
+    /* on the left: level with the meaning's left edge, the Arabic box after it */
+    expect(pic.x + pic.width).toBeLessThanOrEqual(ar.x);
+    expect(Math.abs(pic.x - whole.x)).toBeLessThan(1);
     expect(ex.y).toBeGreaterThanOrEqual(Math.max(ar.y + ar.height, pic.y + pic.height));
 
     await page.evaluate((w) => { const x = W.find(o => o.w === w); x.a = ''; render(); }, photo);
     await c.locator('.word').click();
     const [def, pic2] = await Promise.all(['.def', '.pic img'].map(box));
     expect(Math.abs(pic2.y - def.y)).toBeLessThan(1);
-    expect(pic2.x).toBeGreaterThanOrEqual(def.x + def.width);
+    expect(pic2.x + pic2.width).toBeLessThanOrEqual(def.x);
   });
 
   /* Fault: a picture grown on one reading still full size the next time the card opens. */

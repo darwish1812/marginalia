@@ -324,6 +324,15 @@ twice over, and are recorded so the method is not trusted blindly: the frame was
 the narrow pane, so "768px" was really 463, and the first pass ran before the fonts and the
 tall photograph had arrived.
 
+Two corrections after it shipped. A drawing sat on a white tile, chosen to frame it; on the
+card it read as something stuck on, and it turned to the card's grey tint when it grew. It is
+on the Arabic box's own tint now, small and grown, and enlarged by a third in the thumbnail,
+where fitted whole the alchemy flask was a speck; a wide scene then reaches the tile's edges.
+Of three ways mocked (that tint, no background, the tint with the drawing enlarged) the reader
+chose the last. And the thumbnail moved to the left of the Arabic. On the right it sat just
+past the box's gold rule, so the rule ran between the gloss and its picture; on the left the
+box keeps its rule on the card's right edge, as on a card with no picture.
+
 **The escape hatch — "Add as needs-detail now".** Inserts the words with `f: null` and empty
 everything. Anything without a definition renders in the synthetic "Waiting for detail"
 section at the top of the book; the words are searchable immediately and move to their real

@@ -588,17 +588,21 @@
      when the card is opened, after the reader has had the chance to recall the meaning.
      A picture that will not load takes its whole figure away rather than leave a broken
      icon. The grid is set only while pictures are on: with them off the Arabic kept a
-     64px gap beside it for a picture that was not there. */
+     64px gap beside it for a picture that was not there.
+     The thumbnail is on the left. On the right it sat just past the Arabic box's gold rule,
+     so the rule ran between the gloss and its picture; on the left the box keeps its rule on
+     the card's right edge, as on a card with no picture, and the thumbnail lines up with
+     the meaning and the sentence above and below it. */
   .pic{display:none; margin:11px 0 0}
   .card.open .pic{display:block}
-  body:not(.nopics) .card.open .body:has(> .pic){display:grid; grid-template-columns:minmax(0,1fr) 64px;
+  body:not(.nopics) .card.open .body:has(> .pic){display:grid; grid-template-columns:64px minmax(0,1fr);
                                                column-gap:12px; align-items:start}
   body:not(.nopics) .card.open .body:has(> .pic) > *{grid-column:1 / -1}
   body:not(.nopics) .card.open .body:has(> .pic) > :is(.say-ex,.filebtn){justify-self:start}
-  body:not(.nopics) .card.open .body:has(> .pic) > .ar{grid-column:1; grid-row:2}
-  body:not(.nopics) .card.open .body:has(> .pic) > .pic:not(.big){grid-column:2; grid-row:2}
+  body:not(.nopics) .card.open .body:has(> .pic) > .ar{grid-column:2; grid-row:2}
+  body:not(.nopics) .card.open .body:has(> .pic) > .pic:not(.big){grid-column:1; grid-row:2}
   /* a word with no Arabic: the thumbnail sits beside the meaning instead */
-  body:not(.nopics) .card.open .body:has(> .pic:not(.big)):not(:has(> .ar)) > .def{grid-column:1; grid-row:1}
+  body:not(.nopics) .card.open .body:has(> .pic:not(.big)):not(:has(> .ar)) > .def{grid-column:2; grid-row:1}
   body:not(.nopics) .card.open .body:has(> .pic:not(.big)):not(:has(> .ar)) > .pic{grid-row:1; margin-top:9px}   /* .def's own gap */
   .pic-grow{display:block; width:100%; padding:0; border:0; background:none; cursor:zoom-in; border-radius:4px}
   /* The thumbnail is as tall as the Arabic beside it, so both its edges line up with the
@@ -609,14 +613,20 @@
   .pic:not(.big) .pic-grow{position:absolute; inset:0}
   .pic img{display:block; width:100%; height:100%; object-fit:cover; border-radius:4px;
            box-shadow:0 0 0 1px rgba(34,36,63,.14)}
-  /* a drawing is a whole scene on a wide canvas: cropped to a square it loses its edges */
-  .pic:not(:has(figcaption)) img{object-fit:contain; background:#fff}
+  /* A drawing is a whole scene on a wide canvas: cropped to a square it loses its edges, so
+     it is fitted whole, on the Arabic box's own tint, small or grown. It was on white, which
+     read as a tile stuck onto the card and changed to the tint when the picture grew. Fitted
+     whole, the alchemy flask was a speck, so the thumbnail enlarges it by a third; a wide
+     scene such as quarrel's two figures then reaches the tile's edges, and no further. */
+  .pic:not(:has(figcaption)) .pic-grow{overflow:hidden}
+  .pic:not(:has(figcaption)) img{object-fit:contain; background:rgba(34,36,63,.045); box-shadow:none}
+  .pic:not(.big):not(:has(figcaption)) img{transform:scale(1.35)}
   .pic figcaption{display:none; margin:6px 0 0; font-family:"Archivo",sans-serif; font-size:11px;
                   letter-spacing:.02em; line-height:1.4; color:rgba(34,36,63,.58)}
   .pic figcaption a{color:inherit}
   .pic.big .pic-grow{cursor:zoom-out}
   .pic.big img{width:100%; height:auto; max-height:260px; object-fit:contain;
-               background:rgba(34,36,63,.05); box-shadow:none}
+               background:rgba(34,36,63,.045); box-shadow:none}
   .pic.big figcaption{display:block}
   .flag{
     margin:10px 0 0; font-family:"Archivo",sans-serif; font-size:13px; line-height:1.5;
