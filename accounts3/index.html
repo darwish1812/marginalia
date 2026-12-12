@@ -4087,15 +4087,17 @@ function aloudKeys(on){
    Two kinds now, what it means and which word it is, in turn (December 2026). A third asked
    for a sentence of the reader's own, and the reader asked for it to go: the booklet is for
    knowing what a word means, and a reader who does not know it has no honest sentence to give.
-   Every third word, if it has a note, is asked against the near word in its note instead, the
-   place the sentence used to have.
+   A word with a note was once asked every third time against "the near word in its note". Most
+   notes name no near word — they warn of a spelling, a stress, a register or a second meaning —
+   so the examiner, with nothing to compare, passed the instruction on: the reader was asked
+   about "near words in the note", a note they cannot see. That kind went too.
 
    Each word goes with the rule for its hint. The examiner wrote its own hints, and gave the
    meaning in other words: for stipulation, "a condition someone insists on before agreeing to
    something", the card's meaning reworded. The booklet writes the hint now (aloudHint) and the
    examiner asks for it with give_hint and reads it out. */
 function aloudKind(words, i){
-  return i % 3 === 2 && words[i].n ? 'contrast' : ['meaning', 'name'][i % 2];
+  return ['meaning', 'name'][i % 2];
 }
 const AL_HINT_RULE = ' If they ask for a hint, say they do not know, or answer wrong or only half right, and you have not given a hint yet: call give_hint, then say the hint it returns, word for word, and wait for their answer. Never make up a hint of your own. Do not call mark_word until they have answered again after the hint.';
 function aloudAsk(words, i){
@@ -4103,7 +4105,6 @@ function aloudAsk(words, i){
   return {
     meaning:  `Say ${w} and ask what it means. Your question gives nothing of its meaning: no synonym, no paraphrase, no example.`,
     name:     `Describe the meaning of ${w} in your own words and ask which word it is. Do not say ${w} or any form of it, and do not announce it, until they have answered.`,
-    contrast: `Say ${w} and ask how it differs from the near word in its note. Your question gives nothing of either meaning.`,
   }[aloudKind(words, i)] + AL_HINT_RULE;
 }
 /* The hint for a word, from its own card and never from its meaning. Asked what a word means,

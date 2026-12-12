@@ -1399,8 +1399,14 @@ strict quiz, and an examiner who helps — and the third was chosen; the mock is
   that kind's one rule (`aloudAsk`). There were three kinds; the third, a sentence of the
   reader's own, went on the reader's word: the booklet is for knowing what a word means, and a
   reader who does not know it has no honest sentence to give. Now the kinds alternate, *what
-  does it mean* and *which word is it*, and every third word with a note is asked against the
-  near word in its note. Fill-the-blank and *is this used correctly* were tried against the
+  does it mean* and *which word is it*. Every third word with a note was also asked against
+  "the near word in its note", and that went the same week: most notes name no near word (the
+  enrichment rules allow a register, a stress or spelling trap, a false friend, a near-synonym
+  or the other meaning), so the examiner had nothing to compare and passed the instruction on,
+  and the reader was asked about "near words in the note", a note they cannot see. Having the
+  booklet pick the near word out of the note's prose, and telling the examiner never to mention
+  the note, were the alternatives; the first misreads free text, the second trusts the model
+  with exactly what it had just failed at. Fill-the-blank and *is this used correctly* were tried against the
   model as replacements: the first read its own instructions aloud and said "an blank", the
   second made up broken sentences ("I'll join the team, stipulation to arrive early").
   The hint was the examiner's, "one hint from the card's example or note", and it gave the

@@ -790,26 +790,24 @@ test.describe('asking and ending', () => {
 
   /* Faults: a word asked for a sentence of the reader's own, which the reader asked to be rid of
      (a reader who does not know the meaning has no honest sentence to give); a word with a note
-     not asked against its near word, in the place the sentence had; one without a note asked
-     about a near word it has none of; and a word sent without the rule for its hint. */
-  test('a word is asked what it means or which word it is, never for a sentence, and each carries the hint rule', async ({ page }) => {
+     asked against "the near word in its note", which most notes do not have, and which reached
+     the reader as a question about a note they cannot see; and a word sent without the rule
+     for its hint. */
+  test('a word is asked what it means or which word it is, in turn, and each carries the hint rule', async ({ page }) => {
     await stock(page);
     const asks = await page.evaluate(() => {
       const ws = Array.from({ length: 8 }, (_, i) => ({ w: 'w' + i }));
-      const noted = ws.map(x => ({ ...x, n: 'not to be confused with v' }));
+      const noted = ws.map(x => ({ ...x, n: 'Not the same as v; spelling varies in UK English.' }));
       return { plain: ws.map((_, i) => aloudAsk(ws, i)), noted: noted.map((_, i) => aloudAsk(noted, i)) };
     });
     for (const a of [...asks.plain, ...asks.noted]) {
       expect(a).not.toContain('sentence of their own');
+      expect(a).not.toMatch(/note|near word/i);
       expect(a).toContain('call give_hint');
       expect(a).toContain('Never make up a hint of your own');
     }
-    expect(asks.plain[0]).toContain('ask what it means');
-    expect(asks.plain[1]).toContain('Describe the meaning of "w1"');
-    expect(asks.plain[2], 'no note, no near word').toContain('ask what it means');
-    expect(asks.plain.filter(a => a.includes('the near word'))).toHaveLength(0);
-    expect(asks.noted[2]).toContain('the near word in its note');
-    expect(asks.noted[5]).toContain('the near word in its note');
+    asks.plain.forEach((a, i) => expect(a).toContain(i % 2 ? `Describe the meaning of "w${i}"` : 'ask what it means'));
+    expect(asks.noted, 'a note changes nothing about the question').toEqual(asks.plain);
   });
 });
 
