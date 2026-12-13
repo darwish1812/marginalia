@@ -574,6 +574,25 @@ The answer controls move with the grip, not the width alone: a row across the bo
 phone, the two bottom corners on a tablet where the thumbs already are, and a centred pair
 with the keys named beneath them on a desktop, where there is no thumb to reach with.
 
+**A phone held sideways (December 2026).** At 844×390 a phone is wide enough for the tablet
+layout, but only about 250px of the screen is left for the card, and nothing limited its
+height. A turned card is roughly 370px, so it ran up under the count, with its word cut off,
+and down over both buttons. Locking the phone upright was rejected because an iPhone ignores
+a web page's request to stay upright, and reading on a phone in a stand is a real use. Three
+fixes were mocked on the real card at 844×390, all measured on a turned card:
+
+- **Fit the card to the space and scroll the rest:** 149px of 368 on screen.
+- **Move the buttons to either side:** 259px of 392. The card goes taller because it has to
+  be narrower, so its text wraps more.
+- **Tighten everything (chosen):** 251px of 263, and the whole card at 932×430.
+
+The chosen fix keeps the tablet's own layout and makes it smaller: the word at 30px instead of
+46, the Arabic at 17 instead of 19, less padding, corner buttons 180×45 instead of 210×57, and
+no "Swipe to answer". The fit sits underneath it, so a longer card scrolls inside itself
+instead of covering anything. The cost is smaller type on a sideways phone. It applies only
+to `(orientation:landscape) and (max-height:500px)`, so a tablet and a laptop are unchanged,
+and a test holds each side of that line.
+
 `loadProgress()` re-applies the ✓ marks to the freshly built DOM and then re-applies the
 filter over it, which is why it always runs immediately after `render()` — a merge would
 otherwise leave the filter showing a page it no longer describes. It marks the union of

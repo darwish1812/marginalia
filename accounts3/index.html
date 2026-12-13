@@ -1701,6 +1701,43 @@
     .fc-keys{display:block}
     .fc-deck,.al-talk,.al-move,.al-pic{width:min(620px,100%)}
   }
+  /* A phone held sideways (December 2026). At 844×390 it is wide enough for the tablet
+     rule above, so the buttons went to the bottom corners, but nothing limited the card's
+     height: a turned card is 368px in a space of about 250, and centred there it ran up
+     under the count, with the word cut off, and down over Again and I know it.
+     Three ways were mocked on the real card at 844×390. Fitting the card to the space and
+     scrolling the rest showed 149px of 368. Moving the buttons to either side showed 259 of
+     392, because the narrower card wraps more and grows taller. Tightening everything, as
+     here, showed 251 of 263, and all of it at 932×430. It costs smaller type on a sideways
+     phone (the word 30px, the Arabic 17), and "Swipe to answer" goes, but it is the
+     tablet's own layout made smaller rather than a new one. Locking the phone upright
+     was not an option: an iPhone ignores a web page's request to stay upright.
+     Only a short, wide screen matches, so a tablet and a laptop are left exactly as
+     they were. Written last, so it overrides the tablet rule it shrinks. */
+  @media (orientation:landscape) and (max-height:500px){
+    .fc{gap:8px; padding-top:calc(10px + env(safe-area-inset-top,0px))}
+    .fc-body{gap:8px}
+    /* the fit: the deck and the card shrink to the space they have, and a card that is
+       still too tall scrolls inside itself instead of covering the buttons */
+    .fc-deck{flex:0 1 auto; min-height:0; flex-direction:column; align-items:center}
+    .fc-card{flex:0 1 auto; min-height:0; overscroll-behavior:contain; padding:16px 24px}
+    .fc-w{font-size:30px}
+    .fc-pos{margin-top:6px}
+    .fc-tap{margin-top:10px}
+    .fc-rev{margin-top:12px; padding-top:12px}
+    .fc-rev .ar{font-size:17px; line-height:1.6; padding:5px 11px; margin-top:10px}
+    .fc-rev .ex{margin-top:10px}
+    .fc-replay{margin-top:10px; padding:6px 12px}
+    .fc-hint{display:none}
+  }
+  /* and where the tablet rule has put the buttons in the corners, smaller corners: 180×45,
+     still above the 44px a finger needs. Below 700px wide the buttons are a row in the
+     flow and the bottom bar is over the deck, so neither of these would be right there. */
+  @media (orientation:landscape) and (max-height:500px) and (min-width:700px){
+    .fc{padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+    .fc-body.answering{padding-bottom:58px}
+    .fc-body.answering .fc-again,.fc-body.answering .fc-know{width:180px; padding:15px 0}
+  }
 
   /* ---------- the splash ----------
      Not decoration: #app is hidden until boot() has fetched words.json, asked who is

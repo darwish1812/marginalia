@@ -391,6 +391,72 @@ test.describe('the deck', () => {
     await expect(page.locator('#fc-count')).toHaveText(/2 \//);
   });
 
+  /* Was: on a phone held sideways the tablet rule put the buttons in the bottom corners
+     and nothing limited the card's height, so a turned card ran up under the count, with
+     its word cut off, and down over Again and I know it. Every card in the pack has a
+     definition, Arabic and an example, so whichever one is dealt is tall enough to show it. */
+  test('a turned card fits a phone held sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await stock(page);
+    await page.locator('.dest[data-dest="study"]').click();
+    await page.locator('#fc-all').click();
+    await page.locator('#fc-go').click();
+    await page.locator('#fc-card').click();                 // turn it over
+    await expect(page.locator('#fc-k')).toBeEnabled();
+    await page.waitForTimeout(450);                         // the turn is 360ms of rotation
+    const top  = await page.locator('.fc-top').boundingBox();
+    const card = await page.locator('#fc-card').boundingBox();
+    const word = await page.locator('#fc-card .fc-w').boundingBox();
+    expect(word.y, 'the word went off the top of the screen').toBeGreaterThanOrEqual(0);
+    expect(card.y, 'the card ran up under the count and Close')
+      .toBeGreaterThanOrEqual(top.y + top.height);
+    for (const id of ['#fc-a', '#fc-k']) {
+      const b = await page.locator(id).boundingBox();
+      expect(card.y + card.height, `the card covers ${id}`).toBeLessThanOrEqual(b.y);
+      expect(b.height, `${id} is too small to press`).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  /* The tightening above is enough for every card in the starter pack, so that test passes
+     with the fit removed. A reader's own word can have a much longer definition: this one
+     is made taller than the screen, and it must scroll inside the card rather than spill
+     over the buttons. */
+  test('a card taller than a sideways phone scrolls inside itself', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await stock(page);
+    await page.locator('.dest[data-dest="study"]').click();
+    await page.locator('#fc-all').click();
+    await page.locator('#fc-go').click();
+    await page.locator('#fc-card').click();
+    await expect(page.locator('#fc-k')).toBeEnabled();
+    await page.waitForTimeout(450);
+    await page.locator('#fc-rev .def').evaluate(el => { el.textContent = el.textContent.repeat(8); });
+    const top  = await page.locator('.fc-top').boundingBox();
+    const card = await page.locator('#fc-card').boundingBox();
+    const word = await page.locator('#fc-card .fc-w').boundingBox();
+    expect(word.y, 'the word went off the top of the screen').toBeGreaterThanOrEqual(0);
+    expect(card.y, 'the card ran up under the count and Close')
+      .toBeGreaterThanOrEqual(top.y + top.height);
+    for (const id of ['#fc-a', '#fc-k']) {
+      const b = await page.locator(id).boundingBox();
+      expect(card.y + card.height, `the card covers ${id}`).toBeLessThanOrEqual(b.y);
+    }
+    expect(await page.locator('#fc-card').evaluate(c => c.scrollHeight > c.clientHeight),
+      'the long card does not scroll, so its end cannot be reached').toBe(true);
+  });
+
+  /* The sideways rule is for a short screen only. A tablet held sideways is also
+     landscape, and must keep its full-size word and its 210px corner buttons. */
+  test('a tablet held sideways keeps its own layout', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await stock(page);
+    await page.locator('.dest[data-dest="study"]').click();
+    await page.locator('#fc-all').click();
+    await page.locator('#fc-go').click();
+    await expect(page.locator('#fc-card .fc-w')).toHaveCSS('font-size', '46px');
+    expect((await page.locator('#fc-k').boundingBox()).width).toBe(210);
+  });
+
   /* Was: a swipe begun anywhere but the top of a card started a text selection instead. */
   test('a card can be thrown from its lower half', async ({ page }) => {
     await page.setViewportSize(DESKTOP);
