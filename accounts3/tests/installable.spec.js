@@ -6,6 +6,7 @@
  */
 import { test, expect } from '@playwright/test';
 import { readFileSync, existsSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 
 const at = p => fileURLToPath(new URL('../' + p, import.meta.url));
@@ -96,4 +97,74 @@ test('the service worker never serves the gateway console', () => {
     expect(isConsole({ pathname: p }), `${p} would be cached`).toBe(true);
   for (const p of ['/index.html', '/', '/packs/business.json', '/words.json'])
     expect(isConsole({ pathname: p }), `${p} would stop being cached`).toBe(false);
+});
+
+/* ---------- the worker, running ----------
+   Everything above reads sw.js; this runs it. The site is a small one of its own, because what is
+   tested is a publish, and the suite's server cannot change a file between two visits. It tells the
+   browser to keep things for ten minutes, as GitHub Pages does. */
+async function site() {
+  const now = { page: 'one', script: 'one', how: 'ok', asked: 0 }, held = [];
+  const server = createServer((req, res) => {
+    const path = new URL(req.url, 'http://x').pathname;
+    const send = (type, body, status = 200) => res.writeHead(status, { 'content-type': type, 'cache-control': 'max-age=600' }).end(body);
+    if (path === '/sw.js') return send('text/javascript', SW.replace(/https:\/\/cdn\.jsdelivr\.net[^']*/, '/vendor.js'));
+    if (path === '/') return send('text/html', `<!doctype html><title>${now.page}</title>`);
+    if (path === '/anam.js') {
+      now.asked++;
+      if (now.how === 'broken') return send('text/html', 'no', 503);
+      if (now.how === 'stuck') return held.push(res);
+      return send('text/javascript', `export const made = '${now.script}';`);
+    }
+    send('text/plain', 'not found', 404);
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  return { now, url: `http://127.0.0.1:${server.address().port}/`, close: () => new Promise(r => { server.close(r); server.closeAllConnections(); }) };
+}
+const script = page => page.evaluate(async () => (await import('/anam.js')).made);
+async function installed(page, s) {
+  await page.goto(s.url);
+  await page.evaluate(async () => {
+    const mine = new Promise(r => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
+    await navigator.serviceWorker.register('sw.js'); await mine;
+  });
+  await page.reload();
+  expect(await script(page)).toBe('one');
+  await expect.poll(() => page.evaluate(async () => !!await caches.match('/anam.js')), { message: 'not kept' }).toBe(true);
+}
+
+/* Fault: a fix to the video call was live, and the next call on every device still ran the old
+   code. The call's script is asked for only when a call starts, so "fresh on the next open" meant
+   fresh on the call after next. The page itself is still answered from the copy, at once. */
+test('a published script is used by the very next call', async ({ page }) => {
+  const s = await site();
+  try {
+    await installed(page, s);
+    Object.assign(s.now, { script: 'two', page: 'two' });
+    await page.reload();
+    expect(await page.title(), 'the page waited for the network').toBe('one');
+    expect(await script(page), 'the old script').toBe('two');
+  } finally { await s.close(); }
+});
+
+/* Faults: a script asked for from the network and nowhere else, so that a server that is down, or
+   slow, or gone takes the call with it; and an error page kept as if it were the script. */
+test('a script that cannot be fetched is the one kept', async ({ page }) => {
+  const s = await site();
+  try {
+    await installed(page, s);
+    Object.assign(s.now, { script: 'two' });
+    await page.reload();
+    expect(await script(page)).toBe('two');
+    const asked = s.now.asked;
+    s.now.how = 'broken'; await page.reload();
+    expect(await script(page), 'a server in trouble').toBe('two');
+    s.now.how = 'stuck'; await page.reload();
+    const t = Date.now();
+    expect(await script(page), 'a network that never answers').toBe('two');
+    expect(Date.now() - t).toBeLessThan(8000);
+    expect(s.now.asked, 'nobody asked the server').toBe(asked + 2);
+  } finally { await s.close(); }
+  await page.reload();
+  expect(await script(page), 'offline').toBe('two');
 });

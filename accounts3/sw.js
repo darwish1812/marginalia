@@ -14,12 +14,17 @@
  *     every time. A cached session or a cached row is a lie about somebody's account, and
  *     a cached 401 is worse.
  *
- * Strategy is stale-while-revalidate for everything it does handle: answer from the cache
+ * Strategy is stale-while-revalidate for everything it does handle but the scripts: answer from the cache
  * at once, fetch in the background, and keep what comes back for next time. That was
  * chosen over a version-named cache on purpose. This project has no build step and nobody
  * to remember to bump a number, so a cache keyed on a version would have gone stale the
  * first time somebody published without touching it — and stale forever, silently. This
  * way a publish reaches a reader on their next open, without anyone remembering anything.
+ *
+ * Our own scripts are the other way round: the network first, and the copy when it fails. Only a
+ * video call uses them, and they are asked for when it starts, so "fresh next time" meant fresh on
+ * the call after next. A fix to the call was live, and the next call on every device still had the
+ * fault. A call needs the network anyway, so there is little to wait for that it would not.
  */
 
 const CACHE = 'marginalia-shell';
@@ -56,6 +61,14 @@ const VENDOR = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
    of the providers, the switches and the budget, a version behind. It is also useless
    offline: every control on it is a call to the gateway. Always network. */
 const isConsole = url => /(^|\/)admin\.html$/.test(url.pathname);
+
+const isScript = url => /\.js$/.test(url.pathname);
+const SCRIPT_MS = 4000;      /* a network that has not answered by then is taken for none */
+
+/* Handed over with its ten minutes still on it, a script was used again by the browser after a
+   reload without this worker being asked at all. */
+const askAgain = res => new Response(res.body, { status: res.status, statusText: res.statusText,
+  headers: { 'content-type': res.headers.get('content-type') || '', 'cache-control': 'no-cache' } });
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
@@ -101,13 +114,21 @@ self.addEventListener('fetch', e => {
     const cache = await caches.open(CACHE);
     const hit = await cache.match(req, { ignoreSearch: true });
 
-    const live = fetch(req).then(res => {
+    /* no-cache: GitHub Pages lets a file be kept for ten minutes, and the browser's own copy would
+       be handed back here as if it had come from the network. */
+    const script = mine && isScript(url);
+    const live = fetch(req, script ? { cache: 'no-cache' } : {}).then(res => {
       /* An opaque response has status 0 and is still worth keeping — that is what a no-cors
          fetch of the vendor script looks like. A real error is not. */
       if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone()).catch(() => {});
       return res;
     }).catch(() => null);
 
+    if (script) {
+      const now = await (hit ? Promise.race([live, new Promise(r => setTimeout(r, SCRIPT_MS))]) : live);
+      const use = now && now.ok ? now : hit || now;
+      if (use) return askAgain(use);
+    }
     if (hit) return hit;                        // instant, and revalidating behind us
     const res = await live;
     if (res) return res;
