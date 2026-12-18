@@ -132,6 +132,28 @@ Logged with kind `face`. No limit on minutes is enforced yet.
 **Run `video-call.sql` before deploying this function or `enrich`.** Without its columns the
 two new settings cannot be saved, and the new kinds of log row are refused.
 
+## A video call run by Anam: `POST /aloud/call`
+
+`{face, cards: [{w, d, kind}]}` in, `{pass, name, seconds, notes}` out: a pass for one call, and
+for each card what Anam's person is to be told when its turn comes. Only the first is in the
+instructions the call begins with; the booklet (`anam.js`) hands over the others as it goes. `kind`
+is `meaning` or `name`, as for an answer. The key never leaves the server, and neither do the
+instructions.
+
+- 409 unless spoken tests are on, `video_by` is `anam`, and `video_for` lets this person in.
+  Under Anam that is administrators only, whatever `video_for` says, until there is a limit on
+  minutes.
+- 400 for more cards than the plan's minutes hold (`anam_length`), or a card that is not one.
+- An administrator may send `test: true` with one card, a `face` and a `voice`, whoever runs the
+  call; it ends by itself after a minute.
+- 502 when there is no Anam key, or Anam refuses, saying which.
+
+`POST /aloud/face` is 409 while Anam runs the call, and this is while the booklet does. Logged with
+kind `face`, like the other.
+
+**Run `anam-call.sql` before deploying this function or `enrich`.** Without its columns the call
+stays the booklet's, and choosing Anam is refused with the database's reason.
+
 ## Which provider speaks
 
 The one holding the **Voice** column in the console — the `speech` row of

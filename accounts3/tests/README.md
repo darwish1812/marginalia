@@ -47,7 +47,10 @@ account, **that half of the app is checked by hand or not at all.**
 The video call is tested with a stand-in for Simli's script (`tests/video.spec.js`, and the
 console's test call in `tests/admin.spec.js`): who is offered one, that it is always hung up,
 and that a face which fails never takes the test with it. How a face looks or sounds is not
-tested and cannot be. `npm run test:speak` covers the gateway's side with Deno, but only its
+tested and cannot be. A call that Anam runs has the same arrangement (`tests/anam.spec.js`): the
+stand-in is made to speak, mark and go, and what is checked is the place, the record and the
+screen. Whether Anam's person follows our instructions can only be heard in a real call.
+`npm run test:speak` covers the gateway's side with Deno, but only its
 pure parts; **the routes themselves have no automated test.**
 
 A test that fails with `ERR_NO_BUFFER_SPACE` has found a tired computer and not a fault: Windows

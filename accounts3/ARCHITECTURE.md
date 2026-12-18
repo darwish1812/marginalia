@@ -1448,7 +1448,7 @@ call with a voice model, and that design is gone. The entries it made wrong are 
   is what that was, and every edit to it could break the test.
 - **The same test as a video call (December 2026).** A fourth way of being asked. Two kinds of
   service were tried: one that sells a whole person, who listens and thinks and talks, and
-  one that only draws a face to fit sound it is given. The second was chosen (Simli), though
+  one that only draws a face to fit sound it is given. The second was chosen first (Simli), though
   the first looked better, because the first is the live call again: a model deciding when to
   speak, with a face on it. So the voice is OpenAI's, the words are the booklet's, and the face
   adds nothing to what can go wrong but its own absence. If it does not arrive, or drops out,
@@ -1474,6 +1474,47 @@ call with a voice model, and that design is gone. The entries it made wrong are 
     with the real OpenAI and Simli: a whole test of two words in each form, and a test call
     from the console. The face began in about five seconds. **Not verified:** a real phone;
     how well the lips match, or how it sounds, which needs a person; and what a call costs.
+- **Or the call is run by Anam (December 2026).** The first kind of service after all, as a
+  second choice beside the booklet's and not instead of it: `app_config.video_by`, *Who runs the
+  call* in the console. The administrator tried one on a page of its own and found it far more
+  like a person, which is what had been missed. The objection to it stands: a model decides when
+  to speak and whether an answer is right. What changed is how much of the test is still ours.
+  - *The booklet keeps the place.* Anam's person may ask, listen, judge and talk. Which word it
+    is, the hint, the record and the end are in `anam.js`, reached by two tools, `give_hint` and
+    `mark_word`. The words come one at a time, so one cannot be given away before its turn; a mark
+    for any other word is refused; a right answer after a hint is never recorded as right first
+    time.
+  - *The answer comes with the mark.* In the first call a person made she told them what "blunt"
+    means, never marked it, and asked them to explain it again, and the word was lost. The answer
+    is now given to her by `mark_word` itself. She still has it in her notes, because she has to
+    judge; if she says it unmarked she is asked once for the mark, and then the word is missed.
+    That last part has only been seen working with a stand-in: the real calls since have not
+    needed it.
+  - *The instructions stay on the server* (`speak/anam.ts`, `POST /aloud/call`), with the key.
+    The page sends its cards and gets back a pass and what she is to be told about each.
+  - *It costs the reader's privacy something, and they are told.* Anam gets the sound of their
+    voice and the words of the test. We ask it to keep no recording and no transcript. The notice
+    is read once, apart from the other call's, and says what happens if the call is lost, because
+    the voice then goes to OpenAI instead.
+  - *If the call does not come, or drops,* the spoken test takes over at the same word, in the
+    reader's own voice, with the button to hold. What was marked stays marked and a hint already
+    had still counts. The call is given a copy of the microphone for this, so that hanging up does
+    not close the one the test needs.
+  - *Minutes decide the words.* Anam's plan ends a call after 3, 5 or 10 minutes, so a call takes
+    3, 5 or 8 words (`_shared/anam.ts`). Three took about a minute and a half. Five and eight are
+    worked out from that and have not been timed.
+  - ***Everyone* is refused while Anam runs the call,** by the console, the gateway and the
+    database, until there is a limit on minutes. Choosing Anam while it was for everyone leaves
+    it for the administrator.
+  - *Each way keeps its own face, voice and test call,* so one that works says nothing about the
+    other and going back loses nothing. Anam's pictures are kept here (`faces/`), because the
+    addresses it gives for them stop working.
+  - *What was seen working:* the booklet, with the real Anam and recorded answers: three words, a
+    wrong answer, a hint, an answer in two pieces, muted straight after an answer, the goodbye and
+    the hanging up, in 1:15. And one test call from the console. Anam accepted all eight faces
+    with their voices, and all three manners. **Not verified:** a real phone; anybody talking over
+    her; the other seven faces and *Playful* as they look and sound; a call of five or eight
+    words; and what a call costs.
 
 - **The browser talks to OpenAI directly, over WebRTC.** *Replaced: no call; each answer is a recording sent to `speak`.* Audio both ways through an Edge
   Function would be a long-lived relay the platform is not built for. Instead `speak`'s
@@ -1705,7 +1746,8 @@ role, which exists only inside an Edge Function:
 `tts-voice.sql` holds `tts_log` — what each synthesis cost and whether it
 worked. No policies, same reasoning. `aloud.sql` gives it a `kind`, `read` or `aloud`, so the
 day's spoken tests can be counted apart from words read out; `video-call.sql` adds `line`, a
-line the test wrote for itself, and `face`, a video call begun.
+line the test wrote for itself, and `face`, a video call begun (`voice` says whose, and starts
+with *Anam* when Anam runs it). `anam-call.sql` adds no kind, only settings.
 
 **Edge functions.** Three, each deployed separately:
 
@@ -1716,7 +1758,8 @@ line the test wrote for itself, and `face`, a video call begun.
 | `speak` | `POST /` — audio for a word or a sentence: streamed bare PCM from a Realtime model, at the reader's `rate`; MP3 from an `/audio/speech` one | any reader |
 | | `POST /aloud/answer` — one spoken answer, written down and judged against its card | any reader |
 | | `POST /aloud/line` — one line of talk for a spoken test, in its manner; empty when there is none to be had | any reader |
-| | `POST /aloud/face` — a pass for one video call | any reader; an administrator's test call while it is off |
+| | `POST /aloud/face` — a pass for one video call the booklet runs | any reader; an administrator's test call while it is off |
+| | `POST /aloud/call` — a pass for one Anam runs, and what its person is told of each word | administrators, until there is a limit on minutes |
 | | `POST /test` — the same as `POST /`, and marks the voice tested | administrators |
 | `delete-account` | the one irreversible thing a reader can do to themselves | the reader |
 
