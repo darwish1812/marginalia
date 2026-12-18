@@ -16,9 +16,13 @@ const JOIN_MS = 15000;          /* a call that has not begun by now is not going
 /* Hair that stands high pushes the mouth down, and a wide picture ended above it. */
 export const placeOf = name => ({Ruby: '45%', Sara: '33%'})[name] || '12%';
 
+/* Simli refuses with a sentence, or with nothing, and not with an Error. Passed on as it came,
+   the console told its administrator "That call did not work — undefined" about a bad key. */
+const worded = e => typeof e === 'string' ? e : String(e && (e.message || e.reason) || '');
+
 /* `drop` runs once, if the picture goes by itself: the minutes ran out, the line broke. */
 export async function joinCall({pass, video, audio, drop}){
-  let talking = null, over = false, up = false;
+  let talking = null, over = false, up = false, why = '';
   const client = new SimliClient(pass, video, audio, null, LogLevel.ERROR);
   const hangUp = ()=>{
     if(over) return; over = true;
@@ -28,12 +32,12 @@ export async function joinCall({pass, video, audio, drop}){
   const dropped = ()=>{ if(over) return; const was = up; hangUp(); if(was && drop) drop(); };
   client.on('speaking', ()=>{ if(talking) talking.began(); });
   client.on('silent', ()=>{ if(talking) talking.quiet(); });
-  client.on('stop', dropped); client.on('error', dropped);
+  client.on('stop', dropped); client.on('error', e=>{ why = why || worded(e); dropped(); });
   let slow;
   try{
     await Promise.race([client.start(), new Promise((_, no)=>{ slow = setTimeout(()=>no(new Error('the call did not begin')), JOIN_MS); })]);
     if(over) throw new Error('the call was refused');
-  }catch(e){ hangUp(); throw e; }
+  }catch(e){ hangUp(); throw new Error(worded(e) || why || 'Simli refused the call'); }
   finally{ clearTimeout(slow); }
   up = true;
 

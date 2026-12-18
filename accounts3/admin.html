@@ -232,6 +232,40 @@
     .tester input{max-width:none}
   }
 
+  /* ---- the manner, and the video call ----
+     A choice that is made once and saved as it is made, so it sits in the row and shows what it
+     is set to. Three answers to "who can make a call" side by side, not a switch and a menu:
+     "only me" is how it is tried before readers see it. */
+  .jobrow .acts .pickone{display:flex; align-items:center; gap:8px; margin:0; font-size:12px; color:var(--dim); text-transform:none; letter-spacing:0}
+  .jobrow .acts .pickone select{width:auto}
+  .seg{display:flex; border:1px solid var(--rule); border-radius:6px; overflow:hidden}
+  .seg button{border:0; border-radius:0; padding:9px 12px}
+  .seg button + button{border-left:1px solid var(--rule)}
+  .seg button[aria-checked="true"]{background:var(--night-3); color:var(--paper)}
+  .seg button[aria-checked="true"].on{background:rgba(63,154,133,.2); color:var(--verd)}
+  .seg button:focus-visible{outline:2px solid var(--ochre); outline-offset:-2px}
+  .callset{display:grid; grid-template-columns:200px minmax(0,1fr); gap:20px; align-items:start}
+  .callset .pic{position:relative; border-radius:10px; overflow:hidden; background:var(--night-3); aspect-ratio:4/5}
+  .callset .pic img, .callset .pic video{display:block; width:100%; height:100%; object-fit:cover; object-position:50% var(--y,12%)}
+  .callset .pic video{position:absolute; inset:0; visibility:hidden}
+  .callset .pic.live video{visibility:visible}
+  .callset .pic.live{box-shadow:0 0 0 2px var(--verd)}
+  .callset .pic span{position:absolute; left:0; right:0; bottom:0; padding:22px 10px 9px; font-size:12px; line-height:1.4;
+     background:linear-gradient(transparent, rgba(20,22,52,.9) 45%)}
+  .faces{display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:8px; margin:0 0 14px}
+  .faces button{padding:0; border-radius:8px; overflow:hidden; letter-spacing:0; text-transform:none; font-weight:500; font-size:11.5px; display:block}
+  .faces img{display:block; width:100%; aspect-ratio:1; object-fit:cover; object-position:50% 10%; background:var(--night-3)}
+  .faces span{display:block; padding:6px 2px 7px; text-align:center}
+  .faces button[aria-checked="true"]{border-color:var(--verd); color:var(--paper); box-shadow:inset 0 0 0 1px var(--verd)}
+  .callset select{max-width:280px}
+  /* eight in one line, or two fours: never one left alone */
+  @media(max-width:800px){ .faces{grid-template-columns:repeat(4,minmax(0,1fr))} }
+  @media(max-width:640px){
+    .faces{grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px}
+    .callset{grid-template-columns:1fr; gap:14px} .callset .pic{width:150px}
+    .seg button{padding:11px 12px}
+  }
+
   .modelfield{display:flex; gap:8px; align-items:stretch}
   .modelfield input{flex:1}
   .modelfield button{padding:8px 12px}
@@ -338,6 +372,7 @@ on conflict do nothing;</div>
               <option value="groq">Groq</option>
               <option value="deepseek">DeepSeek</option>
               <option value="openrouter">OpenRouter</option>
+              <option value="simli">Simli — the face</option>
               <option value="lmstudio">LM Studio (local)</option>
               <option value="custom">Custom…</option>
             </select>
@@ -345,13 +380,13 @@ on conflict do nothing;</div>
           <div><label for="pname">Name</label>
             <input id="pname" readonly tabindex="-1"></div>
           <!-- The body shape is a property of the preset, not a decision: 'openai' covers
-               every provider here except Anthropic, and choosing wrongly only produces a
-               reply the page cannot read. Carried, not asked for. -->
+               every provider here except Anthropic and Simli, and choosing wrongly only
+               produces a reply the page cannot read. Carried, not asked for. -->
           <input type="hidden" id="adapter" value="openai">
         </div>
         <div style="margin-top:12px"><label for="endpoint">Endpoint</label><input id="endpoint"></div>
         <div class="grid" style="margin-top:12px">
-          <div><label for="model">Model <span style="color:var(--dimmer)">— for the words</span></label>
+          <div id="modelbox"><label for="model">Model <span style="color:var(--dimmer)">— for the words</span></label>
             <div class="modelfield">
               <input id="model" autocomplete="off">
               <button id="fetchmodels">Fetch</button>
@@ -362,7 +397,7 @@ on conflict do nothing;</div>
           <!-- Blank is meaningful: it is how the table knows not to offer this provider the
                voice. The same catalogue fills both lists; which half of it counts as usable
                is the only difference between them. -->
-          <div><label for="voicemodel">Voice model <span style="color:var(--dimmer)">— blank if it cannot speak</span></label>
+          <div id="voicebox"><label for="voicemodel">Voice model <span style="color:var(--dimmer)">— blank if it cannot speak</span></label>
             <div class="modelfield">
               <input id="voicemodel" autocomplete="off" placeholder="none">
               <button id="fetchvoices">Fetch</button>
@@ -458,7 +493,53 @@ on conflict do nothing;</div>
             <p class="note" id="aloudnote"></p>
           </div>
           <div class="acts">
+            <label class="pickone">Manner <select id="aloudmanner">
+              <option value="warm">Warm</option>
+              <option value="playful">Playful</option>
+              <option value="strict">Strict</option>
+            </select></label>
             <button class="switch" id="aloudtoggle">Enable</button>
+          </div>
+        </div>
+
+        <!-- The spoken test with a face on it. Its manner is the test's, on the row above; the
+             face and its voice are its own. The set-up unfolds under the row like the voice's
+             test, and the press that spends money is the one inside it. -->
+        <div class="jobrow" id="videorow">
+          <div class="jobname">
+            <span class="what">Video call</span>
+            <span class="state off" id="videostate">Off</span>
+          </div>
+          <div class="by">
+            <div id="videoby"></div>
+            <p class="note" id="videonote"></p>
+          </div>
+          <div class="acts">
+            <button id="videoset" aria-expanded="false" aria-controls="videopanel">Set up</button>
+            <div class="seg" id="videofor" role="radiogroup" aria-label="Who can make a video call">
+              <button role="radio" data-for="off">Off</button>
+              <button role="radio" data-for="me">Only me</button>
+              <button role="radio" data-for="all">Everyone</button>
+            </div>
+          </div>
+          <div class="tester" id="videopanel" hidden>
+            <div class="callset">
+              <div class="pic" id="videopic"><img alt="" referrerpolicy="no-referrer">
+                <video playsinline autoplay></video><audio autoplay></audio>
+                <span id="videosays" hidden></span></div>
+              <div>
+                <label id="videofl">Face</label>
+                <div class="faces" id="videofaces" role="radiogroup" aria-labelledby="videofl"></div>
+                <label for="videovoice">Voice</label>
+                <select id="videovoice"></select>
+                <p class="note" id="videosetnote"></p>
+                <div class="row" style="margin-top:12px">
+                  <button class="go" id="videocall">Call</button>
+                  <button id="videokeep" hidden>Keep these</button>
+                  <button id="videoclose">Close</button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -632,6 +713,7 @@ const PRESETS = {
   groq:       {adapter:'openai',    endpoint:'https://api.groq.com/openai/v1/chat/completions', model:'llama-3.3-70b-versatile'},
   deepseek:   {adapter:'openai',    endpoint:'https://api.deepseek.com/chat/completions',    model:'deepseek-chat'},
   openrouter: {adapter:'openai',    endpoint:'https://openrouter.ai/api/v1/chat/completions', model:''},
+  simli:      {adapter:'simli',     endpoint:'https://api.simli.ai',                         model:''},
   lmstudio:   {adapter:'openai',    endpoint:'http://localhost:11434/v1/chat/completions',  model:''}
 };
 
@@ -826,6 +908,13 @@ function paint(d){
    editing one provider into another left the secret attached to a row id that never changed,
    so a key issued for one endpoint quietly became the key for the next one. Identity per
    provider is what makes switching safe, and it is what lets Delete and Forget key exist. */
+function provKey(p, hasKey, local){
+  return '<td>'+(hasKey
+      ? '<span class="keyset">•••• '+esc(p.key_last4||'????')+'</span>'
+      : '<span class="keynone">'+(local?'none needed':'none set')+'</span>')+'</td>'
+    + '<td class="acts"><button class="mini" data-edit="'+p.id+'">Edit</button> '
+    + '<button class="mini danger" data-del="'+p.id+'">Delete</button></td>';
+}
 function paintProviders(d){
   const tcap = capOf(d,'translate'), scap = capOf(d,'speech');
   const rows = (d.providers||[]).map(p=>{
@@ -834,6 +923,12 @@ function paintProviders(d){
     const isVoice = scap.provider_id === p.id;
     const inUse   = isText || isVoice;
     const local  = isLocal(p.endpoint);
+    /* neither job is its to hold, so it is offered neither dot */
+    const face   = p.adapter === 'simli';
+    if(face) return '<tr class="using"><td class="job"></td><td class="job"></td>'
+      + '<td><div class="pname">'+esc(p.name||'Simli')+'</div><div class="pend">'+esc(p.endpoint||'')+'</div></td>'
+      + '<td><div class="mdl"><span class="lbl">Face</span><span class="live">for video calls</span></div></td>'
+      + provKey(p, hasKey, local) + '</tr>';
     return '<tr'+(inUse?' class="using"':'')+'>'
       /* A provider with no voice model cannot be given the voice, so the dot is not offered
          rather than offered and refused — the function turns the choice down anyway, and a
@@ -854,12 +949,7 @@ function paintProviders(d){
         + '<div class="mdl"><span class="lbl">Voice</span>'
         + (p.voice_model ? '<span class="'+(isVoice?'live':'idle')+'">'+esc(p.voice_model)+'</span>'
                          : '<span class="none">none</span>')+'</div></td>'
-      + '<td>'+(hasKey
-          ? '<span class="keyset">•••• '+esc(p.key_last4||'????')+'</span>'
-          : '<span class="keynone">'+(local?'none needed':'none set')+'</span>')+'</td>'
-      + '<td class="acts"><button class="mini" data-edit="'+p.id+'">Edit</button> '
-        + '<button class="mini danger" data-del="'+p.id+'">Delete</button></td>'
-      + '</tr>';
+      + provKey(p, hasKey, local) + '</tr>';
   });
   $('provrows').innerHTML = rows.join('') ||
     '<tr><td colspan="6" style="color:var(--dim); font-size:12.5px">'
@@ -879,7 +969,7 @@ function presetKeyFor(prov){
 
 const presetLabel = v => {
   const o = Array.from($('preset').options).find(o => o.value === v);
-  return o ? o.textContent.replace(/…$/,'') : '';
+  return o ? o.textContent.replace(/…$| — .*$/,'') : '';
 };
 const hostOf = u => { try{ return new URL(u).hostname; }catch(_){ return ''; } };
 
@@ -888,6 +978,14 @@ const hostOf = u => { try{ return new URL(u).hostname; }catch(_){ return ''; } }
 function syncName(){
   const v = $('preset').value;
   $('pname').value = (v && PRESETS[v]) ? presetLabel(v) : (hostOf($('endpoint').value) || 'custom');
+}
+
+/* Simli draws a face. It has no model for words and none for the voice, and two empty boxes
+   asking for one would read as something left undone. */
+function syncFaceBox(){
+  const face = $('adapter').value === 'simli';
+  $('modelbox').hidden = $('voicebox').hidden = face;
+  if(face) $('model').value = $('voicemodel').value = '';
 }
 
 /* Only ever useful against a model on this machine. On a remote provider the button cannot
@@ -1104,6 +1202,7 @@ function openEditor(prov){
   say('voicenote','');
   syncKeyField();
   syncFetchButton();
+  syncFaceBox();
   syncDevBox();
   $('editor').hidden = false;
   $('endpoint').focus();
@@ -1141,7 +1240,8 @@ $('provrows').addEventListener('click', async e=>{
     if(!confirm('Delete ' + (prov.name || 'this provider')
               + '? Its API key is deleted with it and cannot be recovered.'
               + (inUse ? '\n\nIt is the one in use, so enrichment will be switched off '
-                       + 'until you choose another.' : ''))) return;
+                       + 'until you choose another.' : '')
+              + (prov.adapter === 'simli' ? '\n\nVideo calls will be switched off.' : ''))) return;
     say('msg','Deleting…');
     try{
       await api('/admin/provider/delete', {method:'POST', body: JSON.stringify({id})});
@@ -1183,7 +1283,8 @@ $('saveprov').addEventListener('click', async ()=>{
 
 $('forgetkey').addEventListener('click', async ()=>{
   if(EDITING === 'new' || EDITING === null) return;
-  if(!confirm('Forget this key? The provider stays; the key is gone and cannot be recovered.')) return;
+  if(!confirm('Forget this key? The provider stays; the key is gone and cannot be recovered.'
+             + ($('adapter').value === 'simli' ? ' Video calls will be switched off.' : ''))) return;
   const keep = EDITING;
   say('msg','Forgetting…');
   try{
@@ -1208,6 +1309,7 @@ $('preset').addEventListener('change', ()=>{
     $('adapter').value = 'openai';
   }
   syncName();
+  syncFaceBox();
   syncDevBox();
   syncKeyField();
   syncFetchButton();
@@ -1220,6 +1322,7 @@ $('endpoint').addEventListener('input', ()=>{
      presetKeyFor({endpoint:$('endpoint').value, adapter:$('adapter').value}) === 'custom')
     $('preset').value = 'custom';
   syncName();
+  syncFaceBox();
   syncDevBox();
   syncKeyField();
   syncFetchButton();
@@ -1271,6 +1374,7 @@ function paintVoice(c){
   if(missing.length) showTester(false);
 
   paintAloud(c, prov, missing);
+  paintVideo(c, prov);
 
   paintJob('tts', {
     on: !!c.tts_enabled,
@@ -1314,7 +1418,22 @@ function paintAloud(c, prov, voiceMissing){
       : on ? 'Readers can take a spoken test from Study.'
       : 'Off — Study does not offer a spoken test.',
   });
+  $('aloudmanner').value = c.aloud_manner || 'warm';
 }
+/* Saved as it is chosen, like the dots in the providers table: one field, nothing beside it
+   waiting to be saved. The video call has the same manner, because it is the same test. */
+$('aloudmanner').addEventListener('change', async e=>{
+  const sel = e.target, manner = sel.value, name = sel.selectedOptions[0].textContent;
+  sel.disabled = true;
+  try{
+    await api('/admin/config', {method:'POST', body: JSON.stringify({config:{aloud_manner: manner}})});
+    await refresh();
+    say('aloudnote', name + ' from the next test.', 'ok');
+  }catch(err){
+    await refresh().catch(()=>{});
+    say('aloudnote', 'Could not change that — '+err.message, 'bad');
+  }finally{ sel.disabled = false; }
+});
 $('aloudtoggle').addEventListener('click', async ()=>{
   const c = (STATE && STATE.config) || {};
   const want = c.aloud_enabled !== true;
@@ -1329,6 +1448,160 @@ $('aloudtoggle').addEventListener('click', async ()=>{
     say('aloudnote','Could not change that — '+e.message,'bad');
     btn.textContent = label;
   }finally{ btn.disabled = false; }
+});
+
+/* ---------- the video call ----------
+   The eight faces chosen for the test, each with a voice that suits it: a man does not speak as
+   Anna because Anna was there first. The pictures are Simli's own; if one does not load its name
+   is still under it. The gateway holds the same eight (_shared/company.ts) and takes a name. */
+const FACES = [
+  ['Anna','14c60d62-6ebf-424d-b626-1f4f91c33b04','uAjaxIJYpO4Yh4L-','3a61ea8ac6e34969aae492929d05c712','marin'],
+  ['Sara','f735e62c-dce7-4c0b-8e85-1c7e21774c45','C8pXSe7OQG-XmRnX','14631b8af04fe35a21b03d9dc0793bf2','sage'],
+  ['Mei','084479bf-de7c-4df0-8d9c-5484193ecd27','C8pXSe7OQG-XmRnX','ba66347482d8a672df32fdebed298379','coral'],
+  ['Zahra','a6d08e06-038a-4b32-84ae-b02e0f0f1140','8559oSRutzisF8Ox','020da333e4472d46411c35c3959eae34','marin'],
+  ['Ruby','8ef039c1-06d7-4ea7-b01c-6b620c755a92','8559oSRutzisF8Ox','22567f63f7ce1d8a185367b47bff3cf9','coral'],
+  ['Lukas','a36d66df-a23d-4569-996b-d0e990019857','C8pXSe7OQG-XmRnX','6501b9b0d441a5a11e7cca6106a085ad','cedar'],
+  ['Hank','9fcd5739-bf66-49a5-b525-d02d7f0bc2fc','8559oSRutzisF8Ox','03da8ece8d4ed9a5de9e7f01e1401910','ash'],
+  ['Ethan','20cfe7d7-cfd7-43ee-9301-72a7c7056eaf','C8pXSe7OQG-XmRnX','a6e590f64dd1cbac3393c7045fcc5d63','echo']
+].map(([name, id, n, s, voice])=>({name, voice,
+  pic: `https://mintcdn.com/simli/${n}/images/trinity2/${id}.jpg?fit=max&auto=format&n=${n}&q=85&s=${s}`}));
+const faceNamed = n => FACES.find(f=>f.name === n) || FACES[0];
+const voiceName = v => v[0].toUpperCase() + v.slice(1);
+
+let videoPick = null;      /* what is being looked at in the panel, kept or not */
+let videoNeeds = [];       /* what a call is waiting for, as last painted */
+let videoCall = null;      /* the test call under way */
+const videoKept = ()=>{ const c = STATE.config;
+  return {face: faceNamed(c.video_face).name, voice: TTS_VOICES.includes(c.video_voice) ? c.video_voice : faceNamed(c.video_face).voice}; };
+const videoChanged = ()=>{ const k = videoKept(); return videoPick.face !== k.face || videoPick.voice !== k.voice; };
+
+$('videofaces').innerHTML = FACES.map(f=>`<button role="radio" data-face="${f.name}"><img src="${f.pic}" alt="" referrerpolicy="no-referrer"><span>${f.name}</span></button>`).join('');
+$('videovoice').innerHTML = TTS_VOICES.map(v=>`<option value="${v}">${voiceName(v)}</option>`).join('');
+
+function paintVideo(c, prov){
+  const m = videoNeeds = [], simli = (STATE.providers||[]).find(p=>p.adapter === 'simli');
+  if(!simli || !(STATE.keys||[]).some(k=>k.provider_id === simli.id)) m.push('a Simli key, under Providers');
+  if(c.aloud_enabled !== true || aloudNeeds.length) m.push('spoken tests on and working');
+  else if(!/realtime/i.test(prov && prov.voice_model || '')) m.push('a Realtime voice model, which is what moves the face');
+  const who = c.video_for || 'off', on = who !== 'off' && !m.length, k = videoKept();
+  $('videostate').textContent = on ? 'On' : 'Off';
+  $('videostate').className = 'state ' + (on ? 'on' : 'off');
+  $('videoby').innerHTML = `Asked by <b>${esc(k.face)}</b> · ${voiceName(k.voice)}`;
+  say('videonote', m.length ? (who !== 'off' ? 'Nobody can call now. ' : '') + 'Still needed: ' + m.join(', ')
+    : who === 'all' ? 'Every reader can make a video call from Study. There is no limit on minutes yet.'
+    : who === 'me' ? 'Only you see it in Study. Readers do not.'
+    : c.video_tested_at ? 'Off — Study does not offer a video call.'
+    : 'Off, and never tested — make one test call first.', m.length ? 'warn' : '');
+  $('videofor').querySelectorAll('[data-for]').forEach(b=>{
+    const me = b.dataset.for === who;
+    b.setAttribute('aria-checked', me); b.tabIndex = me ? 0 : -1; b.classList.toggle('on', me && on);
+    b.disabled = m.length > 0 && b.dataset.for !== 'off' && !me;
+  });
+  if(!videoPick || $('videopanel').hidden) videoPick = k;
+  paintVideoPick();
+}
+function paintVideoPick(){
+  const f = faceNamed(videoPick.face), img = $('videopic').querySelector('img'), busy = !!videoCall;
+  if(img.getAttribute('src') !== f.pic) img.src = f.pic;
+  img.alt = f.name;
+  $('videovoice').value = videoPick.voice;
+  $('videofaces').querySelectorAll('[data-face]').forEach(b=>{
+    const on = b.dataset.face === videoPick.face; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
+  $('videokeep').hidden = !videoChanged();
+  /* The faces can be looked at before there is a key; only the call needs one. */
+  $('videocall').disabled = videoNeeds.length > 0 || busy;
+  $('videocall').textContent = busy ? 'Calling…' : 'Call ' + f.name;
+  if(!busy) say('videosetnote', videoNeeds.length ? 'To call, still needed: ' + videoNeeds.join(', ')
+    : videoChanged() ? 'Not kept yet. Make a call to hear the difference, then keep these or close.'
+    : 'A test call is about ten seconds of Simli time.', videoNeeds.length ? 'warn' : '');
+}
+function videoHangUp(){
+  const me = videoCall; videoCall = null;
+  if(me && me.call) me.call.hangUp();
+  $('videopic').classList.remove('live'); $('videosays').hidden = true;
+}
+function showVideo(open){
+  if(!open){ videoHangUp(); videoPick = videoKept(); }
+  $('videopanel').hidden = !open;
+  $('videoset').setAttribute('aria-expanded', open);
+  $('videoset').textContent = open ? 'Hide set-up' : 'Set up';
+  paintVideoPick();
+}
+$('videoset').addEventListener('click', ()=> showVideo($('videopanel').hidden));
+$('videoclose').addEventListener('click', ()=> showVideo(false));
+addEventListener('pagehide', videoHangUp);
+
+/* One call, the whole path a reader's goes down: the pass, the face, the voice in the test's
+   manner, and the face saying it. It is marked as having worked only once the face has said all
+   of it, because that is the thing nobody has seen until now. */
+$('videocall').addEventListener('click', async ()=>{
+  const me = videoCall = {call:null}, p = {...videoPick}, past = ()=> videoCall !== me;
+  const words = `Hello, I’m ${p.face}. Ready when you are. What does “fealty” mean?`;
+  paintVideoPick(); say('videosetnote', 'Calling ' + p.face + '…');
+  const ask = async (path, body)=>{
+    const r = await fetch(FN_SPK + path, {method:'POST', body: JSON.stringify(body),
+      headers:{'Content-Type':'application/json', Authorization:'Bearer ' + await token()}});
+    if(!r.ok){ const j = await r.json().catch(()=>null); throw new Error(j && j.error || 'the gateway answered ' + r.status); }
+    return r;
+  };
+  try{
+    const [face, got] = await Promise.all([import('./face.js'), ask('/aloud/face', {test:true, face:p.face}).then(r=>r.json())]);
+    if(past()) return;
+    const pic = $('videopic'); pic.style.setProperty('--y', face.placeOf(p.face));
+    let lost; const gone = new Promise((_, no)=>{ lost = ()=>no(new Error('the picture dropped out')); }); gone.catch(()=>{});
+    const call = await face.joinCall({pass: got.pass, video: pic.querySelector('video'), audio: pic.querySelector('audio'), drop: lost});
+    if(past()) return call.hangUp();
+    me.call = call; pic.classList.add('live');
+    const r = await ask('/', {text: words, voice: p.voice, rate: 1, stream: true, for: 'aloud'});
+    if(past()) return;
+    $('videosays').textContent = words; $('videosays').hidden = false;
+    say('videosetnote', p.face + ' is speaking.');
+    await Promise.race([call.say(r.body.getReader()), gone]);
+    if(past()) return;
+    const first = !STATE.config.video_tested_at;
+    videoHangUp();
+    await api('/admin/config', {method:'POST', body: JSON.stringify({video_tested:true})});
+    await refresh();
+    say('videosetnote', p.face + ' answered.' + (videoChanged() ? ' Keep these if you like them.' : first ? ' You can now choose who can make a call.' : ''), 'ok');
+  }catch(e){
+    if(past() && videoCall) return;
+    videoHangUp(); paintVideoPick();
+    say('videosetnote', 'That call did not work — ' + e.message, 'bad');
+  }
+});
+
+/* A call in progress belongs to the face it began with, so changing anything ends it. */
+function videoChoose(o){ videoHangUp(); Object.assign(videoPick, o); paintVideoPick(); }
+const videoFace = n =>{ if(n !== videoPick.face) videoChoose({face:n, voice: faceNamed(n).voice}); };
+$('videofaces').addEventListener('click', e=>{ const b = e.target.closest('[data-face]'); if(b) videoFace(b.dataset.face); });
+$('videovoice').addEventListener('change', e=> videoChoose({voice: e.target.value}));
+$('videokeep').addEventListener('click', async ()=>{
+  const p = {...videoPick}, btn = $('videokeep'); btn.disabled = true;
+  try{
+    await api('/admin/config', {method:'POST', body: JSON.stringify({config:{video_face:p.face, video_voice:p.voice}})});
+    await refresh();
+    say('videosetnote', `Kept. The next call is with ${p.face}.`, 'ok');
+  }catch(e){ say('videosetnote', 'Could not keep them — '+e.message, 'bad'); }
+  finally{ btn.disabled = false; }
+});
+$('videofor').addEventListener('click', async e=>{
+  const b = e.target.closest('[data-for]'), c = STATE.config;
+  if(!b || b.dataset.for === (c.video_for || 'off')) return;
+  if(b.dataset.for !== 'off' && !c.video_tested_at){ showVideo(true); return say('videonote', 'Make one test call first.', 'warn'); }
+  try{
+    await api('/admin/config', {method:'POST', body: JSON.stringify({config:{video_for: b.dataset.for}})});
+    await refresh();
+    $('videofor').querySelector('[aria-checked="true"]').focus({preventScroll:true});
+  }catch(err){ say('videonote', 'Could not change that — '+err.message, 'bad'); }
+});
+/* Arrows move within a group, as in any set of radio buttons. On the faces they choose, which
+   costs nothing; on who can call they only move, because that one is live as it is pressed. */
+$('videorow').addEventListener('keydown', e=>{
+  const d = {ArrowRight:1, ArrowDown:1, ArrowLeft:-1, ArrowUp:-1}[e.key], g = e.target.closest('[role="radiogroup"]');
+  if(!d || !g) return;
+  e.preventDefault();
+  const l = [...g.children].filter(b=>!b.disabled), n = l[(l.indexOf(e.target) + d + l.length) % l.length];
+  n.focus(); if(n.dataset.face) videoFace(n.dataset.face);
 });
 
 /* The WAV header the gateway used to write, for the bare sound a Realtime voice now streams. */

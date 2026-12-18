@@ -90,7 +90,7 @@ test('no bare .job rule exists to collide with the table', () => {
 test('what is on shows one row per job, aligned', async ({ page }) => {
   await console_(page);
 
-  await expect(page.locator('.jobrow')).toHaveCount(3);
+  await expect(page.locator('.jobrow')).toHaveCount(4);
   await expect(page.locator('#aloudstate')).toHaveText('Off');
   await expect(page.locator('#textstate')).toHaveText('On');
   await expect(page.locator('#ttsstate')).toHaveText('Off');
@@ -390,4 +390,220 @@ test('test voice plays a streamed word whole and says how soon a reader would he
   expect(r.size).toBe(44 + 4);
   expect(r.note).toContain('Readers would hear it after');
   expect(r.note).toContain('ours 0.3 s, the voice 0.4 s');
+});
+
+/* ---- the video call and the test's manner ----
+   Driven against a pretend gateway that keeps what it is sent, so a setting that looks saved and
+   was not shows up as one. Simli's script is a stand-in, as in video.spec.js: a call here costs
+   nothing and proves nothing about how a face looks. */
+const FAKE_SIMLI = `
+export const LogLevel = { ERROR: 3 };
+export class SimliClient {
+  constructor(pass) { this.pass = pass; this.h = {}; this.stopped = 0; this.sent = 0; (window.__calls ||= []).push(this); }
+  on(k, f) { (this.h[k] ||= []).push(f); }
+  emit(k) { (this.h[k] || []).forEach(f => f()); }
+  async start() { if ('__join' in window) { if (window.__join.said) this.h.error?.forEach(f => f(window.__join.said)); throw window.__join.thrown; } }
+  sendAudioData(b) { this.sent += b.length; if (!this.on1) { this.on1 = 1; setTimeout(() => this.emit('speaking'), 5); } clearTimeout(this.q); this.q = setTimeout(() => this.emit('silent'), window.__quiet || 40); }
+  async stop() { this.stopped++; }
+}`;
+const SIMLI = { id: 9, name: 'Simli', adapter: 'simli', endpoint: 'https://api.simli.ai', model: '', voice_model: '', key_last4: 'face' };
+async function videoConsole(page, change = () => {}, speak = {}) {
+  const s = JSON.parse(JSON.stringify(STATE));
+  s.providers[2].voice_model = 'gpt-realtime-2.1-mini';
+  s.providers.push({ ...SIMLI }); s.keys.push({ provider_id: 9 });
+  Object.assign(s.config, { tts_tested_at: '2026-12-08T08:52:00Z', aloud_enabled: true, aloud_manner: 'warm',
+    video_for: 'off', video_face: 'Anna', video_voice: 'marin', video_tested_at: null });
+  change(s);
+  const asked = [];
+  await page.route('https://cdn.jsdelivr.net/npm/simli-client**', r => r.fulfill({ contentType: 'text/javascript', body: FAKE_SIMLI }));
+  await page.route('https://mintcdn.com/**', r => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="50"/>' }));
+  await page.route('**/functions/v1/speak**', r => {
+    const path = new URL(r.request().url()).pathname.replace(/^.*\/speak/, '') || '/', b = JSON.parse(r.request().postData());
+    asked.push({ path, ...b });
+    if (path === '/aloud/face') return r.fulfill(speak.face || { json: { pass: 'one-call', name: b.face } });
+    return r.fulfill(speak.voice || { contentType: 'audio/pcm;rate=24000', body: Buffer.alloc(2400) });
+  });
+  await page.goto('/admin.html');
+  await page.waitForFunction(() => typeof refresh === 'function');
+  await page.evaluate(st => {
+    document.getElementById('gate').hidden = true;
+    document.getElementById('console').hidden = false;
+    window.__posts = [];
+    sb.auth.getSession = async () => ({ data: { session: { access_token: 't' } } });
+    api = async (path, o) => {
+      const b = o && o.body ? JSON.parse(o.body) : null;
+      if (b) { window.__posts.push(b); if (window.__refuse) throw new Error(window.__refuse);
+        if (b.config) Object.assign(st.config, b.config); if (b.video_tested) st.config.video_tested_at = '2026-12-18T10:00:00Z'; }
+      return JSON.parse(JSON.stringify(st));
+    };
+    refresh = async () => paint(await api('/admin/config'));
+    paint(st);
+  }, s);
+  return asked;
+}
+const posts = page => page.evaluate(() => window.__posts);
+
+/* Fault: a manner that had to be found inside the video call's set-up, when the plain spoken
+   test is said in it too. It is on the tests' own row, shows what it is, and saves as chosen. */
+test('the spoken tests\' manner is on their row, and a save that failed is put back', async ({ page }) => {
+  await videoConsole(page, s => { s.config.aloud_manner = 'playful'; });
+  const m = page.locator('#aloudmanner');
+  await expect(m).toHaveValue('playful');
+  await m.selectOption('strict');
+  await expect(page.locator('#aloudnote')).toHaveText('Strict from the next test.');
+  expect(await posts(page)).toEqual([{ config: { aloud_manner: 'strict' } }]);
+  await page.evaluate(() => { window.__refuse = 'column "aloud_manner" does not exist'; });
+  await m.selectOption('warm');
+  await expect(page.locator('#aloudnote')).toContainText('Could not change that');
+  await expect(m, 'shows a manner that was never saved').toHaveValue('strict');
+});
+
+/* Faults: a call offered to readers with no key, with spoken tests off, or on a voice that
+   cannot move a face. Each is named, and nothing but Off can be pressed. */
+test('a video call says what it still needs, and cannot be turned on without it', async ({ page }) => {
+  for (const [why, change, needs] of [
+    ['no Simli at all', s => { s.providers.pop(); s.keys.pop(); }, 'a Simli key'],
+    ['Simli without a key', s => { s.keys.pop(); }, 'a Simli key'],
+    ['spoken tests off', s => { s.config.aloud_enabled = false; }, 'spoken tests on'],
+    ['spoken tests on, and nobody to judge', s => { s.capabilities[0].enabled = false; }, 'spoken tests on and working'],
+    ['a voice that comes as a finished file', s => { s.providers[2].voice_model = 'gpt-4o-mini-tts'; }, 'a Realtime voice model'],
+  ]) {
+    await videoConsole(page, s => { s.config.video_tested_at = '2026-12-18T10:00:00Z'; s.config.video_for = 'all'; change(s); });
+    await expect(page.locator('#videonote'), why).toContainText('Nobody can call now. Still needed: ' + needs);
+    await expect(page.locator('#videostate'), why).toHaveText('Off');
+    await expect(page.locator('[data-for="me"]'), why).toBeDisabled();
+    await expect(page.locator('[data-for="off"]'), why).toBeEnabled();
+    await page.locator('#videoset').click();
+    await expect(page.locator('#videocall'), why).toBeDisabled();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  }
+  /* before video-call.sql there are none of its settings at all: off, and nothing broken */
+  await videoConsole(page, s => { for (const k of Object.keys(s.config)) if (/^video_|_manner$/.test(k)) delete s.config[k]; });
+  await expect(page.locator('#videostate')).toHaveText('Off');
+  await expect(page.locator('#videoby')).toHaveText('Asked by Anna · Marin');
+  await expect(page.locator('#aloudmanner')).toHaveValue('warm');
+});
+
+/* Faults: turned on before one call had worked; a call counted as worked because it connected,
+   before the face had said anything; and the test call left open, paid for by the minute. */
+test('one call has to work before anyone can be let in', async ({ page }) => {
+  const asked = await videoConsole(page);
+  await page.locator('[data-for="all"]').click();
+  await expect(page.locator('#videonote')).toHaveText('Make one test call first.');
+  expect(await posts(page)).toEqual([]);
+  await expect(page.locator('#videopanel')).toBeVisible();
+  await page.evaluate(() => { window.__quiet = 800; });
+  await page.locator('#videocall').click();
+  await expect(page.locator('#videosetnote')).toHaveText('Anna is speaking.');
+  expect(await posts(page), 'counted before it had been said').toEqual([]);
+  await expect(page.locator('#videosetnote')).toHaveText('Anna answered. You can now choose who can make a call.');
+  expect(asked[0]).toEqual({ path: '/aloud/face', test: true, face: 'Anna' });
+  expect(asked[1]).toMatchObject({ path: '/', voice: 'marin', for: 'aloud', stream: true });
+  expect(await posts(page)).toEqual([{ video_tested: true }]);
+  expect(await page.evaluate(() => window.__calls.map(c => [c.pass, c.stopped, c.sent]))).toEqual([['one-call', 1, 1600]]);
+  await page.locator('[data-for="me"]').click();
+  await expect(page.locator('#videostate')).toHaveText('On');
+  await expect(page.locator('#videonote')).toHaveText('Only you see it in Study. Readers do not.');
+  await expect(page.locator('[data-for="me"]')).toHaveAttribute('aria-checked', 'true');
+});
+
+/* Faults: a call that failed marked as worked; its reason swallowed; or left open. */
+test('a call that does not work says why and earns nothing', async ({ page }) => {
+  await videoConsole(page, undefined, { face: { status: 502, json: { error: 'Simli answered 401 — Invalid API key' } } });
+  await page.locator('#videoset').click();
+  await page.locator('#videocall').click();
+  await expect(page.locator('#videosetnote')).toHaveText('That call did not work — Simli answered 401 — Invalid API key');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await videoConsole(page, undefined, { voice: { status: 502, json: { error: 'the voice did not answer' } } });
+  await page.locator('#videoset').click();
+  await page.locator('#videocall').click();
+  await expect(page.locator('#videosetnote')).toHaveText('That call did not work — the voice did not answer');
+  expect(await posts(page)).toEqual([]);
+  expect(await page.evaluate(() => window.__calls.map(c => c.stopped)), 'left open').toEqual([1]);
+  await expect(page.locator('#videocall')).toBeEnabled();
+  /* Simli's own refusals are not Errors, and "undefined" was all that reached the page */
+  for (const [join, says] of [[{ thrown: 'INVALID SESSION TOKEN' }, 'INVALID SESSION TOKEN'], [{ said: 'OUT OF MINUTES' }, 'OUT OF MINUTES'], [{}, 'Simli refused the call']]) {
+    await page.evaluate(j => { window.__join = j; }, join);
+    await page.locator('#videocall').click();
+    await expect(page.locator('#videosetnote')).toHaveText('That call did not work — ' + says);
+  }
+});
+
+/* Faults: a man speaking as Anna, because the voice did not follow the face; a face looked at
+   and not kept taken as chosen; Keep offered with nothing to keep. */
+test('a face brings its voice, and nothing is kept until it is kept', async ({ page }) => {
+  const asked = await videoConsole(page);
+  await page.locator('#videoset').click();
+  await expect(page.locator('#videofaces [data-face]')).toHaveCount(8);
+  await expect(page.locator('#videokeep')).toBeHidden();
+  await page.locator('[data-face="Hank"]').click();
+  await expect(page.locator('#videovoice')).toHaveValue('ash');
+  await expect(page.locator('#videocall')).toHaveText('Call Hank');
+  await expect(page.locator('#videokeep')).toBeVisible();
+  await page.locator('#videocall').click();
+  await expect(page.locator('#videosetnote')).toHaveText('Hank answered. Keep these if you like them.');
+  expect(asked.map(a => a.face || a.voice)).toEqual(['Hank', 'ash']);
+  await expect(page.locator('#videoby'), 'a face only looked at was taken as chosen').toHaveText('Asked by Anna · Marin');
+  await page.locator('#videoclose').click();
+  await page.locator('#videoset').click();
+  await expect(page.locator('#videocall'), 'closing did not put it back').toHaveText('Call Anna');
+  await page.locator('[data-face="Ethan"]').click();
+  await page.locator('#videovoice').selectOption('cedar');
+  await page.locator('#videokeep').click();
+  await expect(page.locator('#videoby')).toHaveText('Asked by Ethan · Cedar');
+  expect((await posts(page)).at(-1)).toEqual({ config: { video_face: 'Ethan', video_voice: 'cedar' } });
+});
+
+/* Faults: Simli offered the words or the voice, which it cannot do; and asked for a model it
+   does not have. */
+test('Simli is a provider with a key and no jobs', async ({ page }) => {
+  await videoConsole(page);
+  const row = page.locator('#provrows tr', { hasText: 'api.simli.ai' });
+  await expect(row.locator('input')).toHaveCount(0);
+  await expect(row).toContainText('for video calls');
+  await expect(row).toContainText('•••• face');
+  await page.locator('#addprov').click();
+  await page.locator('#preset').selectOption('simli');
+  await expect(page.locator('#pname')).toHaveValue('Simli');
+  await expect(page.locator('#model')).toBeHidden();
+  await expect(page.locator('#voicemodel')).toBeHidden();
+  await page.locator('#apikey').fill('a-key-for-the-test');
+  await page.locator('#saveprov').click();
+  await expect.poll(async () => (await posts(page)).length).toBe(1);
+  expect((await posts(page))[0].provider).toEqual({ name: 'Simli', adapter: 'simli', endpoint: 'https://api.simli.ai', model: '', voice_model: '', api_key: 'a-key-for-the-test' });
+  await page.locator('#addprov').click();
+  await page.locator('#preset').selectOption('openai');
+  await expect(page.locator('#model'), 'the boxes stayed away for everyone').toBeVisible();
+});
+
+/* Faults: eight faces left with one alone on a line; the row or its panel off the side. */
+test('the video call fits a phone, a tablet and a laptop', async ({ page }) => {
+  await videoConsole(page);
+  await page.locator('#videoset').click();
+  for (const [width, across] of [[375, 4], [768, 4], [1280, 8]]) {
+    await page.setViewportSize({ width, height: 800 });
+    const r = await page.evaluate(() => {
+      const tops = [...document.querySelectorAll('#videofaces [data-face]')].map(b => Math.round(b.getBoundingClientRect().top));
+      const row = document.getElementById('videorow').getBoundingClientRect();
+      const out = [...document.querySelectorAll('#videorow button, #videorow select')].filter(n => n.offsetParent && (n.getBoundingClientRect().right > row.right + 1 || n.getBoundingClientRect().left < row.left - 1)).map(n => n.id || n.textContent);
+      return { across: tops.filter(t => t === tops[0]).length, out, side: document.documentElement.scrollWidth - innerWidth };
+    });
+    expect(r, `${width}px`).toEqual({ across, out: [], side: expect.any(Number) });
+    expect(r.side, `${width}px`).toBeLessThanOrEqual(0);
+  }
+});
+
+/* Fault: a face in the console that the gateway has never heard of. It is refused when kept, and
+   a test call would be made to somebody else. The two lists are in two languages of file, so
+   nothing but this keeps them the same. */
+test('the console and the gateway know the same faces, manners and voices', async ({ page }) => {
+  await videoConsole(page);
+  const read = f => readFileSync(fileURLToPath(new URL('../supabase/functions/_shared/' + f, import.meta.url)), 'utf8');
+  const company = read('company.ts'), here = await page.evaluate(() => ({
+    faces: FACES.map(f => [f.name, /([0-9a-f-]{36})\.jpg/.exec(f.pic)[1]]), voices: FACES.map(f => f.voice), all: TTS_VOICES,
+    manners: [...document.querySelectorAll('#aloudmanner option')].map(o => o.value) }));
+  expect(here.faces).toEqual([...company.matchAll(/^  (\w+): '([0-9a-f-]{36})',$/gm)].map(m => [m[1], m[2]]));
+  expect(here.manners).toEqual([.../MANNERS = \[(.*?)\]/.exec(company)[1].matchAll(/'(\w+)'/g)].map(m => m[1]));
+  expect([...here.all].sort()).toEqual([.../new Set\(\[([\s\S]*?)\]\)/.exec(read('voices.ts'))[1].matchAll(/'(\w+)'/g)].map(m => m[1]).sort());
+  expect(here.voices.filter(v => !here.all.includes(v))).toEqual([]);
 });
