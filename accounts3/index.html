@@ -7259,7 +7259,7 @@ function paintUnfiled(){
 
    Nothing is made until Keep. What is suggested and not taken is never applied: the first mock
    left that unsaid, and it was the first thing asked about it. */
-const HOME_FEW = 5, HOME_MOST = 60;      // the second is MAX_LOOSE in enrich/suggest.ts
+const HOME_FEW = 5, HOME_MOST = 30;      // the second is MAX_LOOSE in enrich/suggest.ts
 let testHome = null;        // a test lends the gateway's answer here
 function homeOn(){ return !!testHome || (ACCOUNTS && store===cloudStore && !!(GATEWAY && GATEWAY.enabled)); }
 function homeFresh(){ return {at:'idle', open:false, say:'', name:'', note:'', words:[], fits:[], left:new Set(), made:null, taken:[], moves:new Map()}; }

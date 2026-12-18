@@ -280,8 +280,11 @@ A press is charged as one word of the allowance, and a failure as none. Not offe
 is no gateway, where a reply is merged without being read (`auto_merge`), or with ten fields
 used. Tried with GPT-5.4 on the original 154 words: the same five of eight unfiled words grouped
 in 8 runs of 8, four sport words in 8 of 8, and no group in 16 of 16 where there was none to
-find. GPT-5.4 mini did it badly. Claude Haiku 5.5, which the live gateway used at the time, had
-not been tried when this was written.
+find. Claude Haiku 5.5, which the live gateway used at the time, did the same, 32 runs of 32, and
+named the fields more plainly; on words the prompt had never been tried with, food and law were
+grouped 12 times in 12 and six unlike words left alone 6 times in 6. It takes 3 to 7 seconds
+where GPT-5.4 takes 2 to 4, because it thinks first, and that is why a press asks about thirty
+words and not sixty (`MAX_LOOSE`). GPT-5.4 mini did it badly.
 
 **Photographs, from Wikimedia Commons (December 2026).** The model drew a picture for any
 word naming something that could be photographed, and those drawings misled: a loom drawn by

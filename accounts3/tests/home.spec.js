@@ -143,6 +143,17 @@ test('nothing in common says so, and few words or no gateway show no line', asyn
   await expect(line(page)).toHaveCount(0);
 });
 
+/* Faults: a pile larger than the gateway takes, refused whole at every press; the line promising
+   more than is asked about; and the oldest of the pile asked about before what was just added. */
+test('a large pile is asked about thirty at a time, the newest first', async ({ page }) => {
+  const many = Array.from({ length: 31 }, (_, i) => 'pile' + 'abcdefghijklmnopqrstuvwxyzabcde'[i] + (i > 25 ? 'x' : ''));
+  await list(page, { waiting: many });
+  await expect(top(page)).toHaveText('Find a home for 30 of your 33 unfiled words');
+  await top(page).click();
+  const [body] = await asked(page);
+  expect(body.words.map(x => x.w)).toEqual(['squall', 'varsity', ...many.slice(3).reverse()]);
+});
+
 /* Faults: a request that fails leaving the line turning for good; the reason for a spent
    allowance hidden behind "try again", which cannot help; and an answer that lands on the next
    list, about words that are not in it. */

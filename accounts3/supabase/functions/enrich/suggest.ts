@@ -24,7 +24,10 @@ export type Home = { name: string; note: string; words: string[] };
 
 // The inks in index.html are the same number, so a field can always have one of its own.
 export const MAX_FIELDS = 10;
-export const MAX_LOOSE = 60;
+// Sixty was tried. A model that thinks before it answers spends the reply's limit on thinking:
+// with 4,000 tokens, the default, Claude Haiku 5.5 was cut off in six answers of eight, and with
+// enough room the reader waited up to 22 seconds. The rest of a larger pile is asked about next time.
+export const MAX_LOOSE = 30;
 // Enough of a field to show what it is really used for. All of it would send a large booklet
 // to the model at every press.
 const MAX_HELD = 40;

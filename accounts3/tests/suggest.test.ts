@@ -1,7 +1,7 @@
 // A home for unfiled words, the gateway's half, without the network (December 2026). Each case
 // names the fault it stands for.
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
-import { cleanLoose, MAX_FIELDS, parseSuggestion, shelve, suggestPrompt } from '../supabase/functions/enrich/suggest.ts';
+import { cleanLoose, MAX_FIELDS, MAX_LOOSE, parseSuggestion, shelve, suggestPrompt } from '../supabase/functions/enrich/suggest.ts';
 
 const FIELDS = [{ id: 1, name: 'The Feudal World', note: 'Castles.', words: ['fealty'] }, { id: 5, name: 'Character', note: 'People.', words: [] }];
 const LOOSE = ['cyclone', 'basalt', 'squall', 'grotesque', 'varsity'].map((w) => ({ w, d: 'Meaning of ' + w }));
@@ -9,11 +9,12 @@ const said = (o: unknown) => parseSuggestion(JSON.stringify(o), FIELDS, LOOSE);
 const GROUP = { group: ['cyclone', 'basalt', 'squall'], home: { name: 'Weather & Rock', note: 'Storms and stone' } };
 
 // Faults: no limit on what one press sends; a word that is not one; the same word twice.
-Deno.test('between one and sixty words, each once', () => {
+Deno.test('between one word and the most there may be, each once', () => {
   assertEquals(cleanLoose([]), null);
   assertEquals(cleanLoose('cyclone'), null);
   assertEquals(cleanLoose([{ d: 'no word' }]), null);
-  assertEquals(cleanLoose(Array.from({ length: 61 }, (_, i) => ({ w: 'w' + i }))), null);
+  assertEquals(cleanLoose(Array.from({ length: MAX_LOOSE + 1 }, (_, i) => ({ w: 'w' + i }))), null);
+  assertEquals(cleanLoose(Array.from({ length: MAX_LOOSE }, (_, i) => ({ w: 'w' + i })))!.length, MAX_LOOSE);
   assertEquals(cleanLoose([{ w: 'Squall', d: 'x' }, { w: 'squall' }]), [{ w: 'Squall', d: 'x' }]);
 });
 
@@ -72,5 +73,5 @@ Deno.test('the booklet, its inks and the gateway agree on how many fields there 
   assertEquals(Number(/const MAXFIELDS=(\d+)/.exec(page)![1]), MAX_FIELDS);
   const inks = /const INKS=\[(.*?)\]/.exec(page)![1].split(',');
   assertEquals(new Set(inks).size, MAX_FIELDS);
-  assert(/const HOME_FEW = \d+, HOME_MOST = 60;/.test(page));
+  assertEquals(Number(/HOME_MOST = (\d+)/.exec(page)![1]), MAX_LOOSE);
 });

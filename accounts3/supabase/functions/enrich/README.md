@@ -133,7 +133,7 @@ gloss**. The gloss is the app's whole point and a reader who does not read Arabi
 notice a bad one.
 
 `POST /suggest` finds a home for unfiled words. It takes `{"fields":[{"id","name","note","words":[…]}],
-"words":[{"w","d"}]}`, up to 60 words, and answers `{"home":{"name","note","words"}|null,
+"words":[{"w","d"}]}`, up to 30 words, and answers `{"home":{"name","note","words"}|null,
 "fits":[{"w","f"}]}`. It counts as one word of the allowance. **Deploy this function before the
 booklet that asks for it:** the one before it also refuses a ninth field, and with it every
 enrichment of a booklet that has one.
