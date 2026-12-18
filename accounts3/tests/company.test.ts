@@ -3,7 +3,9 @@
 import { assertEquals, assertMatch, assertRejects, assertStringIncludes } from 'jsr:@std/assert@1';
 import { linePrompt, MANNER } from '../supabase/functions/speak/lines.ts';
 import { facePass, IDLE, LONGEST } from '../supabase/functions/speak/face.ts';
-import { FACES, faceOf, hasFace, MANNERS, mannerOf, videoFor } from '../supabase/functions/_shared/company.ts';
+import { FACES, faceOf, hasFace, MANNERS, mannerOf, videoBy, videoChange, videoFor } from '../supabase/functions/_shared/company.ts';
+import { ANAM_FACES, ANAM_LENGTHS, ANAM_VOICES, anamFaceOf, anamLengthOf, anamVoiceOf, hasAnamFace, hasAnamLength } from '../supabase/functions/_shared/anam.ts';
+import { anamPass, brief, notesFor, opening, TOOLS } from '../supabase/functions/speak/anam.ts';
 
 const card = { w: 'stipulation', d: 'A specific condition attached to an agreement.' };
 const ok = (raw: unknown, name = '') => {
@@ -95,4 +97,88 @@ Deno.test('a pass is for one bounded call, and a refusal says why', async () => 
   assertEquals([LONGEST, IDLE], [600, 120]);
   await assertRejects(() => facePass('', 'k', FACES.Hank, says(401, 'Invalid API key')), Error, 'Invalid API key');
   await assertRejects(() => facePass('', 'k', FACES.Hank, says(200, '{}')), Error, 'Simli answered 200');
+});
+
+/* ---- a call run by Anam ---- */
+
+/* Faults: a call that worked with Simli taken to mean one will work with Anam; and minutes nobody
+   has limited put in front of every reader, even by a row edited by hand. */
+Deno.test('who is offered a call Anam runs', () => {
+  const t = '2026-12-18T00:00:00Z';
+  const cases: [object, boolean, boolean][] = [
+    [{ video_by: 'anam', video_for: 'me', video_tested_at: t }, true, false],
+    [{ video_by: 'booklet', video_for: 'me', anam_tested_at: t }, true, false],
+    [{ video_by: 'anam', video_for: 'me', anam_tested_at: t }, true, true],
+    [{ video_by: 'anam', video_for: 'me', anam_tested_at: t }, false, false],
+    [{ video_by: 'anam', video_for: 'all', anam_tested_at: t }, false, false],
+    [{ video_by: 'anam', video_for: 'all', anam_tested_at: t }, true, true],
+    [{ video_by: 'anam', video_for: 'off', anam_tested_at: t }, true, false],
+  ];
+  for (const [cfg, admin, want] of cases) assertEquals(videoFor(cfg, admin), want, JSON.stringify({ cfg, admin }));
+  assertEquals([videoBy(null), videoBy({}), videoBy({ video_by: 'Anam' })], ['booklet', 'booklet', 'booklet']);      // before anam-call.sql
+});
+
+/* Faults: everyone let in to Anam in one request, or in two, whichever came second; and a way of
+   calling that has never worked put in front of somebody. */
+Deno.test('what changing who runs the call is allowed to do', () => {
+  const t = '2026-12-18T00:00:00Z', both = { video_tested_at: t, anam_tested_at: t, video_by: 'booklet', video_for: 'all' };
+  const said = (cfg: object, patch: Record<string, unknown>) => { const v = videoChange(cfg, patch); return 'refuse' in v ? v.refuse.error : `${v.key}${v.onlyMe ? ', only me' : ''}`; };
+  assertEquals(said(both, { video_by: 'anam' }), 'anam, only me');
+  assertEquals(said(both, { video_by: 'anam', video_for: 'all' }), 'unlimited');
+  assertEquals(said({ ...both, video_by: 'anam', video_for: 'me' }, { video_for: 'all' }), 'unlimited');
+  assertEquals(said({ ...both, video_by: 'anam', video_for: 'me' }, { video_by: 'booklet', video_for: 'all' }), 'booklet');
+  assertEquals(said({ ...both, anam_tested_at: null }, { video_by: 'anam' }), 'untested');
+  assertEquals(said({ ...both, anam_tested_at: null, video_for: 'off' }, { video_by: 'anam' }), 'untested');
+  assertEquals(said({ ...both, video_tested_at: null, video_by: 'anam' }, { video_for: 'off' }), 'null', 'off is always allowed');
+  assertEquals(said({ video_tested_at: t }, { video_for: 'all' }), 'booklet', 'before anam-call.sql');
+});
+
+Deno.test('only the chosen faces, voices and lengths can be asked of Anam', () => {
+  for (const list of [ANAM_FACES, ANAM_VOICES]) { assertEquals(Object.keys(list).length, 8); assertEquals(new Set(Object.values(list)).size, 8); for (const id of Object.values(list)) assertMatch(id, /^[0-9a-f-]{36}$/); }
+  assertEquals([hasAnamFace('Mira'), hasAnamFace('toString'), hasAnamFace('Anna'), hasAnamLength(5), hasAnamLength('5'), hasAnamLength(60)], [true, false, false, true, false, false]);
+  assertEquals([anamFaceOf(null), anamVoiceOf({ anam_voice: 'marin' }), anamLengthOf({}).words], ['Mira', 'Dana', 3]);
+  for (const [m, l] of Object.entries(ANAM_LENGTHS)) assertEquals(l.seconds < Number(m) * 60, true, 'ended by them, in the middle of a word');
+});
+
+/* Faults: more words than the minutes hold; a hand-made request with an essay for a card; and a
+   question that gave its own answer ("what does backlash mean", and its meaning in one breath). */
+Deno.test('the words go one at a time, and no more than fit', () => {
+  const two = [{ ...card, kind: 'meaning' }, { w: 'gaunt', d: 'Thin and hollow-looking.', kind: 'name' }];
+  const made = notesFor(two, 3);
+  if ('error' in made) throw new Error(made.error);
+  assertStringIncludes(made.notes[0], 'WORD 1 of 2: "stipulation"');
+  assertStringIncludes(made.notes[0], 'Ask exactly this: What does “stipulation” mean?');
+  assertStringIncludes(made.notes[1], 'The word itself is secret');
+  assertStringIncludes(made.notes[1], 'Which word means: thin and hollow-looking?');
+  assertEquals(opening(made.notes).includes('gaunt'), false, 'the second word was given with the first');
+  for (const bad of [null, [], {}, [two[0], two[0], two[0], two[0]], [{ ...card, kind: 'sentence' }], [{ ...card }], [{ w: 'x', d: 'y'.repeat(900), kind: 'name' }], Array(9).fill(two[0])])
+    assertEquals('error' in notesFor(bad, Array.isArray(bad) && bad.length === 9 ? 99 : 3), true, JSON.stringify(bad)?.slice(0, 60));
+});
+
+/* Fault: the rules that came from things going wrong in real calls, edited away unnoticed. */
+Deno.test('each manner is told to their person, and the rules with it', () => {
+  for (const m of MANNERS) {
+    const b = brief('Finn', m);
+    assertStringIncludes(b, 'You are Finn, the examiner'); assertStringIncludes(b, MANNER[m].way);
+    for (const rule of ['Until you have called mark_word, never say it', 'say you are an AI', 'Never make up a hint', 'Never say an answer is right when it is wrong']) assertStringIncludes(b, rule);
+  }
+  assertEquals(TOOLS.map((t) => [t.name, t.awaitResult]), [['give_hint', true], ['mark_word', true]]);
+});
+
+/* Faults: the key in the body; a call with no end of its own; the sound kept by somebody else;
+   and the reason for a refusal thrown away. */
+Deno.test('a pass from Anam is for one bounded call that nobody keeps', async () => {
+  let asked: { url: string; o: any } | null = null;
+  const says = (status: number, body: string) => ((url: string, o: any) => { asked = { url, o }; return Promise.resolve(new Response(body, { status })); }) as unknown as typeof fetch;
+  const who = { name: 'Finn', voice: 'Corey', manner: 'playful' as const, seconds: 178, notes: ['WORD 1 of 1'] };
+  assertEquals(await anamPass('https://api.anam.ai/', 'k-secret', who, says(200, '{"sessionToken":"one-call"}')), 'one-call');
+  assertEquals(asked!.url, 'https://api.anam.ai/v1/auth/session-token');
+  assertEquals(asked!.o.headers.Authorization, 'Bearer k-secret');
+  assertEquals(asked!.o.body.includes('k-secret'), false);
+  const b = JSON.parse(asked!.o.body), p = b.personaConfig;
+  assertEquals([p.name, p.avatarId, p.voiceId, p.maxSessionLengthSeconds, p.directorNotes.presetStyle], ['Finn', ANAM_FACES.Finn, ANAM_VOICES.Corey, 178, 'playful']);
+  assertEquals(b.sessionOptions.dataRetention, { recording: false, transcripts: false });
+  assertStringIncludes(p.systemPrompt, 'Then ask the first question. WORD 1 of 1');
+  await assertRejects(() => anamPass('', 'k', who, says(401, '{"message":"Invalid API key"}')), Error, 'Anam answered 401 — Invalid API key');
+  await assertRejects(() => anamPass('', 'k', who, says(200, 'not json')), Error, 'Anam answered 200');
 });

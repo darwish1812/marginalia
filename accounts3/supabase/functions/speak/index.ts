@@ -24,8 +24,10 @@ import { keepFor } from './keep.ts';
 import { audioName, cleanCard, hearForm, judgePrompt, KINDS, MAX_AUDIO, PER_DAY, readVerdict, type Kind } from './aloud.ts';
 import { LINES_PER_DAY, linePrompt, MANNER } from './lines.ts';
 import { facePass } from './face.ts';
+import { anamPass, notesFor, TRY_SECONDS } from './anam.ts';
 import { modelCaller } from '../_shared/model.ts';
-import { FACES, faceOf, hasFace, mannerOf, videoFor } from '../_shared/company.ts';
+import { FACES, faceOf, hasFace, mannerOf, videoBy, videoFor } from '../_shared/company.ts';
+import { anamFaceOf, anamLengthOf, anamVoiceOf, hasAnamFace, hasAnamVoice } from '../_shared/anam.ts';
 
 const APP_ID = 'marginalia';
 
@@ -187,7 +189,7 @@ Deno.serve(async (req) => {
   if (route === '/test') { keptConfig.forget(); keptKey.forget(); }
   // A call is let in on the switch as it stands. A minute-old answer would turn away the test
   // call made straight after spoken tests were turned on, and let in one after they were off.
-  if (route === '/aloud/face') keptConfig.forget();
+  if (route === '/aloud/face' || route === '/aloud/call') keptConfig.forget();
   const [user, cfg, early] = await Promise.all([
     timed('auth', caller(req)),
     timed('config', keptConfig()),
@@ -495,7 +497,7 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => null);
     const admin = await isAdmin(userId);
     const trying = admin && body?.test === true;
-    if (!trying && !videoFor(cfg, admin)) return json({ error: 'video calls are off' }, 409);
+    if (!trying && !(videoBy(cfg) === 'booklet' && videoFor(cfg, admin))) return json({ error: 'video calls are off' }, 409);
     const name = hasFace(body?.face) ? body.face : faceOf(cfg);
     const log = async (error: string | null) => {
       try {
@@ -508,10 +510,9 @@ Deno.serve(async (req) => {
       const voice = early ?? await ttsKey(cfg);
       if ('error' in voice) throw new Error(voice.error);
       if (!isRealtime(voice.model)) throw new Error('the voice in use cannot be given a face — it needs a Realtime voice model');
-      const { data: p } = await db.from('providers').select('id, endpoint').eq('adapter', 'simli').order('id').limit(1).maybeSingle();
-      const { data: s } = p ? await db.from('provider_secrets').select('api_key').eq('provider_id', p.id).is('user_id', null).maybeSingle() : { data: null };
-      if (!p || !s?.api_key) throw new Error('there is no Simli key');
-      const pass = await facePass(p.endpoint, s.api_key, FACES[name]);
+      const simli = await callKey('simli');
+      if (!simli) throw new Error('there is no Simli key');
+      const pass = await facePass(simli.endpoint, simli.key, FACES[name]);
       await log(null);
       return json({ pass, name });
     } catch (e) {
@@ -521,8 +522,50 @@ Deno.serve(async (req) => {
     }
   }
 
+  // ---- POST /aloud/call -----------------------------------------------
+  // A pass for one video call run by Anam. The booklet sends the cards of the test and gets back,
+  // with the pass, what Anam's person is to be told about each when its turn comes: the wording is
+  // ours and stays here. The console's test call sends one card, the face and voice being looked
+  // at, and is over in a minute whatever happens to the page that made it.
+  if (route === '/aloud/call' && req.method === 'POST') {
+    if ((cfg as any)?.aloud_enabled !== true) return json({ error: 'spoken tests are off' }, 409);
+    const body = await req.json().catch(() => null);
+    const admin = await isAdmin(userId);
+    const trying = admin && body?.test === true;
+    if (!trying && !(videoBy(cfg) === 'anam' && videoFor(cfg, admin))) return json({ error: 'video calls are off' }, 409);
+    const length = trying ? { seconds: TRY_SECONDS, words: 1 } : anamLengthOf(cfg);
+    const made = notesFor(body?.cards, length.words);
+    if ('error' in made) return json({ error: made.error }, 400);
+    const name = hasAnamFace(body?.face) ? body.face : anamFaceOf(cfg);
+    const voice = trying && hasAnamVoice(body?.voice) ? body.voice : anamVoiceOf(cfg);
+    const log = async (error: string | null) => {
+      try {
+        await db.from('tts_log').insert({ app_id: APP_ID, subject: userId, chars: 0, voice: `Anam ${name}`, error, kind: 'face' });
+      } catch { /* logging must never fail the request */ }
+    };
+    try {
+      const anam = await callKey('anam');
+      if (!anam) throw new Error('there is no Anam key');
+      const pass = await anamPass(anam.endpoint, anam.key, { name, voice, manner: mannerOf(cfg), seconds: length.seconds, notes: made.notes });
+      await log(null);
+      return json({ pass, name, seconds: length.seconds, notes: made.notes });
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      await log(why);
+      return json({ error: why }, 502);
+    }
+  }
+
   return json({ error: 'not found' }, 404);
 });
+
+// The key of a company a video call is bought from, or null.
+async function callKey(adapter: 'simli' | 'anam'): Promise<{ endpoint: string; key: string } | null> {
+  const { data: p } = await db.from('providers').select('id, endpoint').eq('adapter', adapter).order('id').limit(1).maybeSingle();
+  if (!p) return null;
+  const { data: s } = await db.from('provider_secrets').select('api_key').eq('provider_id', p.id).is('user_id', null).maybeSingle();
+  return s?.api_key ? { endpoint: p.endpoint, key: s.api_key } : null;
+}
 
 async function safetyId(id: string): Promise<string> {
   const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('marginalia:' + id));

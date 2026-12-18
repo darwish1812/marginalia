@@ -22,7 +22,8 @@ import {
   parsePhrases, parsePicks, phrasesPrompt, type Picture, toBase64, UA as PIC_UA,
 } from './pictures.ts';
 import { modelCaller } from '../_shared/model.ts';
-import { faceOf, hasFace, MANNERS, mannerOf, VIDEO_FOR, videoFor } from '../_shared/company.ts';
+import { faceOf, hasFace, MANNERS, mannerOf, VIDEO_BY, VIDEO_FOR, videoBy, videoChange, videoFor } from '../_shared/company.ts';
+import { anamFaceOf, anamLengthOf, hasAnamFace, hasAnamLength, hasAnamVoice } from '../_shared/anam.ts';
 import { VOICES } from '../_shared/voices.ts';
 
 const APP_ID = 'marginalia';
@@ -127,13 +128,21 @@ async function config() {
   return data;
 }
 
-// Whether there is a key for the face. The key itself stays where it is; its last four say it exists.
-async function simliReady() {
-  const { data } = await db.from('providers').select('key_last4').eq('adapter', 'simli').order('id').limit(1).maybeSingle();
+// The company each way of running a video call is bought from.
+const CALL_FROM = { booklet: 'simli', anam: 'anam' } as const;
+// Whether there is a key for it. The key itself stays where it is; its last four say it exists.
+async function callReady(by: keyof typeof CALL_FROM) {
+  const { data } = await db.from('providers').select('key_last4').eq('adapter', CALL_FROM[by]).order('id').limit(1).maybeSingle();
   return !!data?.key_last4;
 }
-async function videoOff() {
-  await db.from('app_config').update({ video_for: 'off', video_tested_at: null }).eq('app_id', APP_ID);
+// A key that has gone takes its own way of calling with it, untested again when it comes back, and
+// video calls go off if that was the way in use. The other way is left as it was.
+async function callGone(adapter: unknown) {
+  const by = adapter === 'simli' ? 'booklet' : adapter === 'anam' ? 'anam' : null;
+  if (!by) return;
+  const patch: Record<string, unknown> = { [by === 'anam' ? 'anam_tested_at' : 'video_tested_at']: null };
+  if (videoBy(await config()) === by) patch.video_for = 'off';
+  await db.from('app_config').update(patch).eq('app_id', APP_ID);
 }
 
 // Speech is not here. It is its own function — supabase/functions/speak — because it
@@ -307,10 +316,14 @@ Deno.serve(async (req) => {
       manner: mannerOf(cfg),
       // Whether the test may also be taken as a video call, by whom, and in which voice: the
       // face's, not the reader's, because a voice belongs to a face and does not to a booklet.
-      video: null as null | { name: string; voice: string },
+      // Run by Anam it has no voice of ours to name, and how many words fit its minutes instead.
+      video: null as null | { name: string; by: 'booklet'; voice: string } | { name: string; by: 'anam'; words: number },
     };
-    if (tts.aloud && videoFor(cfg, admin) && await simliReady()) {
-      tts.video = { name: faceOf(cfg), voice: VOICES.has((cfg as any).video_voice) ? (cfg as any).video_voice : 'marin' };
+    const by = videoBy(cfg);
+    if (tts.aloud && videoFor(cfg, admin) && await callReady(by)) {
+      tts.video = by === 'anam'
+        ? { name: anamFaceOf(cfg), by, words: anamLengthOf(cfg).words }
+        : { name: faceOf(cfg), by, voice: VOICES.has((cfg as any).video_voice) ? (cfg as any).video_voice : 'marin' };
     }
     return json({
       admin,
@@ -602,9 +615,9 @@ Deno.serve(async (req) => {
         const p = body.provider;
         const row = {
           name: String(p.name ?? 'provider'),
-          // 'simli' writes nothing and says nothing: it is the face of the video call, and is here
-          // because a key belongs with the other keys.
-          adapter: p.adapter === 'anthropic' || p.adapter === 'simli' ? p.adapter : 'openai',
+          // 'simli' and 'anam' hold neither job: they are the two ways of making a video call, and
+          // are here because a key belongs with the other keys.
+          adapter: ['anthropic', 'simli', 'anam'].includes(p.adapter) ? p.adapter : 'openai',
           endpoint: String(p.endpoint ?? ''),
           model: String(p.model ?? ''),
           // Blank is meaningful: it is how the console knows this provider cannot be given
@@ -628,7 +641,7 @@ Deno.serve(async (req) => {
         // default, because most providers cannot do it and a wrong default here is
         // discovered by pressing play.
         const firstTranslate = await capability('translate');
-        if (!firstTranslate?.provider_id && row.adapter !== 'simli') {
+        if (!firstTranslate?.provider_id && row.adapter !== 'simli' && row.adapter !== 'anam') {
           await db.from('app_capabilities')
             .update({ provider_id: p.id, updated_at: new Date().toISOString() })
             .eq('app_id', APP_ID).eq('job', 'translate');
@@ -661,16 +674,17 @@ Deno.serve(async (req) => {
         for (const [k, ok] of [
           ['aloud_manner', (v: any) => MANNERS.includes(v)], ['video_for', (v: any) => VIDEO_FOR.includes(v)],
           ['video_face', hasFace], ['video_voice', (v: any) => VOICES.has(v)],
+          ['video_by', (v: any) => VIDEO_BY.includes(v)], ['anam_face', hasAnamFace], ['anam_voice', hasAnamVoice], ['anam_length', hasAnamLength],
         ] as [string, (v: any) => boolean][]) {
           if (!(k in c)) continue;
           if (!ok(c[k])) return json({ error: 'bad request', message: `${k} is not one this gateway knows` }, 400);
           patch[k] = c[k];
         }
-        // A video call is the spoken test with a face on it: without the test there is nothing to
-        // put a face on, and untested, every reader is the test.
-        if (patch.video_for && patch.video_for !== 'off') {
-          if (!(cfg as any).video_tested_at) return json({ error: 'untested', message: 'Make one call first. Turned on untested, every reader is the test.' }, 400);
-          if (!(await simliReady())) return json({ error: 'unconfigured', message: 'Add a Simli key under Providers first.' }, 400);
+        if (patch.video_for || patch.video_by) {
+          const now = videoChange(cfg, patch);
+          if ('refuse' in now) return json(now.refuse, 400);
+          if (now.key && !(await callReady(now.key))) return json({ error: 'unconfigured', message: `Add ${now.key === 'anam' ? 'an Anam' : 'a Simli'} key under Providers first.` }, 400);
+          if (now.onlyMe) patch.video_for = 'me';
         }
         // Said out loud when it fails. This write's error was dropped, so a setting whose column
         // is not there yet looked saved and was not.
@@ -690,8 +704,8 @@ Deno.serve(async (req) => {
       if (body.tts_tested) await db.from('app_config').update({ tts_tested_at: new Date().toISOString() }).eq('app_id', APP_ID);
 
       // The same for the face: the console has seen it speak.
-      if (body.video_tested) {
-        const { error } = await db.from('app_config').update({ video_tested_at: new Date().toISOString() }).eq('app_id', APP_ID);
+      if (body.video_tested || body.anam_tested) {
+        const { error } = await db.from('app_config').update({ [body.anam_tested ? 'anam_tested_at' : 'video_tested_at']: new Date().toISOString() }).eq('app_id', APP_ID);
         if (error) return json({ error: 'not saved', message: error.message }, 500);
       }
 
@@ -921,8 +935,8 @@ Deno.serve(async (req) => {
         .eq('app_id', APP_ID).eq('provider_id', id);
       const { data: gone } = await db.from('providers').select('adapter').eq('id', id).maybeSingle();
       await db.from('providers').delete().eq('id', id);
-      // The face goes with the only provider that draws one, and comes back untested.
-      if (gone?.adapter === 'simli') await videoOff();
+      // A way of making video calls goes with the only provider of it, and comes back untested.
+      await callGone(gone?.adapter);
       return json({ ok: true, config: await config(), capabilities: await caps() });
     }
 
@@ -1004,7 +1018,7 @@ Deno.serve(async (req) => {
       if (!id) return json({ error: 'bad request' }, 400);
       await db.from('provider_secrets').delete().eq('provider_id', id).is('user_id', null);
       const { data: kept } = await db.from('providers').update({ key_last4: '' }).eq('id', id).select('adapter').maybeSingle();
-      if (kept?.adapter === 'simli') await videoOff();
+      await callGone(kept?.adapter);
       return json({ ok: true, config: await config() });
     }
   }
