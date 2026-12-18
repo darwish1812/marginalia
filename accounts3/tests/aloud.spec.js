@@ -1,5 +1,5 @@
-/* Tested aloud: the booklet asks about the ticked words, the reader holds a button and answers,
- * and each answer is judged.
+/* Tested aloud: the booklet asks about the ticked words, the reader just answers, and a pause
+ * sends it to be judged.
  *
  * Since December 2026 the booklet runs the test and says every line; the AI only writes down an
  * answer and judges it (supabase/functions/speak/aloud.ts, tested in aloud.test.ts), and writes
@@ -36,15 +36,16 @@ async function lend(page, { seen = true, pause = 60000, hold = false } = {}) {
         if (!window.__hold) return Promise.resolve();
         return new Promise(r => { window.__finish = r; window.__lines.push(r); });
       },
-      answer(x, kind) {
-        window.__asked.push({ w: x.w, kind });
+      answer(x, kind, sound) {
+        window.__asked.push({ w: x.w, kind }); (window.__files ||= []).push(sound);
+        if (window.__judge) return window.__judge();
         const n = window.__next; window.__next = null;
         if (n instanceof Error || (n && n.fail)) return Promise.reject(n.fail ? Object.assign(new Error(n.fail), { status: n.status }) : n);
         return Promise.resolve(n || { heard: 'something', verdict: 'wrong', why: '' });
       },
     };
     aloudPause = pause;
-    if (seen) localStorage.setItem('vocab-aloud-ok', '1'); else localStorage.removeItem('vocab-aloud-ok');
+    if (seen) localStorage.setItem('vocab-aloud-open-ok', '1'); else localStorage.removeItem('vocab-aloud-open-ok');
   }, { seen, pause, hold });
 }
 
@@ -74,13 +75,11 @@ const toLine = (page, text) => expect.poll(() => page.evaluate(t => {
 }, text)).toBe(true);
 const lastSaid = async page => (await said(page)).at(-1);
 
-/* An answer, held long enough to count and let go, with the verdict the judge will give. */
+/* An answer sent, with the verdict the judge will give. How one is heard has its own tests, below. */
 async function answer(page, verdict, { why = '', heard = 'my answer', fail = null, status = 0 } = {}) {
   await page.evaluate(({ verdict, why, heard, fail, status }) => {
     window.__next = fail ? { fail, status } : { verdict, why, heard };
-    aloudPress();
-    if (A.pressed) A.pressed.at -= 1000;
-    aloudRelease();
+    if (A.state === 'listening') aloudSend(A, null);
   }, { verdict, why, heard, fail, status });
   await expect.poll(() => page.evaluate(() => A && A.state)).not.toBe('thinking');
 }
@@ -281,34 +280,34 @@ test.describe('tested aloud', () => {
     await lend(page);
     await startWith(page, [{ w: 'gaunt', d: 'Thin and hollow-looking.' }]);
     await answer(page, 'nothing', { heard: '' });
-    await expect(page.locator('.al-note')).toHaveText('I did not catch anything. Hold the button while you speak.');
+    await expect(page.locator('.al-note')).toHaveText('I did not catch anything. Say it again.');
     await answer(page, null, { fail: 'the voice did not answer', status: 502 });
     await expect(page.locator('.al-note')).toContainText('Nothing has been marked');
     await answer(page, null, { fail: "that is today's 160 spoken answers — more tomorrow", status: 429 });
     await expect(page.locator('.al-note')).toHaveText("That is today's 160 spoken answers — more tomorrow.");
     await expect(page.locator('.al-card')).toHaveCount(0);
     expect(await page.evaluate(() => A.state)).toBe('listening');
-    await expect(page.locator('[data-al="mic"]')).toBeEnabled();
+    await expect(page.locator('.al-state')).toHaveText('Your turn. Just speak');
   });
 
   /* Fault, the live examiner's: the reader talking over the voice, or answering before the
-     question was finished. The button and the asks wait until the line has been said. */
-  test('the button and the asks wait until the line has been said', async ({ page }) => {
+     question was finished. The asks wait until the line has been said. The microphone can be muted
+     before the turn comes, and says that it is on. */
+  test('the asks wait until the line has been said', async ({ page }) => {
     await stock(page);
     await lend(page, { hold: true });
     await page.locator('.dest[data-dest="study"]').click();
     await page.evaluate(() => aloudStart([W.find(x => x.d)]));
     await expect.poll(() => page.evaluate(() => A && A.state)).toBe('speaking');
-    await expect(page.locator('[data-al="mic"]')).toBeDisabled();
+    await expect(page.locator('.al-hint2')).toHaveText('Mic on · press to mute');
+    await expect(page.locator('.al-mic')).toHaveClass(/\brest\b/);
     for (const k of ['repeat', 'hint', 'tell']) await expect(page.locator(`[data-al="${k}"]`)).toBeDisabled();
-    await page.evaluate(() => aloudPress());
-    expect(await page.evaluate(() => !!A.pressed), 'pressed while the line was being said').toBe(false);
     await toLine(page, 'What does');
     expect(await page.evaluate(() => A.state)).toBe('speaking');
     await page.evaluate(() => window.__finish());
     await turn(page);
-    await expect(page.locator('[data-al="mic"]')).toBeEnabled();
-    await expect(page.locator('.al-hint2')).toHaveText(/^Hold to answer/);
+    await expect(page.locator('.al-mic')).not.toHaveClass(/\brest\b/);
+    for (const k of ['repeat', 'hint', 'tell']) await expect(page.locator(`[data-al="${k}"]`)).toBeEnabled();
   });
 
   /* Fault: a voice that never says it has finished — a device voice that drops a line — leaves
@@ -370,37 +369,6 @@ test.describe('tested aloud', () => {
     for (const b of asked) expect(b).toMatchObject({ voice: 'marin', for: 'aloud' });
     expect(asked.map(b => b.text)).toContain('What does “radish” mean?');
     expect(await page.evaluate(() => window.__device), 'the device read a test line').toBe(0);
-  });
-
-  /* Faults: a slip of the thumb sent as an answer; a hold that never sends. */
-  test('held, the answer is sent on letting go; a press too short is not', async ({ page }) => {
-    await stock(page);
-    await lend(page);
-    await startWith(page, [{ w: 'gaunt', d: 'Thin and hollow-looking.' }]);
-    await page.evaluate(() => { aloudPress(); });
-    await expect(page.locator('.al-mic')).toHaveClass(/\bon\b/);
-    await expect(page.locator('.al-hint2')).toHaveText('Let go to send');
-    await page.evaluate(() => aloudRelease());
-    await expect(page.locator('.al-hint2')).toHaveText('Hold while you speak');
-    expect(await page.evaluate(() => window.__asked.length)).toBe(0);
-    await answer(page, 'right');
-    expect(await page.evaluate(() => window.__asked)).toEqual([{ w: 'gaunt', kind: 'meaning' }]);
-  });
-
-  /* Faults: no way to answer from a keyboard; and a hold left on when the reader leaves, so the
-     microphone records with nobody holding it. */
-  test('the space bar holds the button, and leaving lets go', async ({ page }) => {
-    await stock(page);
-    await lend(page);
-    await startWith(page, [{ w: 'gaunt', d: 'Thin and hollow-looking.' }]);
-    await page.locator('.al-q').click();
-    await page.keyboard.down('Space');
-    await expect(page.locator('.al-mic')).toHaveClass(/\bon\b/);
-    await page.keyboard.up('Space');
-    await expect.poll(() => page.evaluate(() => !!A.pressed)).toBe(false);
-    await turn(page);
-    await page.evaluate(() => { aloudPress(); window.dispatchEvent(new Event('blur')); });
-    expect(await page.evaluate(() => !!A.pressed), 'still held after the window lost focus').toBe(false);
   });
 
   /* Faults: Tell me asking the AI; and the answer not said. Tell me is a miss, at once. */
@@ -954,4 +922,218 @@ test.describe('the hint\'s picture', () => {
     await page.locator('[data-al="tell"]').scrollIntoViewIfNeeded();
     await expect(page.locator('[data-al="tell"]')).toBeInViewport();
   });
+});
+
+/* ---- the open microphone ----
+   What is heard is made here, a piece at a time, so that a second and a half of quiet takes no
+   time and is the same every time. One test at the end goes through the browser's own sound. */
+const GAUNT = { w: 'gaunt', d: 'Thin and hollow-looking.' };
+async function ears(page, words = [GAUNT]) {
+  await page.setViewportSize(PHONE);
+  await stock(page);
+  await lend(page);
+  await startWith(page, words);
+  await page.evaluate(() => {
+    window.__files = []; earTap = async () => {};
+    const hz = aiAudioCtx().sampleRate, dt = 1024 / hz * 1000;
+    /* loudness over time, as noise: quiet is a room, speech dips between syllables, a fan does not */
+    window.__hear = (ms, level) => { for (let t = 0; t < ms; t += dt) if (A) earHear(A, Float32Array.from({ length: 1024 }, () => (Math.random() - .5) * 3.46 * level(t)), dt); };
+    window.__room = .002;
+    window.__quiet = ms => __hear(ms, () => __room);
+    window.__talk = ms => __hear(ms, t => __room + (t % 220 < 150 ? .1 : .004));
+    window.__secs = i => (__files[i].size - 44) / 2 / Math.round(hz / 2);
+    A.mic = { getTracks: () => [] }; aloudPaint(); __quiet(1000);
+  });
+}
+const asked = page => page.evaluate(() => window.__asked.length);
+const state = page => page.evaluate(() => A.state);
+
+/* Faults: an answer that is never sent, now that nobody lets go of a button; one sent before it
+   is over; a cup put down on the table marked as a wrong answer; and a first syllable lost. */
+test('a pause sends what was said, and a knock is not an answer', async ({ page }) => {
+  await ears(page);
+  await page.evaluate(() => { __hear(120, () => .2); });
+  expect(await state(page)).toBe('hearing');
+  await page.evaluate(() => __quiet(2000));
+  expect([await state(page), await asked(page)], 'a knock').toEqual(['listening', 0]);
+  await expect(page.locator('.al-state')).toHaveText('Your turn. Just speak');
+  await page.evaluate(() => { window.__judge = () => new Promise(() => {}); __quiet(5000); __talk(1000); });
+  await expect(page.locator('.al-state')).toHaveText('Hearing you');
+  await expect(page.locator('.al-mic')).toHaveClass(/\bon\b/);
+  await page.evaluate(() => __quiet(1200));
+  expect(await asked(page), 'sent in the middle of a thought').toBe(0);
+  await page.evaluate(() => __quiet(500));
+  expect(await asked(page)).toBe(1);
+  await expect(page.locator('.al-state')).toHaveText('Checking');
+  const r = await page.evaluate(() => ({ s: __secs(0), type: __files[0].type }));
+  expect(r.type).toBe('audio/wav');
+  expect(r.s, 'not the half second before it, or all the quiet after').toBeGreaterThan(1.5);
+  expect(r.s).toBeLessThan(2);
+});
+
+/* Fault, seen in the mockup: somebody who stopped to think was marked on the first half of their
+   answer. Carrying on gives that check up, and the whole is sent. */
+test('carrying on while it is checked sends the whole answer', async ({ page }) => {
+  await ears(page);
+  await page.evaluate(() => { window.__back = []; window.__judge = () => new Promise(r => __back.push(r)); __talk(1000); __quiet(1700); __talk(1000); });
+  expect(await state(page)).toBe('hearing');
+  await page.evaluate(() => __back[0]({ heard: 'half of it', verdict: 'wrong', why: '' }));
+  await page.waitForTimeout(50);
+  expect(await page.evaluate(() => [A.state, A.hint, A.you]), 'marked on half an answer').toEqual(['hearing', false, '']);
+  await page.evaluate(() => __quiet(1700));
+  expect(await asked(page)).toBe(2);
+  expect(await page.evaluate(() => __secs(1) - __secs(0)), 'the first half was left out').toBeGreaterThan(2);
+  await page.evaluate(() => __back[1]({ heard: 'all of it', verdict: 'right', why: '' }));
+  await expect.poll(() => page.evaluate(() => A.marks)).toEqual({ gaunt: 'got' });
+});
+
+/* Faults, seen in the mockup: a fan listened to for half a minute and sent; a reader who could
+   not be heard over it; and an answer thrown away because a fan came on in the middle of it. */
+test('a steady sound is the room, and the reader is heard over it', async ({ page }) => {
+  await ears(page);
+  await page.evaluate(() => { window.__judge = () => new Promise(() => {}); window.__room = .035; __quiet(6000); });
+  expect([await state(page), await asked(page)], 'a fan').toEqual(['listening', 0]);
+  await page.evaluate(() => { __hear(1200, t => .035 + (t % 220 < 150 ? .16 : 0)); __quiet(1700); });
+  expect(await asked(page), 'not heard over the fan').toBe(1);
+
+  await page.evaluate(() => { A.ear = null; A.levels = []; A.state = 'listening'; aloudPaint(); window.__room = .002; __quiet(1000); __talk(1500); window.__room = .035; __quiet(4000); });
+  expect(await asked(page), 'the answer was lost to the fan').toBe(2);
+});
+
+/* Faults: the booklet's own voice heard as an answer; and somebody listened to who had muted
+   themselves, or who had gone to another page. */
+test('nothing is heard but on the turn, unmuted, with the page in view', async ({ page }) => {
+  await ears(page);
+  const deaf = async how => { await page.evaluate(() => { __talk(1500); __quiet(2000); }); expect(await asked(page), how).toBe(0); };
+  await page.evaluate(() => { A.state = 'speaking'; aloudPaint(); });
+  await deaf('while a line is said');
+  await page.evaluate(() => { A.state = 'listening'; aloudPaint(); aloudMute(); });
+  await deaf('muted');
+  await page.evaluate(() => { aloudMute(); __talk(600); Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await deaf('on another page');
+  await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); __talk(1500); __quiet(2000); });
+  expect(await asked(page), 'and not heard again on coming back').toBe(1);
+});
+
+/* Fault: after a check that failed, the next answer sent with the last one in front of it. */
+test('after an answer that could not be checked, the next one is sent alone', async ({ page }) => {
+  await ears(page);
+  await page.evaluate(() => { window.__next = { fail: 'no', status: 502 }; __talk(3000); __quiet(1700); });
+  await expect(page.locator('.al-note')).toContainText('Nothing has been marked');
+  await page.evaluate(() => { window.__judge = () => new Promise(() => {}); __quiet(500); __talk(800); __quiet(1700); });
+  expect(await asked(page)).toBe(2);
+  expect(await page.evaluate(() => __secs(1))).toBeLessThan(2);
+});
+
+/* Fault: a television sending the same half minute over and over, each one paid for. */
+test('talk that never stops is sent once', async ({ page }) => {
+  await ears(page);
+  await page.evaluate(() => { window.__judge = () => new Promise(() => {}); __talk(45000); });
+  expect(await asked(page)).toBe(1);
+  expect(await page.evaluate(() => __secs(0))).toBeLessThan(32);
+});
+
+/* Faults: the screen drawn again each time somebody is heard, so that a press across it is lost;
+   and the asks shut while the room is noisy. */
+test('the buttons work while somebody is being heard', async ({ page }) => {
+  await ears(page);
+  const r = await page.evaluate(() => { const b = document.querySelector('[data-al="hint"]'); __talk(600); const on = A.state; __quiet(1000); return [on, b.isConnected, b.disabled]; });
+  expect(r).toEqual(['hearing', true, false]);
+  await page.locator('[data-al="hint"]').click();
+  await turn(page);
+  expect(await page.evaluate(() => [A.hint, window.__asked.length])).toEqual([true, 0]);
+});
+
+/* Faults: a quick press that did nothing, one in three of them in the mockup; somebody with the
+   old habit of holding it muted in order to answer; no way to do it from a keyboard; and a
+   microphone that does not say what it is. */
+test('a press mutes, a long one does not, and the keyboard can', async ({ page }) => {
+  await ears(page);
+  const mic = page.locator('.al-mic'), says = page.locator('.al-hint2'), muted = () => page.evaluate(() => A.muted);
+  await expect(says).toHaveText('Mic on · press to mute');
+  for (let i = 1; i <= 20; i++) { await mic.click(); expect(await muted(), `press ${i}`).toBe(i % 2 === 1); }
+  await mic.click();
+  await expect(says).toHaveText('Muted · press to unmute');
+  await expect(mic).toHaveAttribute('aria-label', 'Unmute me');
+  await expect(page.locator('.al-state')).toHaveText('You are muted');
+  await mic.click();
+
+  const b = await mic.boundingBox();
+  await page.mouse.move(b.x + 40, b.y + 40);
+  await page.mouse.down();
+  await page.waitForTimeout(650);
+  await page.mouse.up();
+  expect(await muted(), 'held, as it used to be').toBe(false);
+  await expect(says).toHaveText('No need to hold. Just speak');
+  await expect(says).toHaveText('Mic on · press to mute', { timeout: 4000 });
+  await page.mouse.click(b.x + 40, b.y + 40, { button: 'right' });
+  expect(await muted(), 'the other button').toBe(false);
+
+  await page.locator('.al-q').click();
+  await page.keyboard.press('Space');
+  expect(await muted()).toBe(true);
+  await mic.focus();
+  await page.keyboard.press('Space');
+  expect(await muted(), 'once, and not twice, on the button itself').toBe(false);
+  await mic.focus();
+  await page.keyboard.press('Enter');
+  expect(await muted()).toBe(true);
+  await page.locator('[data-al="hint"]').focus();
+  await page.keyboard.press('Space');
+  expect(await page.evaluate(() => [A.hint, A.muted]), 'the space bar on Hint is Hint').toEqual([true, true]);
+});
+
+/* Faults: an answer thrown away by muting as soon as it was said, which is how it is used in a
+   noisy room; and "Hearing you" left on the screen of somebody who is muted. */
+test('muted as soon as it is said, the answer goes at once', async ({ page }) => {
+  await ears(page);
+  await page.evaluate(() => { window.__judge = () => new Promise(r => { window.__back = r; }); __talk(120); });
+  await page.locator('.al-mic').click();
+  expect(await asked(page), 'a cough').toBe(0);
+  await expect(page.locator('.al-state')).toHaveText('You are muted');
+  await page.locator('.al-mic').click();
+  await page.evaluate(() => __talk(900));
+  await page.locator('.al-mic').click();
+  expect(await asked(page)).toBe(1);
+  await page.evaluate(() => { __talk(2000); __back({ heard: 'thin', verdict: 'right', why: '' }); });
+  await expect.poll(() => page.evaluate(() => [A.marks, A.muted, window.__asked.length])).toEqual([{ gaunt: 'got' }, true, 1]);
+});
+
+/* Fault: who had agreed to a button they hold put in front of a microphone that is on. */
+test('who agreed to the button is told once about the microphone', async ({ page }) => {
+  await stock(page);
+  await lend(page, { seen: false });
+  await page.evaluate(() => { localStorage.setItem('vocab-aloud-ok', '1'); });
+  await begin(page);
+  await expect(page.locator('.al-notice')).toContainText('The microphone is on during your turns, with no button to hold.');
+});
+
+/* Faults: sound that never gets from the microphone to the booklet, or arrives at the wrong
+   speed; a ring that does not move; and the microphone left open after the test. Through the
+   browser's own sound, with a tone for a voice. */
+test('a real microphone is heard, and let go of', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await stock(page);
+  await lend(page);
+  await startWith(page, [GAUNT]);
+  await page.evaluate(() => {
+    window.__files = []; window.__judge = () => new Promise(() => {});
+    const x = aiAudioCtx(), o = x.createOscillator(), g = x.createGain(), d = x.createMediaStreamDestination(), t = x.currentTime + .6;
+    o.frequency.value = 440; g.gain.value = 0; o.connect(g).connect(d); o.start();
+    for (let i = 0; i < 5; i++) { g.gain.setValueAtTime(.4, t + i * .2); g.gain.setValueAtTime(0, t + i * .2 + .13); }
+    window.__track = d.stream.getTracks()[0]; window.__ring = 0;
+    setInterval(() => { const m = document.querySelector('.al-mic'); if (m) window.__ring = Math.max(window.__ring, +m.style.getPropertyValue('--lv')); }, 10);
+    A.mic = d.stream; aloudPaint();
+  });
+  await expect.poll(() => asked(page), { timeout: 8000 }).toBe(1);
+  const r = await page.evaluate(async () => {
+    const b = await aiAudioCtx().decodeAudioData(await __files[0].arrayBuffer()), c = b.getChannelData(0); let first = -1, last = 0, ups = 0;
+    for (let i = 1; i < c.length; i++) { if (Math.abs(c[i]) > .1) { if (first < 0) first = i; last = i; } if (first >= 0 && i < first + b.sampleRate * .1 && c[i - 1] < 0 && c[i] >= 0) ups++; }
+    return { hz: ups * 10, said: (last - first) / b.sampleRate };
+  });
+  expect(r.hz).toBeGreaterThan(400); expect(r.hz).toBeLessThan(480);
+  expect(r.said).toBeGreaterThan(.85); expect(r.said).toBeLessThan(1);
+  expect(await page.evaluate(() => window.__ring)).toBeGreaterThan(.5);
+  await page.locator('#fc-x').click();
+  expect(await page.evaluate(() => window.__track.readyState)).toBe('ended');
 });

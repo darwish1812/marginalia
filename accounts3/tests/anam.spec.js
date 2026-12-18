@@ -67,7 +67,7 @@ async function booklet(page, { seen = true, size = PHONE, words = 3, seconds = 1
     cloudSession = async () => ({ access_token: 'reader' });
     aloudPause = 60000;
     /* both of the other notices read already: neither is this one */
-    localStorage.setItem('vocab-aloud-ok', '1'); localStorage.setItem('vocab-video-ok', '1');
+    localStorage.setItem('vocab-aloud-open-ok', '1'); localStorage.setItem('vocab-video-open-ok', '1');
     if (seen) localStorage.setItem('vocab-anam-ok', '1');
     speechSynthesis.speak = u => { if (u.onend) setTimeout(u.onend, 0); };
     window.__c = () => window.__calls.at(-1);
@@ -96,7 +96,7 @@ test('the first call says who hears the reader, before anything happens', async 
   await expect(n).toContainText('Another company, Anam, runs the call. It hears what you say');
   await expect(n).toContainText('asked about 3 words');
   await expect(n).toContainText('Your answers then go to OpenAI');
-  await expect(n, 'the other kind of call\'s notice').not.toContainText(/Simli|Hold the button/);
+  await expect(n, 'the other kind of call\'s notice').not.toContainText(/Simli|during your turns/);
   expect(net.calls).toEqual([]);
   await page.locator('[data-al="begin"]').click();
   await up(page);
@@ -114,7 +114,7 @@ test('a whole call: asked, hinted, marked, and over', async ({ page }) => {
   await up(page);
   expect(net.calls).toEqual([{ face: 'Mira', cards: CARDS.slice(0, 3).map(({ w, d }, i) => ({ w, d, kind: i % 2 ? 'name' : 'meaning' })) }]);
   await expect(q(page)).toHaveText('What does “stipulation” mean?');
-  await expect(page.locator('.al-mic'), 'a button to hold, where there is nothing to hold').toHaveCount(0);
+  await expect(page.locator('.al-hint2')).toHaveText('Mic on · press to mute');
   await expect(page.locator('#fc-count')).toHaveText('1 / 3');
 
   /* the question stays, whatever is said about it */
@@ -210,6 +210,7 @@ test('the buttons go to the call', async ({ page }) => {
   const net = await booklet(page);
   await call(page);
   await up(page);
+  await page.evaluate(() => { window.__muted = []; const f = A.call.mute; A.call.mute = m => { window.__muted.push(m); f(m); }; });
   await page.locator('[data-al="repeat"]').click();
   expect((await told(page)).at(-1)).toContain('Ask the question again: What does “stipulation” mean?');
   await page.locator('[data-al="hint"]').click();
@@ -224,12 +225,13 @@ test('the buttons go to the call', async ({ page }) => {
   await page.evaluate(() => window.__speak(false));
   await c(page, 'says', 'It is a condition. Which word means thin?');
   await expect(page.locator('.al-state')).toHaveText('Your turn. Just speak');
-  const m = page.locator('[data-al="mute"]');
+  const m = page.locator('.al-mic');
   await m.click();
   await expect(page.locator('.al-state')).toHaveText('You are muted');
-  await expect(m).toHaveText('Unmute me');
-  await expect(m).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.al-hint2')).toHaveText('Muted · press to unmute');
+  expect(await page.evaluate(() => window.__muted), 'muted on the screen and not in the call').toEqual([true]);
   await m.click();
+  expect(await page.evaluate(() => window.__muted)).toEqual([true, false]);
   await expect(page.locator('.al-state')).toHaveText('Your turn. Just speak');
   expect(net.voice).toEqual([]);
 });
@@ -290,6 +292,18 @@ for (const why of ['no pass', 'the call refused', 'no script']) test(`no call ($
   expect(await page.evaluate(() => window.__own[0])).toMatchObject({ kind: 'hello', face: '' });
 });
 
+/* Fault: somebody who had muted themselves heard after all, because the call they were muted in
+   was lost and another kind of test began. */
+test('who was muted on the call stays muted when it drops', async ({ page }) => {
+  await booklet(page);
+  await call(page);
+  await up(page);
+  await page.locator('.al-mic').click();
+  await c(page, 'emit', 'CONNECTION_CLOSED', 'NETWORK', '');
+  await expect(page.locator('.al-note')).toHaveText('The call dropped out, so it is just a voice now.');
+  await expect(page.locator('.al-hint2')).toHaveText('Muted · press to unmute');
+});
+
 /* Faults: the words already marked asked again after the call drops; a hint already had
    forgotten, so that the next answer counts as right first time; greeted twice. */
 test('a call that drops hands over the word it was on', async ({ page }) => {
@@ -305,7 +319,7 @@ test('a call that drops hands over the word it was on', async ({ page }) => {
   await expect(page.locator('.al-mic')).toBeEnabled();
   expect(await stopped(page)).toEqual([1]);
   expect(await page.evaluate(() => window.__own.filter(b => b.kind === 'hello').length)).toBe(0);
-  await page.evaluate(() => { window.__next = { heard: 'gaunt', verdict: 'right', why: '' }; aloudPress(); A.pressed.at -= 1000; aloudRelease(); });
+  await page.evaluate(() => { window.__next = { heard: 'gaunt', verdict: 'right', why: '' }; aloudSend(A, null); });
   await expect.poll(() => page.evaluate(() => A.marks)).toEqual({ stipulation: 'got', gaunt: 'hint' });
 });
 test('a call that drops on a card goes on to the next word', async ({ page }) => {
@@ -354,7 +368,7 @@ test('every way out of the call hangs up', async ({ page }) => {
   expect(await page.evaluate(() => A)).toBe(null);
 });
 
-/* Faults: the face over the words, the picture or the card; a fourth button pushed off a phone. */
+/* Faults: the face over the words, the picture or the card; the microphone, or a button, pushed off a phone. */
 for (const size of [{ width: 320, height: 640 }, PHONE, { width: 768, height: 1024 }, { width: 1280, height: 800 }, { width: 812, height: 375 }])
   test(`the call fits, at ${size.width}×${size.height}`, async ({ page }) => {
     const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAADklEQVR4nGNoQAIMODkAXzYSAY5zHKsAAAAASUVORK5CYII=', 'base64');
@@ -364,7 +378,7 @@ for (const size of [{ width: 320, height: 640 }, PHONE, { width: 768, height: 10
     const look = async when => {
       const r = await page.evaluate(() => {
         const av = document.getElementById('fc-av').getBoundingClientRect(), over = [];
-        document.querySelectorAll('.al-state,.al-q,.al-said,.al-you,.al-pic,.al-card,.al-asks button,.al-finish,.fc-top > *').forEach(n => {
+        document.querySelectorAll('.al-state,.al-q,.al-said,.al-you,.al-pic,.al-card,.al-mic,.al-asks button,.al-finish,.fc-top > *').forEach(n => {
           const g = document.createRange(); g.selectNodeContents(n);
           for (const t of n.matches('p') ? g.getClientRects() : [n.getBoundingClientRect()])
             if (t.width && t.height && Math.min(t.right, av.right) - Math.max(t.left, av.left) > 1 && Math.min(t.bottom, av.bottom) - Math.max(t.top, av.top) > 1) { over.push(n.className); break; }
@@ -376,7 +390,7 @@ for (const size of [{ width: 320, height: 640 }, PHONE, { width: 768, height: 10
     await call(page, [{ ...CARDS[0], i }, CARDS[1]]);
     await up(page);
     await look('asked');
-    for (const k of ['repeat', 'hint', 'tell', 'mute']) await expect(page.locator(`[data-al="${k}"]`)).toBeInViewport({ ratio: 1 });
+    for (const k of ['mic', 'repeat', 'hint', 'tell']) await expect(page.locator(`[data-al="${k}"]`)).toBeInViewport({ ratio: 1 });
     const rows = await page.locator('.al-asks button').evaluateAll(bs => Object.values(bs.map(b => Math.round(b.getBoundingClientRect().top)).reduce((n, t) => ({ ...n, [t]: (n[t] || 0) + 1 }), {})));
     expect(rows, 'one left alone on a line').not.toContain(1);
     await c(page, 'hears', 'Well, I am not sure, but I think that it might be some kind of a jug for water');
@@ -389,3 +403,14 @@ for (const size of [{ width: 320, height: 640 }, PHONE, { width: 768, height: 10
     await page.locator('#fc-body').evaluate(b => b.scrollTo(0, 0));
     await look('with the card');
   });
+
+/* Fault: on a phone held sideways a hint pushed Tell me off the bottom, under the microphone. */
+test('sideways, a hint leaves the microphone and Tell me on the screen', async ({ page }) => {
+  await booklet(page, { size: { width: 812, height: 375 } });
+  await call(page);
+  await up(page);
+  await c(page, 'hears', 'Well, I am not sure, but I think it might be a jug');
+  await page.locator('[data-al="hint"]').click();
+  await expect(page.locator('.al-said')).toContainText('She accepted the job');
+  for (const k of ['mic', 'tell']) await expect(page.locator(`[data-al="${k}"]`)).toBeInViewport({ ratio: 1 });
+});

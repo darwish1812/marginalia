@@ -40,7 +40,7 @@ type Ctx = {
 };
 const JOBS: Record<string, (c: Ctx) => string> = {
   hello: (c) => `The test is about to begin: ${c.count} words${c.field ? `, all from a set called "${c.field}"` : ''}. It is ${c.day} where the learner is.
-${c.opener ? `You have already said "${c.opener}", so do not greet them again. ` : 'Greet them. '}${c.name ? 'Give your name' : 'Do not give yourself a name'}, and say in your own way what is coming: you ask, they hold the button and answer in their own words, and there is a hint if they want one. Two short sentences, 30 words at most. Do not ask a question.`,
+${c.opener ? `You have already said "${c.opener}", so do not greet them again. ` : 'Greet them. '}${c.name ? 'Give your name' : 'Do not give yourself a name'}, and say in your own way what is coming: you ask, they just answer out loud in their own words, and there is a hint if they want one. Two short sentences, 30 words at most. Do not ask a question.`,
   right: (c) => `${c.card} You have already said "${c.opener}"${c.hinted ? ' They needed a hint first.' : ''}
 Add one short sentence, 16 words at most, reacting to the way THEY put it: what was good, vivid, funny or neat about their words. Do not repeat the meaning and do not ask a question.`,
   missed: (c) => `${c.card} They did not get it, and you have just told them the answer.

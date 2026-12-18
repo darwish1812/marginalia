@@ -46,8 +46,8 @@ async function booklet(page, { seen = true, size = PHONE, video = { name: 'Hank'
     GATEWAY = { enabled: true, tts: { enabled: false, voice: 'marin', aloud: true, manner: 'warm', video } };
     cloudSession = async () => ({ access_token: 'reader' });
     aloudPause = 60000;
-    localStorage.setItem('vocab-aloud-ok', '1');
-    if (seen) localStorage.setItem('vocab-video-ok', '1');
+    localStorage.setItem('vocab-aloud-open-ok', '1');
+    if (seen) localStorage.setItem('vocab-video-open-ok', '1');
     /* what the device or the booklet says for itself, and not through the face */
     window.__aloneSaid = 0;
     speechSynthesis.speak = u => { if (u.text) window.__aloneSaid++; if (u.onend) setTimeout(u.onend, 0); };
@@ -68,7 +68,7 @@ async function call(page, words = CARDS) {
 }
 const state = page => page.evaluate(() => A && A.state);
 const turn = page => expect.poll(() => state(page), { timeout: 15000 }).toBe('listening');
-const answer = async (page, next) => page.evaluate(n => { window.__next = n; aloudPress(); A.pressed.at -= 1000; aloudRelease(); }, next);
+const answer = async (page, next) => page.evaluate(n => { window.__next = n; aloudSend(A, null); }, next);
 const calls = page => page.evaluate(() => (window.__calls || []).map(c => ({ pass: c.pass, sent: c.sent, stopped: c.stopped })));
 
 /* Faults: a call offered where the console has none; one that cannot be found, or that does not
