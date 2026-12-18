@@ -1559,6 +1559,12 @@ call with a voice model, and that design is gone. The entries it made wrong are 
   - *Each way keeps its own face, voice and test call,* so one that works says nothing about the
     other and going back loses nothing. Anam's pictures are kept here (`faces/`), because the
     addresses it gives for them stop working.
+  - *It ends with her goodbye, and not with the first thing she says after the last mark.* The mark
+    arrives before her reaction is heard, the other way round from what was first written here. Her
+    reaction was then taken for the goodbye, and a pause of two seconds after it put the results up
+    just as she began to speak about the last answer. Now a turn with a goodbye in it has to finish;
+    or, if she never says one, there have to be twelve seconds of silence. The order was read from
+    three real calls; the long pause itself was not caught in one, and is a test with a stand-in.
   - *What was seen working:* the booklet, with the real Anam and recorded answers: three words, a
     wrong answer, a hint, an answer in two pieces, muted straight after an answer, the goodbye and
     the hanging up, in 1:15. And one test call from the console. Anam accepted all eight faces

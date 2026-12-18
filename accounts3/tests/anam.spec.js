@@ -167,6 +167,60 @@ test('a whole call: asked, hinted, marked, and over', async ({ page }) => {
   expect([net.voice.length, await page.evaluate(() => window.__own.length)], 'the booklet spoke as well').toEqual([0, 0]);
 });
 
+/* Fault, met by the administrator: the results came up as she was about to comment on the last
+   answer. In a real call the mark arrives before her reaction is heard, so the reaction was taken
+   for the goodbye, and the pause while she worked out what to say next ended the call. */
+test('a pause after the last reaction is not the end of the call', async ({ page }) => {
+  await booklet(page);
+  await call(page, CARDS.slice(0, 1));
+  await up(page);
+  await c(page, 'hears', 'a condition in an agreement');
+  const aloud = async (text, end) => { await c(page, 'says', text, end); await page.evaluate(() => window.__speak(true)); await expect(page.locator('.al-state')).toHaveText('Speaking'); await page.evaluate(() => window.__speak(false)); };
+  await c(page, 'says', 'Yes, ', false);
+  await mark(page, 'stipulation', 'got_it');
+  await aloud('exactly. ', false);
+  await page.waitForTimeout(3500);
+  expect(await stopped(page), 'hung up in the pause').toEqual([0]);
+  await expect(page.locator('.al-card'), 'the card went before she had spoken about it').toContainText('Got it');
+  /* the same when her reaction is a turn of its own */
+  await aloud('A condition, just so.', true);
+  await page.waitForTimeout(3500);
+  expect(await stopped(page), 'hung up between her turns').toEqual([0]);
+  /* and a goodbye with more to come after it is not over either */
+  await aloud('You knew it at once. Goodbye, ', false);
+  await page.waitForTimeout(3000);
+  expect(await stopped(page), 'hung up before her turn was over').toEqual([0]);
+  await aloud('and keep collecting words!', true);
+  await expect(page.locator('.al-res')).toContainText('1 got it', { timeout: 4000 });
+  expect(await stopped(page)).toEqual([1]);
+});
+
+/* Faults: a call paid for and left open because she ended it in some other words than goodbye; and
+   one cut off in a breath, because a fixed time had passed since the mark. */
+test('a call with no goodbye in it still ends, after a silence', async ({ page }) => {
+  test.setTimeout(60000);
+  await booklet(page);
+  await call(page, CARDS.slice(0, 1));
+  await up(page);
+  await mark(page, 'stipulation', 'missed');
+  await page.evaluate(() => { const was = performance.now.bind(performance); window.__skip = 0; performance.now = () => was() + window.__skip; });
+  await c(page, 'says', 'It is a condition. ', false);
+  await page.evaluate(() => window.__speak(true));
+  await expect(page.locator('.al-state')).toHaveText('Speaking');
+  await page.evaluate(() => { window.__skip = 30000; });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.__speak(false));
+  await page.waitForTimeout(1500);
+  expect(await stopped(page), 'cut off in a breath').toEqual([0]);
+  await c(page, 'says', 'That was the one word for today.');
+  await page.evaluate(() => { window.__skip += 8000; });
+  await page.waitForTimeout(300);
+  expect(await stopped(page), 'not waited for').toEqual([0]);
+  await page.evaluate(() => { window.__skip += 5000; });
+  await expect(page.locator('.al-res')).toContainText('1 missed', { timeout: 3000 });
+  expect(await stopped(page)).toEqual([1]);
+});
+
 /* Fault: in the first call a person made, she told them what "blunt" means, never marked it and
    asked them to explain it again. The word was lost. She is asked once, then it is missed. */
 test('an answer told without a mark is not a word lost', async ({ page }) => {

@@ -13,7 +13,10 @@ import { createClient, AnamEvent as E } from 'https://esm.sh/@anam-ai/js-sdk@4.3
 
 const JOIN_MS = 25000;          /* a call that has not begun by now is not going to */
 const GOODBYE_S = 22;           /* what is left when she is told to say goodbye */
-const LONGEST_BYE = 25000;      /* and how long a goodbye is waited for */
+const AFTER_BYE = 1800;         /* how long after her goodbye the call is ended */
+const NO_BYE = 12000;           /* and after how long a silence without one. She has taken nine and a
+                                   half seconds to begin an answer, so it is longer than that */
+const BYE = /\b(?:good-?\s?bye|bye|farewell|see you)\b/i;
 export const RESULTS = { got_it: 'got', with_a_hint: 'hint', missed: 'missed' };
 
 /* cards: {w, d, kind, question, hint}, one for each note the gateway wrote.
@@ -62,7 +65,7 @@ export async function joinCall({pass, seconds, notes, cards, mic, video, ctx, se
   const answerTo = i => cards[i].kind === 'meaning' ? `“${cards[i].w}” means ${low(cards[i].d)}.` : `the word is “${cards[i].w}”.`;
   /* a message she acts on and the reader did not say; the instructions tell her what [APP] is */
   const tell = text =>{ try{ if(talking) client.interruptPersona(); client.sendUserMessage('[APP] ' + text); }catch(e){} };
-  const finish = why =>{ over = {why, at: performance.now(), words: false}; };
+  const finish = why =>{ over = {why, at: performance.now(), text: '', said: false}; };
   const show = ()=>{ if(live && shown !== due && due < cards.length){ shown = due; see.word(due); } };
 
   function hint(how){
@@ -125,7 +128,8 @@ export async function joinCall({pass, seconds, notes, cards, mic, video, ctx, se
     }
     /* Each turn ends with an empty piece, sent after the sound: counted as words, it kept the
        call open after the goodbye. */
-    if(piece.trim()){ spoke = performance.now(); reacted = true; if(over) over.words = true; }
+    if(piece.trim()){ spoke = performance.now(); reacted = true; }
+    if(over){ over.text += piece; over.said = !!e.endOfSpeech && BYE.test(over.text); }
     if(shown !== due && live){ after += piece; if(asks(cards[due], after) || e.endOfSpeech) show(); }
     if(e.endOfSpeech) unmarked(text);
   }
@@ -153,8 +157,10 @@ export async function joinCall({pass, seconds, notes, cards, mic, video, ctx, se
       finish('time');
       tell('The time for this call is nearly up. Say so kindly in one short sentence, and say goodbye. Do not ask anything.');
     }
-    /* Only after the goodbye: her last reaction comes before the test is over, and there is a pause after it. */
-    if(over && !talking && (over.words && spoke < loud && now - loud > 1800 || now - over.at > LONGEST_BYE)) ended(over.why);
+    /* Only after the goodbye. The mark arrives before her reaction to the last answer is heard, so
+       any words after it were once taken for the goodbye, and a pause before what she had to say
+       about the answer ended the call on her. It is over when a turn with a goodbye in it is. */
+    if(over && (over.said && spoke < loud && now - loud > AFTER_BYE || now - Math.max(over.at, loud, spoke) > NO_BYE)) ended(over.why);
   }, 60);
 
   const start = ()=>{ if(!seen.ready || !seen.picture || live) return; live = performance.now(); clearTimeout(slow); ok(); };
