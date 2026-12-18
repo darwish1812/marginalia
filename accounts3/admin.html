@@ -244,6 +244,14 @@
   .seg button[aria-checked="true"]{background:var(--night-3); color:var(--paper)}
   .seg button[aria-checked="true"].on{background:rgba(63,154,133,.2); color:var(--verd)}
   .seg button:focus-visible{outline:2px solid var(--ochre); outline-offset:-2px}
+  /* Who runs the call comes before the face and the voice, because it decides which there are. */
+  .runs{display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:0 0 16px; padding:0 0 16px; border-bottom:1px solid var(--rule)}
+  .runs label{margin:0}
+  .runs .seg button{min-width:108px}
+  .runs .note{flex-basis:100%; margin:0; max-width:78ch}
+  .callset .two{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+  .callset .two select{max-width:none}
+  @media(max-width:640px){ .runs .seg{width:100%} .runs .seg button{flex:1} .callset .two{grid-template-columns:1fr} }
   .callset{display:grid; grid-template-columns:200px minmax(0,1fr); gap:20px; align-items:start}
   .callset .pic{position:relative; border-radius:10px; overflow:hidden; background:var(--night-3); aspect-ratio:4/5}
   .callset .pic img, .callset .pic video{display:block; width:100%; height:100%; object-fit:cover; object-position:50% var(--y,12%)}
@@ -373,6 +381,7 @@ on conflict do nothing;</div>
               <option value="deepseek">DeepSeek</option>
               <option value="openrouter">OpenRouter</option>
               <option value="simli">Simli — the face</option>
+              <option value="anam">Anam — the whole call</option>
               <option value="lmstudio">LM Studio (local)</option>
               <option value="custom">Custom…</option>
             </select>
@@ -380,7 +389,7 @@ on conflict do nothing;</div>
           <div><label for="pname">Name</label>
             <input id="pname" readonly tabindex="-1"></div>
           <!-- The body shape is a property of the preset, not a decision: 'openai' covers
-               every provider here except Anthropic and Simli, and choosing wrongly only
+               every provider here except Anthropic, Simli and Anam, and choosing wrongly only
                produces a reply the page cannot read. Carried, not asked for. -->
           <input type="hidden" id="adapter" value="openai">
         </div>
@@ -503,7 +512,8 @@ on conflict do nothing;</div>
         </div>
 
         <!-- The spoken test with a face on it. Its manner is the test's, on the row above; the
-             face and its voice are its own. The set-up unfolds under the row like the voice's
+             face and its voice are its own, and there are two sets of them: the booklet's (Simli
+             and OpenAI) and Anam's, which are never in use together. The set-up unfolds under the row like the voice's
              test, and the press that spends money is the one inside it. -->
         <div class="jobrow" id="videorow">
           <div class="jobname">
@@ -523,15 +533,27 @@ on conflict do nothing;</div>
             </div>
           </div>
           <div class="tester" id="videopanel" hidden>
+            <div class="runs">
+              <label id="videobyl">Who runs the call</label>
+              <div class="seg" id="videoruns" role="radiogroup" aria-labelledby="videobyl">
+                <button role="radio" data-by="booklet">The booklet</button>
+                <button role="radio" data-by="anam">Anam</button>
+              </div>
+              <p class="note" id="videorunnote"></p>
+            </div>
             <div class="callset">
               <div class="pic" id="videopic"><img alt="" referrerpolicy="no-referrer">
-                <video playsinline autoplay></video><audio autoplay></audio>
+                <video id="videolive" playsinline autoplay></video><audio autoplay></audio>
                 <span id="videosays" hidden></span></div>
               <div>
                 <label id="videofl">Face</label>
                 <div class="faces" id="videofaces" role="radiogroup" aria-labelledby="videofl"></div>
-                <label for="videovoice">Voice</label>
-                <select id="videovoice"></select>
+                <div class="two">
+                  <div><label for="videovoice">Voice</label>
+                    <select id="videovoice"></select></div>
+                  <div id="videolenbox"><label for="videolen">Longest call</label>
+                    <select id="videolen"></select></div>
+                </div>
                 <p class="note" id="videosetnote"></p>
                 <div class="row" style="margin-top:12px">
                   <button class="go" id="videocall">Call</button>
@@ -714,6 +736,7 @@ const PRESETS = {
   deepseek:   {adapter:'openai',    endpoint:'https://api.deepseek.com/chat/completions',    model:'deepseek-chat'},
   openrouter: {adapter:'openai',    endpoint:'https://openrouter.ai/api/v1/chat/completions', model:''},
   simli:      {adapter:'simli',     endpoint:'https://api.simli.ai',                         model:''},
+  anam:       {adapter:'anam',      endpoint:'https://api.anam.ai',                          model:''},
   lmstudio:   {adapter:'openai',    endpoint:'http://localhost:11434/v1/chat/completions',  model:''}
 };
 
@@ -924,10 +947,10 @@ function paintProviders(d){
     const inUse   = isText || isVoice;
     const local  = isLocal(p.endpoint);
     /* neither job is its to hold, so it is offered neither dot */
-    const face   = p.adapter === 'simli';
+    const face   = {simli:['Simli', 'Face', 'for video calls'], anam:['Anam', 'Call', 'face, voice and listening']}[p.adapter];
     if(face) return '<tr class="using"><td class="job"></td><td class="job"></td>'
-      + '<td><div class="pname">'+esc(p.name||'Simli')+'</div><div class="pend">'+esc(p.endpoint||'')+'</div></td>'
-      + '<td><div class="mdl"><span class="lbl">Face</span><span class="live">for video calls</span></div></td>'
+      + '<td><div class="pname">'+esc(p.name||face[0])+'</div><div class="pend">'+esc(p.endpoint||'')+'</div></td>'
+      + '<td><div class="mdl"><span class="lbl">'+face[1]+'</span><span class="live">'+face[2]+'</span></div></td>'
       + provKey(p, hasKey, local) + '</tr>';
     return '<tr'+(inUse?' class="using"':'')+'>'
       /* A provider with no voice model cannot be given the voice, so the dot is not offered
@@ -980,10 +1003,10 @@ function syncName(){
   $('pname').value = (v && PRESETS[v]) ? presetLabel(v) : (hostOf($('endpoint').value) || 'custom');
 }
 
-/* Simli draws a face. It has no model for words and none for the voice, and two empty boxes
+/* Simli draws a face, and Anam holds a call. Neither has a model for words and none for the voice, and two empty boxes
    asking for one would read as something left undone. */
 function syncFaceBox(){
-  const face = $('adapter').value === 'simli';
+  const face = ['simli','anam'].includes($('adapter').value);
   $('modelbox').hidden = $('voicebox').hidden = face;
   if(face) $('model').value = $('voicemodel').value = '';
 }
@@ -1241,7 +1264,7 @@ $('provrows').addEventListener('click', async e=>{
               + '? Its API key is deleted with it and cannot be recovered.'
               + (inUse ? '\n\nIt is the one in use, so enrichment will be switched off '
                        + 'until you choose another.' : '')
-              + (prov.adapter === 'simli' ? '\n\nVideo calls will be switched off.' : ''))) return;
+              + (videoUses(prov.adapter) ? '\n\nVideo calls will be switched off.' : ''))) return;
     say('msg','Deleting…');
     try{
       await api('/admin/provider/delete', {method:'POST', body: JSON.stringify({id})});
@@ -1284,7 +1307,7 @@ $('saveprov').addEventListener('click', async ()=>{
 $('forgetkey').addEventListener('click', async ()=>{
   if(EDITING === 'new' || EDITING === null) return;
   if(!confirm('Forget this key? The provider stays; the key is gone and cannot be recovered.'
-             + ($('adapter').value === 'simli' ? ' Video calls will be switched off.' : ''))) return;
+             + (videoUses($('adapter').value) ? ' Video calls will be switched off.' : ''))) return;
   const keep = EDITING;
   say('msg','Forgetting…');
   try{
@@ -1451,9 +1474,13 @@ $('aloudtoggle').addEventListener('click', async ()=>{
 });
 
 /* ---------- the video call ----------
-   The eight faces chosen for the test, each with a voice that suits it: a man does not speak as
-   Anna because Anna was there first. The pictures are Simli's own; if one does not load its name
-   is still under it. The gateway holds the same eight (_shared/company.ts) and takes a name. */
+   Two ways of making it, and each keeps its own face, voice and test call: choosing one does not
+   lose what the other was set to, and one that works says nothing about the other. The gateway
+   holds the same lists (_shared/company.ts, _shared/anam.ts) and takes a name.
+
+   Every face has a voice that suits it: a man does not speak as Anna because Anna was there first.
+   Simli's pictures are its own; Anam's are ours (faces/), because the addresses it gives for them
+   stop working. If one does not load its name is still under it. */
 const FACES = [
   ['Anna','14c60d62-6ebf-424d-b626-1f4f91c33b04','uAjaxIJYpO4Yh4L-','3a61ea8ac6e34969aae492929d05c712','marin'],
   ['Sara','f735e62c-dce7-4c0b-8e85-1c7e21774c45','C8pXSe7OQG-XmRnX','14631b8af04fe35a21b03d9dc0793bf2','sage'],
@@ -1465,55 +1492,95 @@ const FACES = [
   ['Ethan','20cfe7d7-cfd7-43ee-9301-72a7c7056eaf','C8pXSe7OQG-XmRnX','a6e590f64dd1cbac3393c7045fcc5d63','echo']
 ].map(([name, id, n, s, voice])=>({name, voice,
   pic: `https://mintcdn.com/simli/${n}/images/trinity2/${id}.jpg?fit=max&auto=format&n=${n}&q=85&s=${s}`}));
-const faceNamed = n => FACES.find(f=>f.name === n) || FACES[0];
 const voiceName = v => v[0].toUpperCase() + v.slice(1);
+const ANAM_FACES = [['Mira','Dana'],['Layla','Amanda'],['Evelyn','Lucy'],['Anne','Evie'],['Hana','Skylar'],['Gabriel','George'],['Simon','Archie'],['Finn','Corey']]
+  .map(([name, voice])=>({name, voice, pic: `faces/${name.toLowerCase()}.jpg`}));
+const ANAM_VOICES = [['Dana','calm, American'],['Amanda','warm, American'],['Skylar','friendly, American'],['Lucy','reassuring, British'],
+  ['Evie','formal, British'],['Corey','cheerful, American'],['Archie','easy-going, British'],['George','steady, British']];
+const ANAM_LENGTHS = [[3,'3 minutes, 3 words — free plan'],[5,'5 minutes, 5 words — $12 plan'],[10,'10 minutes, 8 words — $49 plan']];
+const WAYS = {
+  booklet:{name:'The booklet', run:'the booklet', by:'Simli', key:'a Simli key, under Providers', adapter:'simli', tested:'video_tested_at', mark:'video_tested',
+    faces:FACES, voices:TTS_VOICES.map(v=>[v, voiceName(v)]), lengths:[], col:{face:'video_face', voice:'video_voice'},
+    about:'The booklet decides every line, so no word is skipped. Simli draws the face and OpenAI speaks. Simli does not get the reader’s voice.'},
+  anam:{name:'Anam', run:'Anam', by:'Anam', key:'an Anam key, under Providers', adapter:'anam', tested:'anam_tested_at', mark:'anam_tested',
+    faces:ANAM_FACES, voices:ANAM_VOICES.map(([v, t])=>[v, v + ' — ' + t]), lengths:ANAM_LENGTHS, col:{face:'anam_face', voice:'anam_voice', length:'anam_length'},
+    about:'Anam’s person listens, thinks and speaks, with our instructions and your words. More natural, and less exact. Anam gets the reader’s voice, and readers are told.'}};
+const wayNow = ()=> STATE.config.video_by === 'anam' ? 'anam' : 'booklet';
+const faceIn = (by, n)=> WAYS[by].faces.find(f=>f.name === n) || WAYS[by].faces[0];
+/* Would taking this provider away end the video calls there are? */
+const videoUses = adapter => WAYS[wayNow()].adapter === adapter;
 
 let videoPick = null;      /* what is being looked at in the panel, kept or not */
-let videoNeeds = [];       /* what a call is waiting for, as last painted */
+let videoNeeds = {};       /* what each way of calling is waiting for, as last painted */
 let videoCall = null;      /* the test call under way */
-const videoKept = ()=>{ const c = STATE.config;
-  return {face: faceNamed(c.video_face).name, voice: TTS_VOICES.includes(c.video_voice) ? c.video_voice : faceNamed(c.video_face).voice}; };
-const videoChanged = ()=>{ const k = videoKept(); return videoPick.face !== k.face || videoPick.voice !== k.voice; };
-
-$('videofaces').innerHTML = FACES.map(f=>`<button role="radio" data-face="${f.name}"><img src="${f.pic}" alt="" referrerpolicy="no-referrer"><span>${f.name}</span></button>`).join('');
-$('videovoice').innerHTML = TTS_VOICES.map(v=>`<option value="${v}">${voiceName(v)}</option>`).join('');
+let videoDrawn = '';       /* whose faces and voices are in the panel */
+function videoKept(by = wayNow()){
+  const c = STATE.config, W = WAYS[by], f = faceIn(by, c[W.col.face]), v = c[W.col.voice], n = Number(c[W.col.length]);
+  const k = {by, face: f.name, voice: W.voices.some(x=>x[0] === v) ? v : f.voice};
+  if(W.lengths.length) k.length = W.lengths.some(x=>x[0] === n) ? n : W.lengths[0][0];
+  return k;
+}
+const videoChanged = ()=>{ const k = videoKept(); return Object.keys({...k, ...videoPick}).some(x=>videoPick[x] !== k[x]); };
+const videoTested = by => !!STATE.config[WAYS[by].tested];
 
 function paintVideo(c, prov){
-  const m = videoNeeds = [], simli = (STATE.providers||[]).find(p=>p.adapter === 'simli');
-  if(!simli || !(STATE.keys||[]).some(k=>k.provider_id === simli.id)) m.push('a Simli key, under Providers');
-  if(c.aloud_enabled !== true || aloudNeeds.length) m.push('spoken tests on and working');
-  else if(!/realtime/i.test(prov && prov.voice_model || '')) m.push('a Realtime voice model, which is what moves the face');
-  const who = c.video_for || 'off', on = who !== 'off' && !m.length, k = videoKept();
+  for(const by in WAYS){
+    const m = videoNeeds[by] = [], p = (STATE.providers||[]).find(p=>p.adapter === WAYS[by].adapter);
+    if(!p || !(STATE.keys||[]).some(k=>k.provider_id === p.id)) m.push(WAYS[by].key);
+    if(c.aloud_enabled !== true || aloudNeeds.length) m.push('spoken tests on and working');
+    else if(by === 'booklet' && !/realtime/i.test(prov && prov.voice_model || '')) m.push('a Realtime voice model, which is what moves the face');
+  }
+  const by = wayNow(), m = videoNeeds[by], who = c.video_for || 'off', on = who !== 'off' && !m.length, k = videoKept();
   $('videostate').textContent = on ? 'On' : 'Off';
   $('videostate').className = 'state ' + (on ? 'on' : 'off');
-  $('videoby').innerHTML = `Asked by <b>${esc(k.face)}</b> · ${voiceName(k.voice)}`;
+  $('videoby').innerHTML = `Asked by <b>${esc(k.face)}</b> · ${voiceName(k.voice)} · run by <b>${WAYS[by].run}</b>`;
   say('videonote', m.length ? (who !== 'off' ? 'Nobody can call now. ' : '') + 'Still needed: ' + m.join(', ')
     : who === 'all' ? 'Every reader can make a video call from Study. There is no limit on minutes yet.'
-    : who === 'me' ? 'Only you see it in Study. Readers do not.'
-    : c.video_tested_at ? 'Off — Study does not offer a video call.'
+    : who === 'me' ? 'Only you see it in Study. ' + (by === 'anam' ? 'Everyone waits for a limit on minutes.' : 'Readers do not.')
+    : videoTested(by) ? 'Off — Study does not offer a video call.'
     : 'Off, and never tested — make one test call first.', m.length ? 'warn' : '');
   $('videofor').querySelectorAll('[data-for]').forEach(b=>{
     const me = b.dataset.for === who;
     b.setAttribute('aria-checked', me); b.tabIndex = me ? 0 : -1; b.classList.toggle('on', me && on);
-    b.disabled = m.length > 0 && b.dataset.for !== 'off' && !me;
+    b.disabled = !me && (m.length > 0 && b.dataset.for !== 'off' || by === 'anam' && b.dataset.for === 'all');
   });
   if(!videoPick || $('videopanel').hidden) videoPick = k;
   paintVideoPick();
 }
 function paintVideoPick(){
-  const f = faceNamed(videoPick.face), img = $('videopic').querySelector('img'), busy = !!videoCall;
+  const by = videoPick.by, W = WAYS[by], f = faceIn(by, videoPick.face), img = $('videopic').querySelector('img');
+  const busy = !!videoCall, other = by !== wayNow(), needs = videoNeeds[by] || [], tested = videoTested(by);
+  $('videoruns').querySelectorAll('[data-by]').forEach(b=>{ const on = b.dataset.by === by; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
+  $('videorunnote').textContent = W.about;
+  if(videoDrawn !== by){
+    videoDrawn = by;
+    $('videofaces').innerHTML = W.faces.map(f=>`<button role="radio" data-face="${f.name}"><img src="${f.pic}" alt="" referrerpolicy="no-referrer"><span>${f.name}</span></button>`).join('');
+    $('videovoice').innerHTML = W.voices.map(([v, t])=>`<option value="${v}">${t}</option>`).join('');
+    $('videolen').innerHTML = W.lengths.map(([n, t])=>`<option value="${n}">${t}</option>`).join('');
+    $('videolenbox').hidden = !W.lengths.length;
+  }
   if(img.getAttribute('src') !== f.pic) img.src = f.pic;
   img.alt = f.name;
   $('videovoice').value = videoPick.voice;
+  if(W.lengths.length) $('videolen').value = videoPick.length;
   $('videofaces').querySelectorAll('[data-face]').forEach(b=>{
     const on = b.dataset.face === videoPick.face; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
-  $('videokeep').hidden = !videoChanged();
+  /* A way of calling that has never worked cannot be put in front of anybody; within the one in
+     use, a face may be kept without a call, as it always could. */
+  $('videokeep').hidden = !videoChanged() || other && !tested;
+  $('videokeep').textContent = other ? 'Use ' + W.run : 'Keep these';
   /* The faces can be looked at before there is a key; only the call needs one. */
-  $('videocall').disabled = videoNeeds.length > 0 || busy;
+  $('videocall').disabled = needs.length > 0 || busy;
   $('videocall').textContent = busy ? 'Calling…' : 'Call ' + f.name;
-  if(!busy) say('videosetnote', videoNeeds.length ? 'To call, still needed: ' + videoNeeds.join(', ')
+  if(busy) return;
+  const cost = `A test call is about ten seconds of ${W.by} time.`, who = STATE.config.video_for || 'off';
+  say('videosetnote', needs.length ? 'To call, still needed: ' + needs.join(', ')
+    : other && !tested ? `Make one test call, and then you can use ${W.run}. ${cost}`
+    : other ? 'Not in use. ' + (who === 'off' ? 'Using it does not turn video calls on.'
+        : who === 'all' && by === 'anam' ? 'Using it makes video calls for only you, until there is a limit on minutes.'
+        : 'Using it changes the next call.')
     : videoChanged() ? 'Not kept yet. Make a call to hear the difference, then keep these or close.'
-    : 'A test call is about ten seconds of Simli time.', videoNeeds.length ? 'warn' : '');
+    : cost, needs.length ? 'warn' : '');
 }
 function videoHangUp(){
   const me = videoCall; videoCall = null;
@@ -1531,12 +1598,45 @@ $('videoset').addEventListener('click', ()=> showVideo($('videopanel').hidden));
 $('videoclose').addEventListener('click', ()=> showVideo(false));
 addEventListener('pagehide', videoHangUp);
 
-/* One call, the whole path a reader's goes down: the pass, the face, the voice in the test's
-   manner, and the face saying it. It is marked as having worked only once the face has said all
-   of it, because that is the thing nobody has seen until now. */
+/* One call, the whole path a reader's goes down, but for their microphone. It is marked as having
+   worked only once somebody on the screen has said something to the end, because that is the thing
+   nobody has seen until now. Simli is given our words to say; Anam's person is asked to say hello
+   and put one question, and how that is worded is theirs. */
+const TRY = {w:'fealty', d:'Loyalty that a person has sworn to keep.', kind:'meaning', question:'What does “fealty” mean?', hint:'It is a noun.'};
+const CALLS = {
+  async booklet(p, me, past, ask, speaks){
+    const [face, got] = await Promise.all([import('./face.js'), ask('/aloud/face', {test:true, face:p.face}).then(r=>r.json())]);
+    if(past()) return;
+    const pic = $('videopic'), words = `Hello, I’m ${p.face}. Ready when you are. ${TRY.question}`; pic.style.setProperty('--y', face.placeOf(p.face));
+    let lost; const gone = new Promise((_, no)=>{ lost = ()=>no(new Error('the picture dropped out')); }); gone.catch(()=>{});
+    const call = await face.joinCall({pass: got.pass, video: $('videolive'), audio: pic.querySelector('audio'), drop: lost});
+    if(past()) return call.hangUp();
+    me.call = call; pic.classList.add('live');
+    const r = await ask('/', {text: words, voice: p.voice, rate: 1, stream: true, for: 'aloud'});
+    if(past()) return;
+    speaks(words);
+    await Promise.race([call.say(r.body.getReader()), gone]);
+  },
+  async anam(p, me, past, ask, speaks){
+    const {w, d, kind} = TRY;
+    const [anam, got] = await Promise.all([import('./anam.js'), ask('/aloud/call', {test:true, face:p.face, voice:p.voice, cards:[{w, d, kind}]}).then(r=>r.json())]);
+    if(past()) return;
+    $('videopic').style.setProperty('--y', '50%');
+    let done, lost; const said = new Promise((y, n)=>{ done = y; lost = n; }); said.catch(()=>{});
+    let spoke = false, rest = null;
+    const call = await anam.joinCall({pass: got.pass, seconds: got.seconds, notes: got.notes, cards:[TRY], mic: null, video: $('videolive'), see: {
+      word(){}, hint(){}, mark(){}, heard(){},
+      over: (why, more)=> lost(new Error(more || 'the call ended before anything was said')),
+      /* A breath between two sentences is not the end of them. */
+      turn: t=>{ clearTimeout(rest); if(t === 'speaking'){ spoke = true; speaks(''); } else if(spoke) rest = setTimeout(done, 1500); }}});
+    if(past()) return call.hangUp();
+    me.call = call; $('videopic').classList.add('live'); call.begin();
+    const mute = setTimeout(()=>lost(new Error(p.face + ' came and said nothing')), 20000);
+    try{ await said; }finally{ clearTimeout(mute); }
+  }
+};
 $('videocall').addEventListener('click', async ()=>{
-  const me = videoCall = {call:null}, p = {...videoPick}, past = ()=> videoCall !== me;
-  const words = `Hello, I’m ${p.face}. Ready when you are. What does “fealty” mean?`;
+  const me = videoCall = {call:null}, p = {...videoPick}, W = WAYS[p.by], past = ()=> videoCall !== me;
   paintVideoPick(); say('videosetnote', 'Calling ' + p.face + '…');
   const ask = async (path, body)=>{
     const r = await fetch(FN_SPK + path, {method:'POST', body: JSON.stringify(body),
@@ -1544,27 +1644,21 @@ $('videocall').addEventListener('click', async ()=>{
     if(!r.ok){ const j = await r.json().catch(()=>null); throw new Error(j && j.error || 'the gateway answered ' + r.status); }
     return r;
   };
-  try{
-    const [face, got] = await Promise.all([import('./face.js'), ask('/aloud/face', {test:true, face:p.face}).then(r=>r.json())]);
-    if(past()) return;
-    const pic = $('videopic'); pic.style.setProperty('--y', face.placeOf(p.face));
-    let lost; const gone = new Promise((_, no)=>{ lost = ()=>no(new Error('the picture dropped out')); }); gone.catch(()=>{});
-    const call = await face.joinCall({pass: got.pass, video: pic.querySelector('video'), audio: pic.querySelector('audio'), drop: lost});
-    if(past()) return call.hangUp();
-    me.call = call; pic.classList.add('live');
-    const r = await ask('/', {text: words, voice: p.voice, rate: 1, stream: true, for: 'aloud'});
-    if(past()) return;
-    $('videosays').textContent = words; $('videosays').hidden = false;
+  const speaks = words =>{
+    $('videosays').textContent = words; $('videosays').hidden = !words;
     say('videosetnote', p.face + ' is speaking.');
-    await Promise.race([call.say(r.body.getReader()), gone]);
+  };
+  try{
+    await CALLS[p.by](p, me, past, ask, speaks);
     if(past()) return;
-    const first = !STATE.config.video_tested_at;
+    const first = !videoTested(p.by);
     videoHangUp();
-    await api('/admin/config', {method:'POST', body: JSON.stringify({video_tested:true})});
+    await api('/admin/config', {method:'POST', body: JSON.stringify({[W.mark]: true})});
     await refresh();
-    say('videosetnote', p.face + ' answered.' + (videoChanged() ? ' Keep these if you like them.' : first ? ' You can now choose who can make a call.' : ''), 'ok');
+    say('videosetnote', p.face + ' answered.' + (p.by !== wayNow() ? ` You can use ${W.run} now.`
+      : videoChanged() ? ' Keep these if you like them.' : first ? ' You can now choose who can make a call.' : ''), 'ok');
   }catch(e){
-    if(past() && videoCall) return;
+    if(past()) return;
     videoHangUp(); paintVideoPick();
     say('videosetnote', 'That call did not work — ' + e.message, 'bad');
   }
@@ -1572,36 +1666,41 @@ $('videocall').addEventListener('click', async ()=>{
 
 /* A call in progress belongs to the face it began with, so changing anything ends it. */
 function videoChoose(o){ videoHangUp(); Object.assign(videoPick, o); paintVideoPick(); }
-const videoFace = n =>{ if(n !== videoPick.face) videoChoose({face:n, voice: faceNamed(n).voice}); };
+const videoFace = n =>{ if(n !== videoPick.face) videoChoose({face:n, voice: faceIn(videoPick.by, n).voice}); };
+const videoWay = by =>{ if(by !== videoPick.by){ videoHangUp(); videoPick = videoKept(by); paintVideoPick(); } };
+$('videoruns').addEventListener('click', e=>{ const b = e.target.closest('[data-by]'); if(b) videoWay(b.dataset.by); });
 $('videofaces').addEventListener('click', e=>{ const b = e.target.closest('[data-face]'); if(b) videoFace(b.dataset.face); });
 $('videovoice').addEventListener('change', e=> videoChoose({voice: e.target.value}));
+$('videolen').addEventListener('change', e=> videoChoose({length: Number(e.target.value)}));
 $('videokeep').addEventListener('click', async ()=>{
-  const p = {...videoPick}, btn = $('videokeep'); btn.disabled = true;
+  const p = {...videoPick}, W = WAYS[p.by], other = p.by !== wayNow(), btn = $('videokeep'), config = other ? {video_by: p.by} : {};
+  for(const k in W.col) config[W.col[k]] = p[k];
+  btn.disabled = true; videoHangUp();
   try{
-    await api('/admin/config', {method:'POST', body: JSON.stringify({config:{video_face:p.face, video_voice:p.voice}})});
+    await api('/admin/config', {method:'POST', body: JSON.stringify({config})});
     await refresh();
-    say('videosetnote', `Kept. The next call is with ${p.face}.`, 'ok');
+    say('videosetnote', (other ? `${W.name} runs the call now. ` : 'Kept. ') + `The next call is with ${p.face}.`, 'ok');
   }catch(e){ say('videosetnote', 'Could not keep them — '+e.message, 'bad'); }
   finally{ btn.disabled = false; }
 });
 $('videofor').addEventListener('click', async e=>{
   const b = e.target.closest('[data-for]'), c = STATE.config;
   if(!b || b.dataset.for === (c.video_for || 'off')) return;
-  if(b.dataset.for !== 'off' && !c.video_tested_at){ showVideo(true); return say('videonote', 'Make one test call first.', 'warn'); }
+  if(b.dataset.for !== 'off' && !videoTested(wayNow())){ showVideo(true); return say('videonote', 'Make one test call first.', 'warn'); }
   try{
     await api('/admin/config', {method:'POST', body: JSON.stringify({config:{video_for: b.dataset.for}})});
     await refresh();
     $('videofor').querySelector('[aria-checked="true"]').focus({preventScroll:true});
   }catch(err){ say('videonote', 'Could not change that — '+err.message, 'bad'); }
 });
-/* Arrows move within a group, as in any set of radio buttons. On the faces they choose, which
-   costs nothing; on who can call they only move, because that one is live as it is pressed. */
+/* Arrows move within a group, as in any set of radio buttons. On the faces, and on who runs the
+   call, they choose, which costs nothing and saves nothing; on who can call they only move, because that one is live as it is pressed. */
 $('videorow').addEventListener('keydown', e=>{
   const d = {ArrowRight:1, ArrowDown:1, ArrowLeft:-1, ArrowUp:-1}[e.key], g = e.target.closest('[role="radiogroup"]');
   if(!d || !g) return;
   e.preventDefault();
   const l = [...g.children].filter(b=>!b.disabled), n = l[(l.indexOf(e.target) + d + l.length) % l.length];
-  n.focus(); if(n.dataset.face) videoFace(n.dataset.face);
+  n.focus(); if(n.dataset.face) videoFace(n.dataset.face); if(n.dataset.by) videoWay(n.dataset.by);
 });
 
 /* The WAV header the gateway used to write, for the bare sound a Realtime voice now streams. */

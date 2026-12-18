@@ -406,6 +406,27 @@ export class SimliClient {
   sendAudioData(b) { this.sent += b.length; if (!this.on1) { this.on1 = 1; setTimeout(() => this.emit('speaking'), 5); } clearTimeout(this.q); this.q = setTimeout(() => this.emit('silent'), window.__quiet || 40); }
   async stop() { this.stopped++; }
 }`;
+/* Anam's script, as far as a test call goes: it comes, speaks when told to, and stops. */
+const FAKE_ANAM = `
+export const AnamEvent = new Proxy({}, { get: (_, k) => k });
+export function createClient(pass, options) {
+  const h = {}, emit = (k, ...a) => (h[k] || []).forEach(f => f(...a)), c = { pass, options, stopped: 0, emit,
+    addListener(k, f) { (h[k] ||= []).push(f); }, registerToolCallHandler() {}, interruptPersona() {}, sendUserMessage() {}, async stopStreaming() { c.stopped++; },
+    async streamToVideoElement(id, mic) {
+      c.mic = mic; if (window.__refused) throw new Error(window.__refused);
+      const x = new AudioContext(), o = x.createOscillator(), g = x.createGain(), d = x.createMediaStreamDestination();
+      g.gain.value = 0; o.connect(g).connect(d); o.start(); x.resume(); window.__speak = on => { g.gain.value = on ? .5 : 0; };
+      emit('AUDIO_STREAM_STARTED', d.stream); emit('SESSION_READY', 's'); emit('VIDEO_PLAY_STARTED');
+    } };
+  (window.__anam ||= []).push(c); return c;
+}`;
+const ANAM = { id: 12, name: 'Anam', adapter: 'anam', endpoint: 'https://api.anam.ai', model: '', voice_model: '', key_last4: 'anam' };
+/* A console with both keys, calls working with the booklet, and Anam never called. */
+const both = (change = () => {}) => s => {
+  s.providers.push({ ...ANAM }); s.keys.push({ provider_id: 12 });
+  Object.assign(s.config, { video_tested_at: '2026-12-16T09:20:00Z', video_for: 'me', video_by: 'booklet', anam_face: 'Mira', anam_voice: 'Dana', anam_length: 3, anam_tested_at: null });
+  change(s);
+};
 const SIMLI = { id: 9, name: 'Simli', adapter: 'simli', endpoint: 'https://api.simli.ai', model: '', voice_model: '', key_last4: 'face' };
 async function videoConsole(page, change = () => {}, speak = {}) {
   const s = JSON.parse(JSON.stringify(STATE));
@@ -416,10 +437,12 @@ async function videoConsole(page, change = () => {}, speak = {}) {
   change(s);
   const asked = [];
   await page.route('https://cdn.jsdelivr.net/npm/simli-client**', r => r.fulfill({ contentType: 'text/javascript', body: FAKE_SIMLI }));
+  await page.route('https://esm.sh/@anam-ai/**', r => r.fulfill({ contentType: 'text/javascript', body: FAKE_ANAM, headers: { 'Access-Control-Allow-Origin': '*' } }));
   await page.route('https://mintcdn.com/**', r => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="50"/>' }));
   await page.route('**/functions/v1/speak**', r => {
     const path = new URL(r.request().url()).pathname.replace(/^.*\/speak/, '') || '/', b = JSON.parse(r.request().postData());
     asked.push({ path, ...b });
+    if (path === '/aloud/call') return r.fulfill(speak.call || { json: { pass: 'one-call', name: b.face, seconds: 60, notes: ['NOTE'] } });
     if (path === '/aloud/face') return r.fulfill(speak.face || { json: { pass: 'one-call', name: b.face } });
     return r.fulfill(speak.voice || { contentType: 'audio/pcm;rate=24000', body: Buffer.alloc(2400) });
   });
@@ -433,7 +456,7 @@ async function videoConsole(page, change = () => {}, speak = {}) {
     api = async (path, o) => {
       const b = o && o.body ? JSON.parse(o.body) : null;
       if (b) { window.__posts.push(b); if (window.__refuse) throw new Error(window.__refuse);
-        if (b.config) Object.assign(st.config, b.config); if (b.video_tested) st.config.video_tested_at = '2026-12-18T10:00:00Z'; }
+        if (b.config) Object.assign(st.config, b.config); for (const k of ['video', 'anam']) if (b[k + '_tested']) st.config[k + '_tested_at'] = '2026-12-18T10:00:00Z'; }
       return JSON.parse(JSON.stringify(st));
     };
     refresh = async () => paint(await api('/admin/config'));
@@ -480,7 +503,7 @@ test('a video call says what it still needs, and cannot be turned on without it'
   /* before video-call.sql there are none of its settings at all: off, and nothing broken */
   await videoConsole(page, s => { for (const k of Object.keys(s.config)) if (/^video_|_manner$/.test(k)) delete s.config[k]; });
   await expect(page.locator('#videostate')).toHaveText('Off');
-  await expect(page.locator('#videoby')).toHaveText('Asked by Anna · Marin');
+  await expect(page.locator('#videoby')).toHaveText('Asked by Anna · Marin · run by the booklet');
   await expect(page.locator('#aloudmanner')).toHaveValue('warm');
 });
 
@@ -543,15 +566,112 @@ test('a face brings its voice, and nothing is kept until it is kept', async ({ p
   await page.locator('#videocall').click();
   await expect(page.locator('#videosetnote')).toHaveText('Hank answered. Keep these if you like them.');
   expect(asked.map(a => a.face || a.voice)).toEqual(['Hank', 'ash']);
-  await expect(page.locator('#videoby'), 'a face only looked at was taken as chosen').toHaveText('Asked by Anna · Marin');
+  await expect(page.locator('#videoby'), 'a face only looked at was taken as chosen').toHaveText('Asked by Anna · Marin · run by the booklet');
   await page.locator('#videoclose').click();
   await page.locator('#videoset').click();
   await expect(page.locator('#videocall'), 'closing did not put it back').toHaveText('Call Anna');
   await page.locator('[data-face="Ethan"]').click();
   await page.locator('#videovoice').selectOption('cedar');
   await page.locator('#videokeep').click();
-  await expect(page.locator('#videoby')).toHaveText('Asked by Ethan · Cedar');
+  await expect(page.locator('#videoby')).toHaveText('Asked by Ethan · Cedar · run by the booklet');
   expect((await posts(page)).at(-1)).toEqual({ config: { video_face: 'Ethan', video_voice: 'cedar' } });
+});
+
+/* Faults: a way of calling used before one call had worked; a test call counted as worked when it
+   connected, or at the first breath; the administrator's microphone sent for a call that needs
+   none; and one set of faces and voices saved over the other. */
+test('Anam can run the call once a test call has worked, and the booklet\'s choices are kept', async ({ page }) => {
+  const asked = await videoConsole(page, both());
+  await expect(page.locator('#videoby')).toHaveText('Asked by Anna · Marin · run by the booklet');
+  await page.locator('#videoset').click();
+  await expect(page.locator('#videolen')).toBeHidden();
+  await page.locator('[data-by="anam"]').click();
+  await expect(page.locator('#videofaces [data-face]')).toHaveText(['Mira', 'Layla', 'Evelyn', 'Anne', 'Hana', 'Gabriel', 'Simon', 'Finn']);
+  await expect(page.locator('#videorunnote')).toContainText('Anam gets the reader’s voice, and readers are told.');
+  await expect(page.locator('#videokeep')).toBeHidden();
+  await expect(page.locator('#videosetnote')).toContainText('Make one test call, and then you can use Anam.');
+  await page.locator('[data-face="Finn"]').click();
+  await expect(page.locator('#videovoice')).toHaveValue('Corey');
+  await expect(page.locator('#videokeep'), 'a change is not a call that worked').toBeHidden();
+
+  await page.locator('#videocall').click();
+  await expect.poll(() => page.evaluate(() => !!window.__speak)).toBe(true);
+  expect(asked).toEqual([{ path: '/aloud/call', test: true, face: 'Finn', voice: 'Corey', cards: [{ w: 'fealty', d: expect.any(String), kind: 'meaning' }] }]);
+  expect(await page.evaluate(() => [window.__anam[0].mic === undefined, window.__anam[0].options.disableInputAudio])).toEqual([true, true]);
+  await page.evaluate(() => window.__speak(true));
+  await expect(page.locator('#videosetnote')).toHaveText('Finn is speaking.');
+  expect(await posts(page), 'counted before it had finished').toEqual([]);
+  await page.evaluate(() => window.__speak(false));
+  await expect(page.locator('#videosetnote')).toHaveText('Finn answered. You can use Anam now.');
+  expect(await posts(page)).toEqual([{ anam_tested: true }]);
+  expect(await page.evaluate(() => window.__anam[0].stopped), 'left open').toBe(1);
+  await expect(page.locator('#videoby'), 'a face only looked at was taken as chosen').toHaveText('Asked by Anna · Marin · run by the booklet');
+
+  await page.locator('#videolen').selectOption('5');
+  await page.locator('#videokeep').click();
+  await expect(page.locator('#videosetnote')).toHaveText('Anam runs the call now. The next call is with Finn.');
+  expect((await posts(page)).at(-1)).toEqual({ config: { video_by: 'anam', anam_face: 'Finn', anam_voice: 'Corey', anam_length: 5 } });
+  await expect(page.locator('#videoby')).toHaveText('Asked by Finn · Corey · run by Anam');
+  await page.locator('[data-by="booklet"]').click();
+  await expect(page.locator('#videocall')).toHaveText('Call Anna');
+  await expect(page.locator('#videokeep')).toHaveText('Use the booklet');
+});
+
+/* Faults: minutes that nobody has limited opened to every reader; and Anam working said to need
+   Simli's key, or the Realtime voice that only moves Simli's face. */
+test('Everyone waits while Anam runs the call, and it needs only its own key', async ({ page }) => {
+  await videoConsole(page, both(s => { Object.assign(s.config, { video_by: 'anam', anam_tested_at: '2026-12-18T10:00:00Z' }); s.providers = s.providers.filter(p => p.id !== 9); s.keys = s.keys.filter(k => k.provider_id !== 9); s.providers[2].voice_model = 'gpt-4o-mini-tts'; }));
+  await expect(page.locator('#videostate')).toHaveText('On');
+  await expect(page.locator('#videonote')).toHaveText('Only you see it in Study. Everyone waits for a limit on minutes.');
+  await expect(page.locator('[data-for="all"]')).toBeDisabled();
+  await expect(page.locator('[data-for="off"]')).toBeEnabled();
+  await page.locator('#videoset').click();
+  await page.locator('[data-by="booklet"]').click();
+  await expect(page.locator('#videosetnote')).toContainText('To call, still needed: a Simli key');
+  await expect(page.locator('#videocall')).toBeDisabled();
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  /* switching from Everyone says what it will do before it does it */
+  await videoConsole(page, both(s => { Object.assign(s.config, { video_for: 'all', anam_tested_at: '2026-12-18T10:00:00Z' }); }));
+  await page.locator('#videoset').click();
+  await page.locator('[data-by="anam"]').click();
+  await expect(page.locator('#videosetnote')).toContainText('Using it makes video calls for only you');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  /* before anam-call.sql there are none of its settings: the booklet runs it, as it did */
+  await videoConsole(page, both(s => { for (const k of Object.keys(s.config)) if (/^anam_|^video_by$/.test(k)) delete s.config[k]; }));
+  await expect(page.locator('#videoby')).toHaveText('Asked by Anna · Marin · run by the booklet');
+  await page.locator('#videoset').click();
+  await page.locator('[data-by="anam"]').click();
+  await expect(page.locator('#videocall')).toHaveText('Call Mira');
+  await expect(page.locator('#videolen')).toHaveValue('3');
+});
+
+/* Faults: Anam's reason for refusing swallowed; a call that failed counted; a call left open when
+   the panel is closed or another face is chosen. */
+test('a call with Anam that does not work says why, and changing your mind ends one', async ({ page }) => {
+  await videoConsole(page, both(), { call: { status: 502, json: { error: 'Anam answered 401 — Invalid API key' } } });
+  await page.locator('#videoset').click();
+  await page.locator('[data-by="anam"]').click();
+  await page.locator('#videocall').click();
+  await expect(page.locator('#videosetnote')).toHaveText('That call did not work — Anam answered 401 — Invalid API key');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await videoConsole(page, both());
+  await page.locator('#videoset').click();
+  await page.locator('[data-by="anam"]').click();
+  await page.evaluate(() => { window.__refused = 'Concurrency limit reached'; });
+  await page.locator('#videocall').click();
+  await expect(page.locator('#videosetnote')).toContainText('another call is still open');
+  await page.evaluate(() => { window.__refused = ''; });
+  for (const end of ['[data-face="Hana"]', '[data-by="booklet"]', '#videoclose']) {
+    if (!(await page.locator('#videopanel').isVisible())) await page.locator('#videoset').click();
+    await page.locator('[data-by="anam"]').click();
+    await page.evaluate(() => { window.__speak = null; });
+    await page.locator('#videocall').click();
+    await expect.poll(() => page.evaluate(() => !!window.__speak && document.getElementById('videopic').classList.contains('live'))).toBe(true);
+    await page.locator(end).click();
+    expect(await page.evaluate(() => window.__anam.at(-1).stopped), end).toBe(1);
+    await expect(page.locator('#videosetnote'), end).not.toContainText('did not work');
+  }
+  expect(await posts(page)).toEqual([]);
 });
 
 /* Faults: Simli offered the words or the voice, which it cannot do; and asked for a model it
@@ -574,13 +694,33 @@ test('Simli is a provider with a key and no jobs', async ({ page }) => {
   await page.locator('#addprov').click();
   await page.locator('#preset').selectOption('openai');
   await expect(page.locator('#model'), 'the boxes stayed away for everyone').toBeVisible();
+  /* and Anam the same */
+  await page.locator('#preset').selectOption('anam');
+  await expect(page.locator('#pname')).toHaveValue('Anam');
+  await expect(page.locator('#model')).toBeHidden();
+  await page.locator('#apikey').fill('another-for-the-test');
+  await page.locator('#saveprov').click();
+  await expect.poll(async () => (await posts(page)).length).toBe(2);
+  expect((await posts(page))[1].provider).toMatchObject({ name: 'Anam', adapter: 'anam', endpoint: 'https://api.anam.ai', model: '', voice_model: '' });
+});
+
+/* Fault: told that deleting a key ends the video calls when it is the other one that makes them,
+   or not told when it does. */
+test('deleting a provider says whether the video calls go with it', async ({ page }) => {
+  await videoConsole(page, both(s => { Object.assign(s.config, { video_by: 'anam', anam_tested_at: '2026-12-18T10:00:00Z' }); }));
+  for (const [id, goes] of [[9, false], [12, true]]) {
+    const said = new Promise(ok => page.once('dialog', d => { ok(d.message()); d.dismiss(); }));
+    await page.locator(`[data-del="${id}"]`).click();
+    expect((await said).includes('Video calls will be switched off.'), String(id)).toBe(goes);
+  }
 });
 
 /* Faults: eight faces left with one alone on a line; the row or its panel off the side. */
 test('the video call fits a phone, a tablet and a laptop', async ({ page }) => {
-  await videoConsole(page);
+  await videoConsole(page, both());
   await page.locator('#videoset').click();
-  for (const [width, across] of [[375, 4], [768, 4], [1280, 8]]) {
+  for (const by of ['booklet', 'anam']) for (const [width, across] of [[375, 4], [768, 4], [1280, 8]]) {
+    await page.locator(`[data-by="${by}"]`).click();
     await page.setViewportSize({ width, height: 800 });
     const r = await page.evaluate(() => {
       const tops = [...document.querySelectorAll('#videofaces [data-face]')].map(b => Math.round(b.getBoundingClientRect().top));
@@ -606,4 +746,13 @@ test('the console and the gateway know the same faces, manners and voices', asyn
   expect(here.manners).toEqual([.../MANNERS = \[(.*?)\]/.exec(company)[1].matchAll(/'(\w+)'/g)].map(m => m[1]));
   expect([...here.all].sort()).toEqual([.../new Set\(\[([\s\S]*?)\]\)/.exec(read('voices.ts'))[1].matchAll(/'(\w+)'/g)].map(m => m[1]).sort());
   expect(here.voices.filter(v => !here.all.includes(v))).toEqual([]);
+  /* Anam's, and that each of its faces has a picture here */
+  const theirs = read('anam.ts'), list = n => [...new RegExp(n + '[^{]*\\{([\\s\\S]*?)\\n\\};').exec(theirs)[1].matchAll(/^  (\w+):/gm)].map(m => m[1]);
+  const anam = await page.evaluate(async () => ({ faces: ANAM_FACES.map(f => f.name), voices: ANAM_VOICES.map(v => v[0]), suits: ANAM_FACES.map(f => f.voice),
+    lengths: ANAM_LENGTHS.map(([n, t]) => [String(n), Number(/(\d+) words/.exec(t)[1])]), pics: await Promise.all(ANAM_FACES.map(f => fetch(f.pic).then(r => r.blob()).then(createImageBitmap).then(b => `${b.width}×${b.height}`))) }));
+  expect(anam.faces).toEqual(list('ANAM_FACES'));
+  expect(anam.voices).toEqual(list('ANAM_VOICES'));
+  expect(anam.suits.filter(v => !anam.voices.includes(v))).toEqual([]);
+  expect(anam.lengths).toEqual([...theirs.matchAll(/^  (\d+): \{ seconds: \d+, words: (\d+) \}/gm)].map(m => [m[1], Number(m[2])]));
+  expect(anam.pics).toEqual(Array(8).fill('320×400'));
 });
