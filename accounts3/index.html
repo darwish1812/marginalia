@@ -1840,9 +1840,13 @@
     .fc.av-small .av{position:absolute; z-index:2; width:84px; height:84px; border-radius:50%;
                      right:calc((100% - min(560px, 100% - 44px))/2); top:calc(72px + env(safe-area-inset-top,0px))}
     /* closer in the circle: the picture is waist-up, and at 84px a face was the size of a fingernail */
-    .fc.av-small .av video{transform:scale(1.4); transform-origin:50% 37%}
-    /* over the hair: at the chin it hid the mouth */
-    .fc.av-small .av-ai{left:50%; transform:translateX(-50%); top:3px; bottom:auto; padding:3px 5px; font-size:8px}
+    .fc.av-small .av video{transform:scale(1.4); transform-origin:50% 37%; clip-path:circle(35.7% at 50% 46.3%)}
+    /* On the rim, half out of the circle. Inside it there is nowhere to stand: at the chin it
+       hid the mouth, and at the top it sat on Hank's forehead. So the circle stops clipping, and
+       the picture clips itself (the same circle, before it is enlarged 1.4 times). */
+    .fc.av-small .av{overflow:visible}
+    .fc.av-small .av-wait{border-radius:50%}
+    .fc.av-small .av-ai{left:50%; transform:translateX(-50%); bottom:-7px; padding:3px 6px; font-size:8px; background:#14162f}
     .fc.av-small .al-talk{padding-right:98px; min-height:84px}
   }
   @media(max-width:699px){ .fc.av-small .al-pic img{max-height:170px} }
@@ -4122,7 +4126,7 @@ async function faceJoin(a){
   const [face, session] = await Promise.all([import('./face.js'), cloudSession()]);
   if(!session) throw new Error('signed out');
   const r = await fetch(FN_BASE + '/functions/v1/speak/aloud/face', {
-    method:'POST', headers:{Authorization:'Bearer ' + session.access_token, 'Content-Type':'application/json'}, body:'{}'});
+    method:'POST', headers:{Authorization:'Bearer ' + session.access_token, 'Content-Type':'application/json'}, body: JSON.stringify({face: a.face.name})});
   const got = await r.json().catch(()=>null);
   if(!r.ok || !got || !got.pass) throw new Error(got && got.error || 'it answered ' + r.status);
   gone();
@@ -4328,7 +4332,7 @@ async function cloudHas(key){
 function aloudOwn(a, kind, about){
   const x = a.words[a.at], n = m=> a.words.filter(x=>a.marks[x.w] === m).length;
   const b = {kind, card:{w: x.w, d: x.d || ''}, ask: aloudKind(a.words, a.at), heard: a.you, said: a.hers,
-             count: a.words.length, got: n('got'), hint: n('hint'), missed: n('missed'), field: a.field, video: !!a.face, ...about};
+             count: a.words.length, got: n('got'), hint: n('hint'), missed: n('missed'), field: a.field, face: a.face ? a.face.name : '', ...about};
   let late = false;
   const got = (async ()=>{
     const t = testAloud ? (testAloud.line ? await testAloud.line(b) : '') : await aloudLinePost(b);

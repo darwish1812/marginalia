@@ -36,6 +36,9 @@ Deno.test('a name is given on a call and not otherwise', () => {
   assertStringIncludes(ok({ kind: 'hello', count: 8 }, 'Hank').prompt, 'You are Hank');
   assertStringIncludes(ok({ kind: 'hello', count: 8 }, 'Hank').prompt, 'Give your name');
   assertStringIncludes(ok({ kind: 'hello', count: 8 }).prompt, 'Do not give yourself a name');
+  const aside = { kind: 'aside', card, heard: 'What is your name?' };
+  assertStringIncludes(ok(aside).prompt, 'you have none');
+  assertEquals(ok(aside, 'Hank').prompt.includes('you have none'), false);
 });
 
 /* Faults: a line the voice refuses to read (TEXT in index.ts takes words and punctuation only),

@@ -29,13 +29,13 @@ export class SimliClient {
 /* Signed in to a gateway that offers a call with Hank, with a lent judge and the real voice path. */
 async function booklet(page, { seen = true, size = PHONE, video = { name: 'Hank', voice: 'ash' }, pass = { status: 200, body: { pass: 'one-call', name: 'Hank' } }, sound = 2400 } = {}) {
   await page.setViewportSize(size);
-  const net = { voice: [], passes: 0 };
+  const net = { voice: [], passes: 0, face: null };
   await page.route(SDK, r => r.fulfill({ contentType: 'text/javascript', body: FAKE }));
   await page.route('**/functions/v1/speak', r => {
     net.voice.push(JSON.parse(r.request().postData()));
     return r.fulfill({ status: 200, contentType: 'audio/pcm;rate=24000', body: Buffer.alloc(sound) }).catch(() => {});
   });
-  await page.route('**/functions/v1/speak/aloud/face', r => { net.passes++; return r.fulfill({ status: pass.status, json: pass.body }); });
+  await page.route('**/functions/v1/speak/aloud/face', r => { net.passes++; net.face = JSON.parse(r.request().postData()).face; return r.fulfill({ status: pass.status, json: pass.body }); });
   await page.goto('/index.local.html');
   await page.locator('#packs button').first().click();
   await page.locator('#packgo button').click();
@@ -124,9 +124,9 @@ test('the face says the lines, in its own voice, and nothing else does', async (
   await call(page);
   await expect(page.locator('#fc-av')).toBeVisible();
   await turn(page);
-  expect(net.passes).toBe(1);
+  expect([net.passes, net.face], 'called somebody other than it said').toEqual([1, 'Hank']);
   expect(net.voice.every(b => b.voice === 'ash' && b.for === 'aloud')).toBe(true);
-  expect(await page.evaluate(() => window.__own[0])).toMatchObject({ kind: 'hello', video: true });
+  expect(await page.evaluate(() => window.__own[0])).toMatchObject({ kind: 'hello', face: 'Hank' });
   const [c] = await calls(page);
   expect(c.pass).toBe('one-call');
   expect(c.sent, 'hello, the name and the question, at two bytes in three').toBe(3 * 1600);
@@ -262,4 +262,27 @@ test('sound made for the voice reaches the face whole, however it is split', asy
     return { n: whole.length, same: [[1], [7, 5], [4], [599, 1]].every(z => String(through(z)) === String(whole)), first: [...new Int16Array(new Uint8Array(whole).buffer)].slice(0, 4) };
   });
   expect(r).toEqual({ n: 400, same: true, first: [-15000, -14850, -14700, -14550] });
+});
+
+/* Fault: in the small circle the word AI stood on the face itself: over the mouth first, then, in
+   answer to that, on the forehead. It belongs on the rim, and the circle must still be one. */
+test('the label stands on the rim of the small circle, clear of the face and of the words', async ({ page }) => {
+  await booklet(page);
+  await call(page);
+  await turn(page);
+  await page.evaluate(() => { window.__write = () => ''; });
+  await answer(page, { heard: 'a condition', verdict: 'right', why: 'That is it.' });
+  await expect.poll(() => state(page)).toBe('marked');
+  const r = await page.evaluate(() => {
+    const box = n => document.querySelector(n).getBoundingClientRect(), av = box('#fc-av'), ai = box('#fc-av .av-ai');
+    const words = [...document.querySelectorAll('.al-talk > *, .al-card, .fc-body .card')].filter(n => n.offsetParent).map(n => { const g = document.createRange(); g.selectNodeContents(n); return [...g.getClientRects()]; }).flat();
+    return { small: av.width, middle: (ai.top + ai.bottom) / 2 - av.bottom, centred: Math.abs((ai.left + ai.right) / 2 - (av.left + av.right) / 2),
+      over: words.filter(w => w.width && w.left < ai.right && w.right > ai.left && w.top < ai.bottom && w.bottom > ai.top).length,
+      clip: getComputedStyle(document.querySelector('#fc-av video')).clipPath };
+  });
+  expect(r.small).toBe(84);
+  expect(Math.abs(r.middle), 'not on the rim').toBeLessThanOrEqual(4);
+  expect(r.centred).toBeLessThanOrEqual(1);
+  expect(r.over, 'it lies over the words').toBe(0);
+  expect(r.clip, 'a square picture').toContain('circle');
 });

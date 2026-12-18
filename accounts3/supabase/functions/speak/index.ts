@@ -185,6 +185,9 @@ Deno.serve(async (req) => {
   // The console's voice test always reads afresh: it is how the administrator checks a change
   // they have just made, and a minute-old key would test the wrong thing.
   if (route === '/test') { keptConfig.forget(); keptKey.forget(); }
+  // A call is let in on the switch as it stands. A minute-old answer would turn away the test
+  // call made straight after spoken tests were turned on, and let in one after they were off.
+  if (route === '/aloud/face') keptConfig.forget();
   const [user, cfg, early] = await Promise.all([
     timed('auth', caller(req)),
     timed('config', keptConfig()),
@@ -453,7 +456,7 @@ Deno.serve(async (req) => {
   if (route === '/aloud/line' && req.method === 'POST') {
     if ((cfg as any)?.aloud_enabled !== true) return json({ error: 'spoken tests are off' }, 409);
     const body = await req.json().catch(() => null);
-    const job = linePrompt(body, mannerOf(cfg), body?.video === true ? faceOf(cfg) : '');
+    const job = linePrompt(body, mannerOf(cfg), hasFace(body?.face) ? body.face : '');
     if ('error' in job) return json({ error: job.error }, 400);
     const log = async (chars: number, error: string | null) => {
       try {
@@ -481,15 +484,19 @@ Deno.serve(async (req) => {
 
   // ---- POST /aloud/face -----------------------------------------------
   // A pass for one video call, for whoever the switch lets in. The console's test call comes
-  // here too, with the face the administrator is looking at and has not kept yet; only they may
-  // name one, and only they get in while the switch is off.
+  // here too, with a face the administrator is looking at and has not kept yet, and only they get
+  // in while the switch is off.
+  //
+  // The booklet says which of the eight it is calling, here and for every line. It was looked up
+  // here instead, from settings a minute old, and Hank said "I'm Anna" to the first person to
+  // call after he was chosen.
   if (route === '/aloud/face' && req.method === 'POST') {
     if ((cfg as any)?.aloud_enabled !== true) return json({ error: 'spoken tests are off' }, 409);
     const body = await req.json().catch(() => null);
     const admin = await isAdmin(userId);
     const trying = admin && body?.test === true;
     if (!trying && !videoFor(cfg, admin)) return json({ error: 'video calls are off' }, 409);
-    const name = trying && hasFace(body?.face) ? body.face : faceOf(cfg);
+    const name = hasFace(body?.face) ? body.face : faceOf(cfg);
     const log = async (error: string | null) => {
       try {
         await db.from('tts_log').insert({ app_id: APP_ID, subject: userId, chars: 0, voice: name, error, kind: 'face' });

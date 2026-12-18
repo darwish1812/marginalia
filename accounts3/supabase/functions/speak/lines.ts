@@ -45,8 +45,8 @@ ${c.opener ? `You have already said "${c.opener}", so do not greet them again. `
 Add one short sentence, 16 words at most, reacting to the way THEY put it: what was good, vivid, funny or neat about their words. Do not repeat the meaning and do not ask a question.`,
   missed: (c) => `${c.card} They did not get it, and you have just told them the answer.
 Add one short sentence, 18 words at most: a true and concrete way to remember it, such as a picture, a place they might meet it, or a word they know that it resembles. Say nothing about their answer. Do not repeat the meaning, do not say sorry, do not ask a question.`,
-  aside: () => `They were asked a question, and instead of answering they said something else. You do not know the right answer.
-The question is read out again straight after you, so do not ask it, mention it or ask anything else. Reply to what they said, briefly and like a person, in one short sentence, 16 words at most. If they ask about the word or the answer, say you cannot give it away but they can have a hint.`,
+  aside: (c) => `They were asked a question, and instead of answering they said something else. You do not know the right answer.
+The question is read out again straight after you, so do not ask it, mention it or ask anything else. Reply to what they said, briefly and like a person, in one short sentence, 16 words at most. If it is something you can answer, answer it. If they ask about the word or the answer, say you cannot give it away but they can have a hint.${c.name ? '' : ' If they ask your name, you have none: you are the AI giving the test.'}`,
   bye: (c) => `The test is over. Out of ${c.count} words: ${c.got} right at once, ${c.hint} with a hint, ${c.missed} missed.
 Say goodbye: an honest word on how it went, in two short sentences, 28 words at most. Do not read the numbers out like a list and do not ask a question.`,
 };
