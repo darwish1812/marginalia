@@ -25,7 +25,8 @@ the page.
        │                same prompt
        │                      │
        ▼                      ▼
-  paste it back        preview: keep or discard
+  paste it back        preview: pictures looked for,
+       │               fields corrected, keep or discard
        │                      │
        └──────────┬───────────┘
                   ▼
@@ -139,6 +140,12 @@ What comes back goes to `parseReply` and then either straight into `mergeArray`
 and what came back wrong, with `Keep` counting only the former. A batch already answered for
 cannot be sent again until it is kept or discarded — without that guard, pressing twice
 charged the allowance twice for one list.
+
+While the preview is up, `lookAhead()` asks the gateway for photographs and each row says how
+that stands. The icon on a picture shows another, searched for on Commons without the gateway;
+a press on the picture enlarges it, where it can be left out; a press on the field's tag files
+the word elsewhere; and a press on any row closes whatever is open. `Keep` hands `mergeArray` copies of the words, with the words
+already searched for (`looked`) and those whose picture was refused (`bare`).
 
 Every failure calls `setEnrichMode('manual')` and writes the reason into `#mergemsg`: the
 service unreachable, the key refused, the allowance spent, a reply that will not parse. In

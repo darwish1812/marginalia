@@ -1297,7 +1297,8 @@
      The panel already scrolls, so without this a batch of thirty put the only two buttons
      that matter four thousand pixels below the words they act on. */
   .pv{margin-top:9px; border:1px solid var(--rule); border-radius:9px; overflow-y:auto;
-      max-height:min(52vh, 520px); overscroll-behavior:contain}
+      max-height:min(52vh, 520px); overscroll-behavior:contain;
+      overflow-anchor:none}      /* openOnly() holds the pressed row still; two of them holding it overshot */
   /* and they stay put while the list moves behind them */
   #s2b .row{position:sticky; bottom:0; background:var(--night-2); padding:12px 0 2px;
             margin-top:0; border-top:1px solid var(--rule)}
@@ -1323,6 +1324,70 @@
   .pv-e b{color:var(--paper); font-weight:600}
   .pv-n{font-size:13px; color:var(--ink-1); margin-top:6px; line-height:1.5; max-width:78ch}
   .pv-miss{font-size:12px; color:var(--ink-3); margin-top:5px}
+  /* Whether a word has a picture, said before it is kept. The search ran only after Keep and
+     reported nothing, so a reader pressed Keep without knowing, and could not tell "none was
+     found" from "still looking" afterwards either. */
+  .pv-row.has-slot{display:grid; grid-template-columns:56px minmax(0,1fr); column-gap:14px}
+  .pv-slot{width:56px; height:56px; border-radius:5px; overflow:hidden; padding:0; border:0; background:none;
+           display:flex; align-items:center; justify-content:center; text-align:center;
+           font:600 10px/1.3 "Archivo",sans-serif; letter-spacing:.04em; color:var(--dim)}
+  button.pv-slot{cursor:pointer}
+  button.pv-slot:focus-visible{outline:2px solid var(--ink-1); outline-offset:2px}
+  .pv-slot.shown{background:rgba(241,239,233,.05)}
+  .pv-slot img{display:block; width:100%; height:100%; object-fit:cover}
+  /* a drawing is dark ink on the card's paper; on the panel's night it all but vanished */
+  .pv-slot.drawn,.pv-big.drawn img{background:var(--paper)}
+  .pv-slot.drawn img{object-fit:contain}
+  .pv-slot.looking{animation:pv-look 1.5s ease-in-out infinite alternate}
+  @keyframes pv-look{from{background:rgba(241,239,233,.04)} to{background:rgba(241,239,233,.15)}}
+  @media (prefers-reduced-motion:reduce){ .pv-slot.looking{animation:none; background:rgba(241,239,233,.1)} }
+  .pv-big{grid-column:1/-1; margin:12px 0 2px}
+  /* One size whatever shape the picture is: the icon stays under the finger from one press to
+     the next, and nothing below it moves. */
+  .pv-frame{position:relative; width:min(100%,360px); aspect-ratio:4/3; border-radius:5px; overflow:hidden; background:rgba(0,0,0,.25)}
+  .pv-big img{display:block; width:100%; height:100%; object-fit:contain}
+  .pv-cell{position:relative; width:56px; height:56px}
+  /* half off the corner, so it covers little of a picture this small */
+  .pv-next{position:absolute; top:-8px; right:-8px; width:24px; height:24px; padding:0; border:1px solid rgba(241,239,233,.3);
+           border-radius:50%; background:var(--night); color:var(--paper); cursor:pointer;
+           display:flex; align-items:center; justify-content:center}
+  .pv-next::before{content:""; position:absolute; inset:-9px}   /* a finger's worth of target */
+  .pv-next svg{width:13px; height:13px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round}
+  @media(hover:hover){ .pv-next:hover{background:var(--paper); color:var(--night)} }      /* a finger leaves a hover behind it */
+  .pv-next:focus-visible{outline:2px solid var(--ink-1); outline-offset:2px}
+  .pv-next.busy svg{animation:pv-turn .8s linear infinite}
+  @keyframes pv-turn{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){ .pv-next.busy svg{animation:none; opacity:.4} }
+  .pv-frame .pv-next{top:8px; right:8px; width:34px; height:34px}
+  .pv-frame .pv-next svg{width:17px; height:17px}
+  .pv-say{position:absolute; left:0; right:0; bottom:0; padding:2px 0; border-radius:0 0 5px 5px; background:rgba(20,20,48,.85);
+          color:var(--paper); font:600 10px/1.3 "Archivo",sans-serif; text-align:center; pointer-events:none}
+  .pv-big figcaption{font:11px/1.5 "Archivo",sans-serif; color:var(--dim); margin:7px 0 0;
+                     white-space:nowrap; overflow:hidden; text-overflow:ellipsis}      /* a long credit wrapped, and moved the rows below */
+  .pv-big figcaption a{color:inherit}
+  .pv-big .btn{margin-top:9px}
+  .pv-again{background:none; border:0; padding:0 0 0 6px; font:inherit; letter-spacing:inherit; text-transform:inherit;
+            color:var(--paper); text-decoration:underline; text-underline-offset:3px; cursor:pointer}
+  /* On a phone the meaning runs the full width under the picture: kept beside it, the
+     sentence had about 200px and the list grew by 30%. This way it grows by 11%. */
+  @media(max-width:719px){
+    .pv-row.has-slot > .pv-b{display:contents}
+    .pv-row.has-slot .pv-top{align-content:center; row-gap:4px}
+    .pv-row.has-slot :is(.pv-d,.pv-more,.pv-miss){grid-column:1/-1}
+  }
+  /* after the phone rule, which it has to beat: pictures off leaves no column for them */
+  body.nopics .pv-row.has-slot{display:block}
+  body.nopics .pv-row.has-slot > .pv-b{display:block}
+  body.nopics :is(.pv-cell,.pv-big,.pv-pics){display:none}
+
+  /* The tag already says where the word is filed, so it is what you press to change it. */
+  button.pv-f{background:none; cursor:pointer; position:relative; display:inline-flex; align-items:center; gap:6px; line-height:1.55}
+  button.pv-f::before{content:""; position:absolute; inset:-11px -6px}   /* a finger's worth of target */
+  button.pv-f::after{content:""; width:4px; height:4px; border:solid currentColor; border-width:0 1.5px 1.5px 0;
+                     transform:rotate(45deg) translate(-1px,-1px)}
+  button.pv-f:hover,button.pv-f[aria-expanded="true"]{background:rgba(241,239,233,.08)}
+  button.pv-f:focus-visible{outline:2px solid var(--ink-1); outline-offset:2px}
+
   /* out of the way, and visibly not part of what is about to be kept */
   .bad-head{margin-top:16px}
   .pv-bad{border-color:rgba(196,72,92,.4); opacity:.72}
@@ -3234,41 +3299,39 @@ function closeCardMenu(){
   openMenuFor = null;
 }
 
-/* Below the button, right edges aligned; above it when there is no room below; never off
-   any edge. The menu is measured after it is in the document, because until then it has
+/* Below the button, right edges aligned — or left edges, for a button that stands at the
+   left of its row; above it when there is no room below; never off any edge. The menu is measured after it is in the document, because until then it has
    no height to place. */
-function placeCardMenu(menu, btn){
+function placeCardMenu(menu, btn, fromLeft){
   const r = btn.getBoundingClientRect();
   const mh = menu.offsetHeight, mw = menu.offsetWidth, pad = 8;
   let top = r.bottom + pad;
   if(top + mh > innerHeight - pad) top = Math.max(pad, r.top - mh - pad);
-  let left = r.right - mw;
+  let left = fromLeft ? r.left : r.right - mw;
   if(left + mw > innerWidth - pad) left = innerWidth - mw - pad;
   if(left < pad) left = pad;
   menu.style.top = top+'px';
   menu.style.left = left+'px';
 }
 
-function openCardMenu(card, btn){
-  closeCardMenu();
-  const w = card.dataset.w;
-  const x = W.find(y=>y.w===w);
+function menuItem(label, ink){
+  const b=document.createElement('button');
+  b.className='cm-item'; b.setAttribute('role','menuitem');
+  b.textContent=label;
+  if(ink){ const d=document.createElement('span'); d.className='cm-dot'; d.style.background=ink; b.appendChild(d); }
+  return b;
+}
+function menuSep(){ const s=document.createElement('div'); s.className='cm-sep'; return s; }
+
+/* A menu listing the fields a word could be filed under: a card's, and the tag on a word
+   that has just come back. One builder, so the two cannot come to offer different things. */
+function fieldMenu(current, clearLabel){
   const menu = document.createElement('div');
   menu.className = 'card-menu';
   menu.setAttribute('role','menu');
-
-  const item = (label, ink) => {
-    const b=document.createElement('button');
-    b.className='cm-item'; b.setAttribute('role','menuitem');
-    b.textContent=label;
-    if(ink){ const d=document.createElement('span'); d.className='cm-dot'; d.style.background=ink; b.appendChild(d); }
-    return b;
-  };
-  const sep = () => { const s=document.createElement('div'); s.className='cm-sep'; return s; };
-
   FIELDS.forEach(f=>{
-    if(x && x.f===f.id) return;               // already there; nothing to offer
-    const b=item(f.name, f.ink); b.dataset.file=String(f.id); menu.appendChild(b);
+    if(current===f.id) return;                // already there; nothing to offer
+    const b=menuItem(f.name, f.ink); b.dataset.file=String(f.id); menu.appendChild(b);
   });
   if(!FIELDS.length){
     const none=document.createElement('div');
@@ -3276,12 +3339,20 @@ function openCardMenu(card, btn){
     none.textContent='No fields yet — make some in Settings.';
     menu.appendChild(none);
   }
-  if(x && x.f!=null){
-    menu.appendChild(sep());
-    const b=item('Send back to Unfiled'); b.dataset.file=''; menu.appendChild(b);
+  if(current!=null){
+    menu.appendChild(menuSep());
+    const b=menuItem(clearLabel); b.dataset.file=''; menu.appendChild(b);
   }
-  menu.appendChild(sep());
-  const rm=item('Remove this word'); rm.className='cm-item hot'; rm.dataset.remove='1';
+  return menu;
+}
+
+function openCardMenu(card, btn){
+  closeCardMenu();
+  const w = card.dataset.w;
+  const x = W.find(y=>y.w===w);
+  const menu = fieldMenu(x ? x.f : null, 'Send back to Unfiled');
+  menu.appendChild(menuSep());
+  const rm=menuItem('Remove this word'); rm.className='cm-item hot'; rm.dataset.remove='1';
   menu.appendChild(rm);
 
   /* Its own handler rather than the book's: outside the card it is outside that delegation,
@@ -3294,8 +3365,12 @@ function openCardMenu(card, btn){
     if(e.target.closest('[data-remove]')){ confirmRemove(card); }
   });
 
+  showMenu(menu, btn, btn || card.querySelector('.more'));
+}
+
+function showMenu(menu, btn, at, fromLeft){
   document.body.appendChild(menu);
-  placeCardMenu(menu, btn || card.querySelector('.more'));
+  placeCardMenu(menu, at, fromLeft);
   if(btn) btn.setAttribute('aria-expanded','true');
   openMenuFor = btn || null;
   /* A menu pinned to a rectangle cannot follow it, so it closes instead — which is what a
@@ -5995,7 +6070,7 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('pointerdown',e=>{
   /* the card menu is a menu too, and closes on a click off it like the rest */
-  if(!e.target.closest('.card-menu, .more, .filebtn')) closeCardMenu();
+  if(!e.target.closest('.card-menu, .more, .filebtn, button.pv-f')) closeCardMenu();
   if(!e.target.closest('#lens, #lensbtn')) closeLens();
 });
 
@@ -6549,25 +6624,29 @@ function previewProblems(x){
   return miss;
 }
 
-function previewRow(x, byId, forceOpen){
+function previewRow(x, forceOpen, withSlot){
   const row = document.createElement('div');
   row.className = 'pv-row' + (forceOpen ? ' open' : '');
+  PENDING.rows.set(x, row);
+  const body = document.createElement('div');
+  body.className = 'pv-b';
+  row.appendChild(body);
 
   /* the word, where it went, and the gloss — on one line */
   const head = document.createElement('div');
   head.className = 'pv-top';
   const w = document.createElement('span'); w.className='pv-w'; w.textContent = x.w;
   head.appendChild(w);
-  const f = x.f==null ? null : byId.get(x.f);
-  const tag = document.createElement('span');
-  tag.className = 'pv-f';
-  tag.style.color = f ? f.ink : 'var(--ink-0)';
-  tag.textContent = f ? f.name : 'Unfiled';
+  const tag = document.createElement('button');
+  tag.type = 'button'; tag.className = 'pv-f';
+  tag.setAttribute('aria-haspopup','menu');
+  tag.addEventListener('click', ()=> openTagMenu(x, tag));
   head.appendChild(tag);
   if(x.a){ const a=document.createElement('span'); a.className='pv-a'; a.lang='ar'; a.textContent=x.a; head.appendChild(a); }
-  row.appendChild(head);
+  body.appendChild(head);
+  paintTag(x);
 
-  if(x.d){ const d=document.createElement('div'); d.className='pv-d'; d.textContent=x.d; row.appendChild(d); }
+  if(x.d){ const d=document.createElement('div'); d.className='pv-d'; d.textContent=x.d; body.appendChild(d); }
 
   /* Folded: the sentence and any caution. Present, because the example is the only way to
      see whether it demonstrates the sense the definition claims — but not in the way of
@@ -6585,7 +6664,7 @@ function previewRow(x, byId, forceOpen){
       more.appendChild(e);
     }
     if(x.n){ const n=document.createElement('div'); n.className='pv-n'; n.textContent='Careful: '+x.n; more.appendChild(n); }
-    row.appendChild(more);
+    body.appendChild(more);
     row.title = 'Tap to see the example sentence';
   }
 
@@ -6593,9 +6672,256 @@ function previewRow(x, byId, forceOpen){
   if(miss.length){
     const m=document.createElement('div'); m.className='pv-miss';
     m.textContent = miss.join(' · ');
-    row.appendChild(m);
+    body.appendChild(m);
   }
+  if(withSlot){ row.classList.add('has-slot'); paintSlot(x); }
   return row;
+}
+
+/* ---------- where a word that came back is filed ----------
+   A field the model got wrong, or left empty, could only be put right after Keep, by finding
+   the card in the book and opening its menu. */
+function paintTag(x){
+  const row = PENDING.rows.get(x), tag = row.querySelector('.pv-f');
+  const f = x.f==null ? null : FIELDS.find(o=>o.id===Number(x.f));
+  tag.style.color = f ? f.ink : 'var(--ink-0)';
+  tag.textContent = f ? f.name : 'Unfiled';
+  tag.setAttribute('aria-label', `${x.w}: ${f ? f.name : 'Unfiled'}. Change the field`);
+}
+function openTagMenu(x, tag){
+  const again = openMenuFor===tag;
+  closeCardMenu();
+  if(again) return;
+  const menu = fieldMenu(x.f==null ? null : Number(x.f), 'Leave it unfiled');
+  menu.addEventListener('click', e=>{
+    const b = e.target.closest('[data-file]');
+    if(!b) return;
+    closeCardMenu();
+    x.f = b.dataset.file==='' ? null : +b.dataset.file;
+    paintTag(x); paintUnfiled(); tag.focus({preventScroll:true});
+  });
+  showMenu(menu, tag, tag, true);
+}
+function paintUnfiled(){
+  const el = document.querySelector('#preview .pv-unfiled');
+  if(!el) return;
+  const n = PENDING.arr.filter(x=>!previewProblems(x).length && x.f==null).length;
+  el.textContent = n + ' unfiled'; el.hidden = !n;
+}
+
+/* ---------- the picture a word will have ----------
+   In the order mergeArray settles it: a drawing in the reply, a photograph found while the
+   list is being read, or the picture the word already has in the book. One the reader pressed
+   for comes before them all. Left out, it has none. */
+function previewPic(x){
+  const P = PENDING;
+  if(P.chosen.has(x)) return picOf(P.chosen.get(x));
+  if(!P.art.has(x)) P.art.set(x, typeof x.s==='string' ? artToSrc(x.s).src || null : null);
+  if(P.art.get(x)) return {src:P.art.get(x)};
+  if(x.i) return picOf(x.i);
+  const had = W.find(o=>o.i && norm(o.w)===norm(x.w)) || (x.x && W.find(o=>o.i && norm(o.w)===norm(String(x.x))));
+  return had ? picOf(had.i) : null;
+}
+function paintSlot(x){
+  const P = PENDING, row = P && P.rows.get(x);
+  if(!row || !row.classList.contains('has-slot')) return;
+  const old = row.querySelector('.pv-cell'), oldBig = row.querySelector('.pv-big');
+  const at = document.activeElement, held = [old, oldBig].some(n=>n && n.contains(at)), onNext = held && at.matches('.pv-next');
+  const p = previewPic(x), out = P.out.has(x), big = !!p && P.big.has(x), say = P.says.get(x) || '';
+
+  const cell = document.createElement('div'); cell.className = 'pv-cell';
+  const s = document.createElement(p ? 'button' : 'div');
+  s.className = 'pv-slot';
+  cell.appendChild(s);
+  const looking = !p && P.looking.has(norm(x.w));
+  if(p){
+    s.type = 'button';
+    s.setAttribute('aria-expanded', String(big));
+    s.setAttribute('aria-label', `${out ? 'Picture left out. ' : ''}Show the picture ${big ? 'smaller' : 'larger'}`);
+    if(out) s.textContent = 'Left out';
+    else{ s.classList.add('shown'); s.classList.toggle('drawn', !p.photo); s.appendChild(previewImg(x, p)); }
+    s.addEventListener('click', ()=>{ openOnly(x, row.classList.contains('open'), !big); row.querySelector('.pv-slot').focus({preventScroll:true}); });
+  }else if(looking){
+    s.classList.add('looking');
+    s.setAttribute('role','img'); s.setAttribute('aria-label','Looking for a picture');
+  }else s.textContent = say || (P.missed.has(norm(x.w)) ? 'No picture yet' : 'No picture');
+  /* one icon at a time: enlarged, it is on the large picture instead */
+  if(!out && !big && !looking) addNext(x, cell, p, say);
+  if(old) old.replaceWith(cell); else row.prepend(cell);
+
+  if(oldBig) oldBig.remove();
+  if(big){
+    const fig = document.createElement('figure');
+    fig.className = 'pv-big' + (p.photo ? '' : ' drawn');
+    const frame = document.createElement('div'); frame.className = 'pv-frame';
+    frame.appendChild(previewImg(x, p));
+    if(!out) addNext(x, frame, p, say);
+    fig.appendChild(frame);
+    fig.insertAdjacentHTML('beforeend', creditHTML(p));
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn';
+    b.textContent = out ? 'Use it' : 'Leave it out';
+    b.addEventListener('click', ()=>{
+      if(out) P.out.delete(x); else{ P.out.add(x); P.big.delete(x); }
+      paintSlot(x); paintPics();
+    });
+    fig.appendChild(b);
+    row.appendChild(fig);
+  }
+  if(held) ((onNext && row.querySelector('.pv-next')) || row.querySelector('.pv-slot')).focus({preventScroll:true});
+}
+function previewImg(x, p){
+  const im = document.createElement('img');
+  im.src = p.src; im.alt = x.w;
+  im.addEventListener('error', ()=>im.remove());     // an empty place, not a broken icon
+  return im;
+}
+
+/* One row at a time. Pressing a row closes whatever is open, its own picture included, and a
+   row that was not open then opens. Only the small picture used to close the large one. The
+   row pressed stays under the finger when one above it closes. */
+function openOnly(x, open, big){
+  const P = PENDING, row = P.rows.get(x), list = row.parentElement;
+  const top = ()=> row.getBoundingClientRect().top, held = top();
+  P.rows.forEach((r, o)=>{
+    if(r.parentElement!==list) return;                  // what came back wrong stays open
+    r.classList.toggle('open', o===x && open && !!r.querySelector('.pv-more'));
+    const now = o===x && big;
+    if(P.big.has(o)===now) return;
+    if(now) P.big.add(o); else P.big.delete(o);
+    paintSlot(o);
+  });
+  list.scrollTop += top() - held;
+  const above = list.getBoundingClientRect().top - top();
+  if(above > 0) list.scrollTop -= above;                // closed from halfway down it: show its top
+}
+
+/* ---------- a different picture ----------
+   An icon on the picture: press it for the next one, and whatever is showing is what is kept.
+   The first press searches Commons, straight from here: nothing is asked of the model, since
+   the reader is the judge, so nothing is spent. The rest step through what was found and come
+   round to the first again, so one passed by is not lost. A menu of six pictures under the
+   enlarged one was mocked first and turned down as more than the question needed. */
+function addNext(x, box, p, say){
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'pv-next' + (PENDING.busy.has(x) ? ' busy' : '');
+  b.title = p ? 'Another picture' : 'Look for a picture';
+  b.setAttribute('aria-label', (say ? say + '. ' : '') + (p ? 'Show another picture' : 'Look for a picture'));
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg>';
+  b.addEventListener('click', ()=> anotherPic(x));
+  box.appendChild(b);
+  /* over the picture, or a press that found nothing looks like a press that did nothing */
+  if(p && say){ const t = document.createElement('span'); t.className = 'pv-say'; t.textContent = say; box.appendChild(t); }
+}
+async function anotherPic(x){
+  const P = PENDING;
+  if(!P || P.saving || P.busy.has(x)) return;
+  P.busy.add(x); P.says.delete(x);
+  P.rows.get(x).querySelectorAll('.pv-next').forEach(b=>b.classList.add('busy'));
+  let say = '', pool = P.pools.get(x), at = 0;
+  try{
+    if(!pool){
+      const now = previewPic(x), found = await commonsPics(P.phrase.get(norm(x.w)) || x.w);
+      pool = {at:0, all:[null, ...found.filter(v=>!now || picOf(v).src!==now.src)]};      // null: as it came
+      P.pools.set(x, pool);
+    }
+    const all = pool.all; at = pool.at;
+    if(all.length===1) say = previewPic(x) ? 'No others' : 'None found';
+    else{
+      /* The old picture stays until the new one has arrived. Swapped at once, its place was
+         empty for a moment and the list jumped. */
+      do at = (at + 1) % all.length; while(at!==pool.at && all[at] && !await arrives(picOf(all[at]).src));
+      if(at===pool.at) say = 'Try again';
+      const next = all[(at + 1) % all.length];
+      if(next) arrives(picOf(next).src);                // ready before it is asked for
+    }
+  }catch(e){ say = 'Try again'; }
+  if(P.saving) await P.saving;
+  P.busy.delete(x);
+  if(PENDING!==P) return;                               // kept, or thrown away, as it was showing
+  if(say) P.says.set(x, say);
+  else{
+    pool.at = at;
+    if(pool.all[at]){ P.chosen.set(x, pool.all[at]); P.missed.delete(norm(x.w)); P.asked.add(norm(x.w)); }
+    else P.chosen.delete(x);
+    if(!previewPic(x)) P.big.delete(x);
+  }
+  paintSlot(x); paintPics();
+}
+/* Whether a picture loads, and soon enough to be worth showing. */
+function arrives(src){
+  return new Promise(ok=>{
+    const im = new Image(), late = setTimeout(()=>{ ok(false); im.src = ''; }, 6000);
+    im.onload = ()=>{ clearTimeout(late); ok(true); };
+    im.onerror = ()=>{ clearTimeout(late); ok(false); };
+    im.src = src;
+  });
+}
+/* Up to six from Commons, as the picture column stores them. No animations: two storms came
+   back as 8MB and 13MB, and the icon turned for 19 seconds. One of each series: five of the
+   six for "meniscus" were one tube, numbered 1 to 5, and pressing through them looked as if
+   nothing had happened. */
+async function commonsPics(q){
+  const ask = fetch('https://commons.wikimedia.org/w/api.php?' + new URLSearchParams({action:'query', format:'json', origin:'*',
+    generator:'search', gsrnamespace:6, gsrlimit:15, gsrsearch:q + ' filetype:bitmap -filemime:gif',
+    prop:'imageinfo', iiprop:'url|extmetadata', iiurlwidth:500}));
+  const r = await Promise.race([ask, new Promise((_, no)=>setTimeout(()=>no(new Error('slow')), 8000))]);
+  if(!r.ok) throw new Error('HTTP ' + r.status);
+  const said = await r.json();
+  if(said.error) throw new Error(said.error.code);      // a refusal is not "none found"
+  const plain = v => new DOMParser().parseFromString(String(v||''), 'text/html').body.textContent.replace(/\s+/g,' ').trim().slice(0,80);
+  const series = new Set();
+  return Object.values((said.query && said.query.pages) || {}).sort((a,b)=>a.index-b.index).filter(p=>{
+    const k = String(p.title||'').replace(/\.\w+$/,'').replace(/[\s\d()_.-]+$/,'').toLowerCase();
+    return !series.has(k) && series.add(k);
+  }).map(p=>{
+    const i = (p.imageinfo||[])[0] || {}, m = i.extmetadata || {};
+    return photoValue({src:String(i.thumburl||'').split('?')[0], by:plain((m.Artist||{}).value) || 'unknown',
+                       lic:plain((m.LicenseShortName||{}).value) || 'see Commons', page:String(i.descriptionurl||'')});
+  }).filter(picOf).slice(0,6);
+}
+/* How the search stands, in the line that counts the words. */
+function paintPics(){
+  const P = PENDING, el = document.querySelector('#preview .pv-pics');
+  if(!el) return;
+  const n = P.arr.filter(x=>!previewProblems(x).length && !P.out.has(x) && previewPic(x)).length;
+  const have = n===1 ? '1 picture' : n + ' pictures';
+  el.textContent = P.looking.size ? 'Looking for pictures'
+                 : P.missed.size ? (n ? have + ', the rest did not arrive' : 'Pictures did not arrive')
+                 : n ? have : 'No pictures';
+  if(P.missed.size && !P.looking.size){
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'pv-again'; b.textContent = 'Try again';
+    b.addEventListener('click', ()=> lookAhead(P));
+    el.appendChild(b);
+  }
+}
+
+/* The search, started when the words come back rather than when they are kept. Keep never
+   waits for it: what arrives afterwards goes to the cards, as it always did, and the words
+   already asked about are not asked about, and paid for, a second time. */
+async function lookAhead(P){
+  if(!photosOn()) return;
+  const want = P.arr.filter(x=>!previewProblems(x).length && !P.asked.has(norm(x.w)) && !previewPic(x));
+  want.forEach(x=>{ P.missed.delete(norm(x.w)); P.looking.add(norm(x.w)); });
+  const show = part => { if(PENDING===P){ part.forEach(paintSlot); paintPics(); } };
+  show(want);
+  for(let k = 0; k < want.length; k += 20){
+    if(!P.kept && PENDING!==P) return;                        // thrown away: ask no more
+    const part = want.slice(k, k + 20);
+    let got = null;
+    try{ got = await askPictures(part.map(askFor)); }catch(e){}
+    if(P.saving) await P.saving;                              // kept or not? not known until it is saved
+    part.forEach(x=>{ const n=norm(x.w); P.looking.delete(n); (got ? P.asked : P.missed).add(n); });
+    if(P.kept){ if(got) await landPhotos(got.filter(g=>g && !P.bare.has(norm(String(g.w||''))))); continue; }
+    (got||[]).forEach(g=>{
+      if(g && g.q) P.phrase.set(norm(String(g.w||'')), String(g.q));      // better words to search by than the word
+      const v = g && g.pic ? photoValue(g.pic) : '';
+      const x = picOf(v) && part.find(o=>norm(o.w)===norm(String(g.w||'')));
+      if(x) x.i = v;
+    });
+    show(part);
+  }
 }
 
 /* ---------- what came back, sorted into what can be kept and what cannot ----------
@@ -6606,7 +6932,6 @@ function previewRow(x, byId, forceOpen){
 function renderPreview(arr){
   const box = document.getElementById('preview');
   box.textContent = '';
-  const byId = new Map(FIELDS.map(f=>[f.id,f]));
   const good  = arr.filter(x=>!previewProblems(x).length);
   const bad   = arr.filter(x=> previewProblems(x).length);
 
@@ -6616,17 +6941,22 @@ function renderPreview(arr){
   const b = document.createElement('b'); b.textContent = String(good.length);
   n.append(b, document.createTextNode(good.length===1 ? ' word ready to keep' : ' words ready to keep'));
   head.appendChild(n);
-  const unfiled = good.filter(x=>x.f==null).length;
-  if(unfiled){ const u=document.createElement('span'); u.textContent = unfiled+' unfiled'; head.appendChild(u); }
+  const u = document.createElement('span'); u.className = 'pv-unfiled'; head.appendChild(u);
+  /* No column where nothing could fill it: a model on this machine, say, with no gateway
+     to look for photographs and no drawing in its reply. */
+  const slots = photosOn() || good.some(previewPic);
+  if(slots){ const ps=document.createElement('span'); ps.className='pv-pics'; ps.setAttribute('role','status'); head.appendChild(ps); }
   box.appendChild(head);
+  paintUnfiled(); paintPics();
 
   if(good.length){
     const wrap = document.createElement('div');
     wrap.className = 'pv';
-    good.forEach(x=>wrap.appendChild(previewRow(x, byId, false)));
+    good.forEach(x=>wrap.appendChild(previewRow(x, false, slots)));
     wrap.addEventListener('click', e=>{
-      const r = e.target.closest('.pv-row');
-      if(r && r.querySelector('.pv-more')) r.classList.toggle('open');
+      if(e.target.closest('button, a')) return;              // the picture, the tag, the credit's link
+      const r = e.target.closest('.pv-row'), x = r && good.find(o=>PENDING.rows.get(o)===r);
+      if(x) openOnly(x, !r.classList.contains('open') && !PENDING.big.has(x), false);
     });
     box.appendChild(wrap);
   }
@@ -6646,7 +6976,7 @@ function renderPreview(arr){
     wrap2.className = 'pv pv-bad';
     /* opened on sight: the whole reason they are down here is that there is something to
        look at, and hiding the evidence behind a tap would be perverse */
-    bad.forEach(x=>wrap2.appendChild(previewRow(x, byId, true)));
+    bad.forEach(x=>wrap2.appendChild(previewRow(x, true, false)));
     box.appendChild(wrap2);
 
     const note = document.createElement('p');
@@ -6691,7 +7021,11 @@ function paintKeep(){
 }
 
 function showPreview(arr, madeFields){
-  PENDING = {arr, madeFields, takeBad:false};
+  /* Beside the words rather than on them, so nothing here can reach the book: where each
+     row is, whose picture is enlarged, left out or chosen, and how the search for each stands. */
+  PENDING = {arr, madeFields, takeBad:false, rows:new Map(), art:new Map(), big:new Set(), out:new Set(),
+             looking:new Set(), asked:new Set(), missed:new Set(), bare:new Set(), saving:null, kept:false,
+             chosen:new Map(), pools:new Map(), phrase:new Map(), says:new Map(), busy:new Set()};
   /* The summary described a list that has now been sent and answered. Left standing it
      read "2 to enrich" above two enriched words waiting to be kept — a sentence about
      work already done, contradicted by the cards under it. */
@@ -6701,6 +7035,7 @@ function showPreview(arr, madeFields){
   document.getElementById('s2b').hidden = false;
   document.getElementById('previewmsg').textContent = '';
   document.getElementById('s2b').scrollIntoView({behavior:'smooth', block:'nearest'});
+  lookAhead(PENDING);
 }
 
 /* Delegated, because the button is rebuilt with the list each time. */
@@ -6712,6 +7047,7 @@ document.getElementById('preview').addEventListener('click', e=>{
 });
 
 function clearPreview(){
+  closeCardMenu();
   PENDING = null;
   document.getElementById('s2b').hidden = true;
   document.getElementById('preview').textContent = '';
@@ -6726,22 +7062,36 @@ document.getElementById('discard').addEventListener('click', ()=>{
 document.getElementById('keep').addEventListener('click', async ()=>{
   if(!PENDING) return;
   const btn=document.getElementById('keep'), msg=document.getElementById('previewmsg');
-  const take = keeping();
+  const P = PENDING;
+  /* Copies: merging strips a word of the spelling it was typed in, and leaving a picture out
+     strips the picture. Done to the words on screen, a save that failed lost both for good. */
+  const take = keeping().map(x=>{
+    const c = {...x};
+    if(P.chosen.has(x)){ delete c.s; c.i = P.chosen.get(x); }      // a drawing would have come before it
+    if(P.out.has(x)){ delete c.s; delete c.i; }
+    return c;
+  });
   if(!take.length) return;
   btn.disabled=true; msg.className='note'; msg.textContent='Saving…';
-  let res;
-  try{ res = await mergeArray(take); }
+  P.bare = new Set([...P.out].map(x=>norm(x.w)));
+  const looked = new Set([...P.asked, ...P.looking, ...P.bare]), late = P.looking.size > 0;
+  let res, saved;
+  P.saving = new Promise(ok=>{ saved = ok; });
+  try{ res = await mergeArray(take, {looked, bare:P.bare}); P.kept = res.ok; }
   catch(e){ msg.className='note bad'; msg.textContent='Nothing kept — '+errText(e); btn.disabled=false; return; }
+  finally{ P.saving = null; saved(); }
   if(!res.ok){
     msg.className='note bad';
     msg.textContent='Nothing kept — '+res.errors.slice(0,3).join('; ');
     btn.disabled=false; return;
   }
-  const made = PENDING.madeFields;
+  const made = P.madeFields, shots = take.filter(x=>(picOf(x.i)||{}).photo).length;
   clearPreview(); btn.disabled=false;
   const m=document.getElementById('mergemsg');
   m.className='note good';
-  m.textContent = (made?`${made} field${made===1?'':'s'} made. `:'') + mergeMsg(res);
+  m.textContent = (made?`${made} field${made===1?'':'s'} made. `:'') + mergeMsg(res)
+    + (shots ? ` ${shots} photograph${shots===1?'':'s'} kept.` : '')
+    + (late ? ' Pictures still being looked for will appear on the cards.' : '');
   /* The summary goes, because that batch is spent. The box does not: a reader waiting for
      a preview very often types the next list while they wait, and emptying it would throw
      away work they did with their own hands to tidy up after work they did not. */
@@ -6878,16 +7228,21 @@ function picOf(i){
   const page = typeof o.page==='string' && /^https:\/\/commons\.wikimedia\.org\/wiki\/File:[^\s"'<>]+$/.test(o.page) ? o.page : '';
   return {src:o.src, photo:true, by:String(o.by||'unknown').slice(0,80), lic:String(o.lic||'').slice(0,40), page};
 }
+/* A photograph's credit, wherever it is shown; a drawing has none to give. */
+function creditHTML(p){
+  if(!p.photo) return '';
+  const where = p.page ? `<a href="${esc(p.page)}" target="_blank" rel="noopener">Wikimedia Commons</a>` : 'Wikimedia Commons';
+  return `<figcaption>Photo: ${esc(p.by)}${p.lic ? ' · ' + esc(p.lic) : ''} · ${where}</figcaption>`;
+}
 function picHTML(x){
   const p = picOf(x.i);
   if(!p) return '';
-  const where = p.page ? `<a href="${esc(p.page)}" target="_blank" rel="noopener">Wikimedia Commons</a>` : 'Wikimedia Commons';
-  const credit = p.photo ? `<figcaption>Photo: ${esc(p.by)}${p.lic ? ' · ' + esc(p.lic) : ''} · ${where}</figcaption>` : '';
   /* a button, so the tap that grows it is not also a tap on the card, which would close it */
-  return `<figure class="pic"><button class="pic-grow" aria-expanded="false" aria-label="Show the picture larger"><img src="${esc(p.src)}" alt="${esc(x.w)}" loading="lazy" decoding="async"></button>${credit}</figure>`;
+  return `<figure class="pic"><button class="pic-grow" aria-expanded="false" aria-label="Show the picture larger"><img src="${esc(p.src)}" alt="${esc(x.w)}" loading="lazy" decoding="async"></button>${creditHTML(p)}</figure>`;
 }
 /* ---------- finding photographs ----------
-   For words that name a thing, after they are merged: the gateway's /picture searches
+   For words that name a thing: while they are being read (lookAhead, beside the preview) or,
+   where there was no preview, after they are merged. The gateway's /picture searches
    Commons and has the model choose (supabase/functions/enrich/pictures.ts). Only with a
    gateway, since the choice is the model's, and only for words with no picture yet — a
    drawing the reply made is a scene, kept. `replace` is for the pass over a booklet's
@@ -6915,22 +7270,28 @@ async function findPhotos(list, replace){
   let found = 0;
   for(let k = 0; k < want.length; k += 20){
     let got = null;
-    try{ got = await askPictures(want.slice(k, k + 20).map(x=>({w:x.w, p:x.p||'', d:x.d||''}))); }catch(e){}
-    if(!got) continue;
-    const set = {};
-    got.forEach(g=>{
-      if(!g || !g.pic) return;
-      const v = photoValue(g.pic);
-      if(!picOf(v)) return;                                   // not from Commons: not kept
-      const x = W.find(o=>norm(o.w)===norm(String(g.w||'')));
-      if(!x || (!replace && x.i)) return;                     // gone, or pictured meanwhile
-      set[norm(x.w)] = v;
-    });
-    if(!Object.keys(set).length || !(await store.setPictures(set))) continue;
-    for(const [n, v] of Object.entries(set)){
-      const x = W.find(o=>norm(o.w)===n);
-      if(x){ x.i = v; repaintPic(x); found++; }
-    }
+    try{ got = await askPictures(want.slice(k, k + 20).map(askFor)); }catch(e){}
+    if(got) found += await landPhotos(got, replace);
+  }
+  return found;
+}
+function askFor(x){ return {w:x.w, p:x.p||'', d:x.d||''}; }
+/* An answer, put on the words it is for: saved first, then shown. */
+async function landPhotos(got, replace){
+  let found = 0;
+  const set = {};
+  got.forEach(g=>{
+    if(!g || !g.pic) return;
+    const v = photoValue(g.pic);
+    if(!picOf(v)) return;                                   // not from Commons: not kept
+    const x = W.find(o=>norm(o.w)===norm(String(g.w||'')));
+    if(!x || (!replace && x.i)) return;                     // gone, or pictured meanwhile
+    set[norm(x.w)] = v;
+  });
+  if(!Object.keys(set).length || !(await store.setPictures(set))) return 0;
+  for(const [n, v] of Object.entries(set)){
+    const x = W.find(o=>norm(o.w)===n);
+    if(x){ x.i = v; repaintPic(x); found++; }
   }
   return found;
 }
@@ -7011,7 +7372,11 @@ function artToSrc(src){
    either a confused model or someone handing you a card that reads the page. */
 const PLAIN = ['w','d','e','a','n'];
 
-async function mergeArray(arr){
+/* `settled` comes from the preview, which has already settled some of the pictures: `looked`
+   are the words a search has been made for, and `bare` the ones whose picture was left out,
+   which must not get back the one they had. */
+async function mergeArray(arr, settled){
+  const {looked = new Set(), bare = new Set()} = settled || {};
   const ids=new Set(FIELDS.map(f=>f.id)); const bad=[];
   arr.forEach((x,i)=>{
     if(!x || typeof x.w!=='string' || !x.w.trim()) bad.push(`#${i+1} has no word`);
@@ -7071,7 +7436,7 @@ async function mergeArray(arr){
     if(seen.has(k)) return;
     seen.add(k); add.push(x);
   });
-  add.forEach(o=>{ if(!o.i && pics.has(norm(o.w))) o.i = pics.get(norm(o.w)); });
+  add.forEach(o=>{ if(!o.i && !bare.has(norm(o.w)) && pics.has(norm(o.w))) o.i = pics.get(norm(o.w)); });
   /* Put them through the same normaliser a row gets on the way back, so a word looks the
      same in an export whether it was merged a second ago or reloaded from storage —
      canonical key order, and no "n": null on a word that simply has no caution. */
@@ -7087,7 +7452,7 @@ async function mergeArray(arr){
   }
   render(); loadProgress(); showLocal();
   /* Not awaited: the words are in, and their photographs arrive on the cards when found. */
-  findPhotos(canon);
+  findPhotos(canon.filter(x=>!looked.has(norm(x.w))));
   return {ok:true, added:add.length, fixes:fixes.length, drawn, dropped, dropWhy};
 }
 

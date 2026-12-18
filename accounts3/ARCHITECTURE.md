@@ -294,9 +294,41 @@ A photograph is stored in the existing picture column as `{src, by, lic, page}`,
 column: its licence wants the author and licence shown, a bare address has nowhere to keep
 them, and `merge_words()` and the carry-across in `mergeArray` already move `i` untouched.
 `picOf()` accepts a photograph only from Commons' file hosts and links its credit only to a
-Commons file page. The booklet asks after a merge, for new words with no picture, and only
-with a gateway. Photographs are loaded from Commons each time, not copied: offline, a card shows
+Commons file page. The booklet asks only with a gateway, and only for words with no picture:
+while the words that came back are being read, or after the merge where they are merged
+without being read. Photographs are loaded from Commons each time, not copied: offline, a card shows
 no picture rather than a broken one.
+
+**The picture and the field are settled before Keep (December 2026).** The search used to
+start after Keep and report nothing, so a reader kept words without knowing which had a
+picture, and "none was found" looked the same as "still looking". It starts when the words
+come back now (`lookAhead()`), and each row says which it is: looking, the picture, *No
+picture*, or *No picture yet* when the search did not go through. A picture can be enlarged
+and left out. Keep never waits: an answer that comes after it goes to the cards, and one that
+comes in the middle of the save waits for the save, since until then nobody knows which of the
+two it is for. Words already asked about are passed to `mergeArray` as `looked`, so they are
+not asked, and paid for, twice. What it costs: a search for words that are then thrown away.
+
+A picture the reader does not like is changed by an icon on it (`anotherPic()`): each press
+shows the next, and the one showing is what is kept, ahead of a drawing in the reply. The
+search goes from the browser straight to Commons (`commonsPics()`), by the phrase the gateway
+found for the word or, where it gave none, by the word itself. No model is asked, since the
+reader is the judge, so it spends nothing; what it costs is that nothing filters the results,
+and a word for an idea finds whatever is called by it — "opulence" finds a shop. The word does
+go to Commons from the reader's own browser, as the request for its picture already did. A
+menu of six pictures with a search box was mocked first and turned down as more than the
+question needed, so there is nowhere to type other words. Animations are left out, at up to
+13MB each, and so are numbered copies of one picture.
+
+One row is open at a time, and a press on any row closes the picture that is open
+(`openOnly()`). Only the small picture used to close the large one. The large one has a fixed
+frame, so that neither the list nor the icon moves as pictures of different shapes go by.
+
+The tag that says where a word is filed is now what you press to change it, with the same
+menu a card has (`fieldMenu()`). On a phone the meaning runs under the picture rather than
+beside it: beside it, four rows grew from 576px to 748; under it they grow from 524 to 583
+(the first pair was measured with a desktop scrollbar in the way). On a tablet and a laptop
+the column costs 2px.
 
 The picture moved into the opened card, between the meaning and the sentence, shown whole with
 its credit. It was a quarter-strength drawing in the corner behind the text; a photograph at a
@@ -1053,7 +1085,7 @@ changes, and a banner comment is not. Search for the name.
 | **automatic or by hand** | `GATEWAY`, `setEnrichMode()`, `showQuota()`. Every failure path returns to the manual loop with the reason written where the reader is already looking. `showQuota()` stopped showing the running count on 2026-11-14: a line reading *489 of your 500 words left this month* sat under a button on every load, inviting a reader who was in no danger of the ceiling to ration against it, and the ceiling is the administrator's number rather than theirs. What it still says is the one thing only it can say — that the month's words are gone, when they are, and that the manual loop is still there. The quota is enforced in `enrich`, as it always was, and is untouched by this. |
 | **a model on this machine** | `localTarget()` and `askLocal()`. An Edge Function cannot dial your desk, so a provider on localhost is unreachable through the gateway however it is configured; this page calls it directly instead — but only from localhost, only for an administrator, and only when the provider in use is itself local. No key is involved, because a local endpoint has nobody to present one to. |
 | **the prompt** | `promptText()` and `buildPrompt()`. The one place a prompt is assembled, so the button, the direct call and the gateway cannot disagree about what it says. |
-| **what came back** | `previewProblems()`, `previewRow()`, the preview and its keep/discard. |
+| **what came back** | `previewProblems()`, `previewRow()`, the preview and its keep/discard. `paintTag()` and `paintSlot()` repaint one row's field and picture in place; `lookAhead()` is the search for pictures while the list is read; `anotherPic()` is the icon that changes one; `openOnly()` is which row is open. |
 | **the one press** | The `enrich` handler: the run, the fall back to manual, the quota. |
 | **merging a reply** | `mergeArray()`, `mergeMsg()`, and the paste handler that unwraps and feeds it. |
 | **turning a reply into an array** | `parseReply()`, and the search filter. |

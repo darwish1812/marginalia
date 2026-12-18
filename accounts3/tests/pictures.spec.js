@@ -291,3 +291,397 @@ test.describe('photographs for new words', () => {
     expect(r).toEqual({ asked: false, on: false });
   });
 });
+
+/* The list that came back, before it is kept (December 2026). The search for photographs ran
+ * only after Keep and reported nothing, so a reader kept words without knowing which had a
+ * picture; and a word filed wrongly could only be put right afterwards, on its card. */
+test.describe('before a word is kept', () => {
+  const back = (w, more = {}) => ({ w, f: null, p: 'noun', d: 'The meaning of ' + w + '.',
+    e: 'A sentence with *' + w + '* in it.', a: 'كلمة', n: null, ...more });
+  const DRAWING = "<svg viewBox='0 0 10 10'><circle cx='5' cy='5' r='4'/></svg>";
+
+  /* The gateway, lent, and answering only when told to: `answer()` finds a photograph for every
+     word but those in `none`; `fail()` is a lookup that did not go through. */
+  async function list(page, words, none = []) {
+    await stock(page);
+    await page.evaluate(({ PHOTO, none }) => {
+      window.__asked = []; window.__wait = [];
+      testPicture = (words) => new Promise(ok => {
+        window.__asked.push(words.map(x => x.w));
+        window.__wait.push({ answer: () => ok(words.map(x => ({ w: x.w, q: none.includes(x.w) ? null : 'plain ' + x.w, pic: none.includes(x.w) ? null : { ...PHOTO, by: 'by ' + x.w } }))),
+                             fail: () => ok(null) });
+      });
+    }, { PHOTO, none });
+    await page.evaluate(() => openPanel(document.getElementById('panel')));
+    /* The panel glides to the list, and a menu closes on any scroll, as it should. Jumped
+       instead, and the frame after waited for, so nothing here is pressed or measured mid-glide. */
+    await page.evaluate(() => { const real = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function (o) { real.call(this, { ...o, behavior: 'instant' }); }; });
+    await page.evaluate(async (arr) => { showPreview(arr, 0);
+      await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok))); }, words);
+    await expect(page.locator('#s2b')).toBeVisible();
+  }
+  const answer = (page, how = 'answer') => page.evaluate((how) => window.__wait.shift()[how](), how);
+  const asked = (page) => page.evaluate(() => window.__asked);
+  const row = (page, w) => page.locator('.pv-row').filter({ has: page.locator('.pv-w', { hasText: new RegExp('^' + w + '$') }) });
+  const saved = (page, w) => page.evaluate((w) => { const x = W.find(o => o.w === w); return x && { f: x.f, pic: picOf(x.i) }; }, w);
+
+  /* Faults: no sign of whether a picture was found; "none found" looking the same as "still
+     looking"; the same words searched for, and paid for, again once they are kept; and a
+     photograph shown here that never reaches the saved word. */
+  test('each word says whether it has a picture, and Keep saves it without asking again', async ({ page }) => {
+    await list(page, [back('tankard'), back('quiddity')], ['quiddity']);
+    await expect(page.locator('.pv-pics')).toHaveText('Looking for pictures');
+    await expect(row(page, 'tankard').locator('.pv-slot')).toHaveAttribute('aria-label', 'Looking for a picture');
+    await expect(row(page, 'quiddity').locator('.pv-slot')).not.toHaveText('No picture');
+    await answer(page);
+    await expect(row(page, 'tankard').locator('.pv-slot img')).toHaveAttribute('src', SRC);
+    await expect(row(page, 'quiddity').locator('.pv-slot')).toHaveText('No picture');
+    await expect(page.locator('.pv-pics')).toHaveText('1 picture');
+
+    await row(page, 'tankard').locator('.pv-slot').click();
+    await expect(row(page, 'tankard').locator('figcaption')).toHaveText('Photo: by tankard · CC BY 4.0 · Wikimedia Commons');
+    /* fault: a press on the picture also unfolding the row under it */
+    await expect(row(page, 'tankard')).not.toHaveClass(/open/);
+
+    await page.locator('#keep').click();
+    await expect(page.locator('#mergemsg')).toContainText('1 photograph kept.');
+    expect((await saved(page, 'tankard')).pic).toMatchObject({ photo: true, by: 'by tankard' });
+    expect((await saved(page, 'quiddity')).pic).toBeNull();
+    expect(await asked(page)).toEqual([['tankard', 'quiddity']]);
+    await page.reload();
+    await expect(page.locator('.card').first()).toBeVisible({ timeout: 15000 });
+    expect((await saved(page, 'tankard')).pic).toMatchObject({ by: 'by tankard' });
+  });
+
+  /* Faults: Keep made to wait for the search; a search still out when Keep is pressed lost, or
+     made a second time; and an answer arriving in the middle of the save falling between the
+     two, on neither the list nor the card. */
+  for (const during of [false, true]) {
+    test(`words kept while the search is out get their pictures after${during ? ', even mid-save' : ''}`, async ({ page }) => {
+      await list(page, [back('tankard')]);
+      if (during) await page.evaluate(() => {
+        const real = store.addWords;
+        store.addWords = async (...a) => {
+          window.__wait.shift().answer();
+          await new Promise(ok => setTimeout(ok, 150));
+          return real.apply(store, a);
+        };
+      });
+      await page.locator('#keep').click();
+      await expect(page.locator('#mergemsg')).toContainText('Pictures still being looked for will appear on the cards.');
+      if (!during) {
+        expect((await saved(page, 'tankard')).pic).toBeNull();
+        await answer(page);
+      }
+      await expect.poll(async () => (await saved(page, 'tankard')).pic).toMatchObject({ by: 'by tankard' });
+      await expect(card(page, 'tankard').locator('.pic')).toHaveCount(1);
+      expect(await asked(page)).toEqual([['tankard']]);
+    });
+  }
+
+  /* Faults: a picture left out and kept anyway; looked for again after Keep, which brings it
+     back; a word enriched again getting back the picture just refused; and no way to change
+     one's mind. */
+  test('a picture left out stays out', async ({ page }) => {
+    await list(page, [back('tankard'), back('loom', { s: DRAWING }), back('ewer')]);
+    await answer(page);
+    for (const w of ['tankard', 'loom', 'ewer']) {
+      await row(page, w).locator('.pv-slot').click();
+      await row(page, w).getByRole('button', { name: 'Leave it out' }).click();
+      await expect(row(page, w).locator('.pv-slot')).toHaveText('Left out');
+    }
+    await expect(page.locator('.pv-pics')).toHaveText('No pictures');
+    await row(page, 'ewer').locator('.pv-slot').click();
+    await row(page, 'ewer').getByRole('button', { name: 'Use it' }).click();
+    await expect(page.locator('.pv-pics')).toHaveText('1 picture');
+    await page.locator('#keep').click();
+    await expect(page.locator('#s2b')).toBeHidden();
+    expect((await saved(page, 'tankard')).pic).toBeNull();
+    expect((await saved(page, 'loom')).pic).toBeNull();
+    expect((await saved(page, 'ewer')).pic).toMatchObject({ by: 'by ewer' });
+    expect(await asked(page)).toEqual([['tankard', 'ewer']]);
+
+    /* asked for again: the picture it has is shown, and can be refused */
+    await page.evaluate((arr) => showPreview(arr, 0), [back('ewer')]);
+    await expect(row(page, 'ewer').locator('.pv-slot img')).toHaveCount(1);
+    await row(page, 'ewer').locator('.pv-slot').click();
+    await row(page, 'ewer').getByRole('button', { name: 'Leave it out' }).click();
+    await page.locator('#keep').click();
+    await expect(page.locator('#s2b')).toBeHidden();
+    expect((await saved(page, 'ewer')).pic).toBeNull();
+    expect((await asked(page)).length).toBe(1);
+  });
+
+  /* Faults: a search that did not go through reading as "No picture", which is an answer; and
+     a second try asking again about the words that were already answered. */
+  test('a search that fails says so, and can be tried again', async ({ page }) => {
+    const many = Array.from({ length: 21 }, (_, i) => back('word' + 'abcdefghijklmnopqrstu'[i]));
+    await list(page, many, ['worda']);          // an answer of "none" is an answer too
+    await answer(page);
+    await expect.poll(async () => (await asked(page)).length).toBe(2);
+    await answer(page, 'fail');
+    await expect(page.locator('.pv-pics')).toContainText('19 pictures, the rest did not arrive');
+    await expect(row(page, 'wordu').locator('.pv-slot')).toHaveText('No picture yet');
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect.poll(async () => (await asked(page)).at(-1)).toEqual(['wordu']);
+    await answer(page);
+    await expect(page.locator('.pv-pics')).toHaveText('20 pictures');
+  });
+
+  /* Faults: a list thrown away still being searched for, twenty words at a time, and its
+     answer landing on the list that replaced it. */
+  test('a list thrown away is not searched for any further', async ({ page }) => {
+    await list(page, Array.from({ length: 21 }, (_, i) => back('word' + 'abcdefghijklmnopqrstu'[i])));
+    await page.locator('#discard').click();
+    await page.evaluate((arr) => showPreview(arr, 0), [back('worda')]);
+    await answer(page);
+    await page.evaluate(() => new Promise(ok => setTimeout(ok, 50)));
+    expect((await asked(page)).map(a => a.length)).toEqual([20, 1]);
+    await expect(row(page, 'worda').locator('.pv-slot')).toHaveClass(/looking/);
+  });
+
+  /* Faults: a wrong field that can only be put right after Keep; the choice shown and not
+     saved; the count of unfiled words left behind; a press on the tag unfolding the row; the
+     menu off the edge of a phone; and the field it is already in offered as a change. */
+  test('the tag changes where a word is filed, before it is kept', async ({ page }) => {
+    await list(page, [back('tankard'), back('quiddity')]);
+    const [one, two] = await page.evaluate(() => FIELDS.slice(0, 2).map(f => ({ id: f.id, name: f.name })));
+    const tag = row(page, 'tankard').locator('.pv-f');
+    await expect(page.locator('.pv-unfiled')).toHaveText('2 unfiled');
+    const menu = page.locator('.card-menu');
+    /* the longer word: its tag stands far enough right for the menu to run off the edge */
+    await row(page, 'quiddity').locator('.pv-f').click();
+    const box = await menu.boundingBox();
+    await row(page, 'quiddity').locator('.pv-f').click();
+    await tag.click();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width);
+    await expect(row(page, 'tankard')).not.toHaveClass(/open/);
+    await menu.locator(`[data-file="${one.id}"]`).click();
+    await expect(menu).toHaveCount(0);
+    await expect(tag).toHaveText(one.name);
+    await expect(tag).toBeFocused();
+    await expect(page.locator('.pv-unfiled')).toHaveText('1 unfiled');
+
+    await tag.click();
+    await expect(menu.locator(`[data-file="${one.id}"]`)).toHaveCount(0);
+    await tag.click();
+    await expect(menu, 'a second press closes it').toHaveCount(0);
+    await tag.click();
+    await menu.getByText('Leave it unfiled').click();
+    await expect(page.locator('.pv-unfiled')).toHaveText('2 unfiled');
+    for (const w of ['tankard', 'quiddity']) {
+      await row(page, w).locator('.pv-f').click();
+      await menu.locator(`[data-file="${two.id}"]`).click();
+    }
+    await expect(page.locator('.pv-unfiled')).toBeHidden();
+    await page.locator('#keep').click();
+    await expect(page.locator('#s2b')).toBeHidden();
+    expect((await saved(page, 'tankard')).f).toBe(two.id);
+  });
+
+  /* Faults: merging strips a word of the spelling it was typed in, and leaving a picture out
+     strips the picture; done to the list itself, a save that failed and was tried again
+     recorded no misspelling, and "Use it" brought back a picture that was then not saved. */
+  test('a save that fails leaves the list as it was', async ({ page }) => {
+    await list(page, [back('loom', { s: DRAWING, x: 'loome' })]);
+    await row(page, 'loom').locator('.pv-slot').click();
+    await row(page, 'loom').getByRole('button', { name: 'Leave it out' }).click();
+    await page.evaluate(() => { const real = store.addWords; store.addWords = async () => { store.addWords = real; throw new Error('no'); }; });
+    await page.locator('#keep').click();
+    await expect(page.locator('#previewmsg')).toContainText('Nothing kept');
+    await row(page, 'loom').locator('.pv-slot').click();
+    await row(page, 'loom').getByRole('button', { name: 'Use it' }).click();
+    await page.locator('#keep').click();
+    await expect(page.locator('#s2b')).toBeHidden();
+    expect((await saved(page, 'loom')).pic?.src).toContain('data:image/svg+xml');
+    expect(await page.evaluate(() => CORRECTIONS.some(c => c.wrong === 'loome' && c.right === 'loom'))).toBe(true);
+  });
+
+  /* Faults: on a phone, the meaning squeezed into what the picture left, which made the list
+     30% taller; anything running off the side; a drawing's dark ink on the dark panel; and the
+     column still standing with pictures switched off, or where nothing could ever fill it. */
+  test('the picture takes no room from the meaning on a phone, and none when there are none', async ({ page }) => {
+    await list(page, [back('tankard'), back('loom', { s: DRAWING })]);
+    await answer(page);
+    const at = (w, s) => row(page, w).locator(s).boundingBox();
+    const [slot, def] = [await at('tankard', '.pv-slot'), await at('tankard', '.pv-d')];
+    expect(slot.width).toBe(56);
+    expect(Math.abs(def.x - slot.x)).toBeLessThan(1);
+    expect(def.y).toBeGreaterThanOrEqual(slot.y + slot.height);
+    expect(await page.locator('.pv').evaluate(e => e.scrollWidth - e.clientWidth)).toBe(0);
+    expect(await row(page, 'loom').locator('.pv-slot').evaluate(e => getComputedStyle(e).backgroundColor)).toBe('rgb(241, 239, 233)');
+
+    await page.setViewportSize({ width: 1280, height: 860 });
+    const [slot2, def2] = [await at('tankard', '.pv-slot'), await at('tankard', '.pv-d')];
+    expect(def2.x).toBeGreaterThanOrEqual(slot2.x + slot2.width);
+
+    for (const size of [{ width: 1280, height: 860 }, PHONE]) {
+      await page.setViewportSize(size);
+      await page.evaluate(() => document.body.classList.add('nopics'));
+      await expect(row(page, 'tankard').locator('.pv-slot')).toBeHidden();
+      await expect(page.locator('.pv-pics')).toBeHidden();
+      const [top, r] = [await at('tankard', '.pv-top'), await row(page, 'tankard').boundingBox()];
+      expect(top.width, 'the words have the whole row').toBeGreaterThan(r.width - 40);
+      await page.evaluate(() => document.body.classList.remove('nopics'));
+    }
+    await page.evaluate((arr) => { testPicture = null; clearPreview(); showPreview(arr, 0); }, [back('tankard')]);
+    await expect(page.locator('.pv-slot, .pv-pics')).toHaveCount(0);
+  });
+
+  /* Commons, lent: what a search finds, by title, each served from its own address. `hold` is a
+     name whose image is not sent until `release()`. */
+  const at = (name) => 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bb/' + name + '/500px-' + name;
+  async function commons(page, names, hold) {
+    const said = { searches: [], release: () => {}, reply: null };
+    const held = new Promise(ok => { said.release = ok; });
+    await page.route(/commons\.wikimedia\.org\/w\/api\.php/, r => {
+      said.searches.push(new URL(r.request().url()).searchParams.get('gsrsearch'));
+      if (said.reply) return said.reply(r);
+      const pages = Object.fromEntries(names.map((n, i) => [100 - i, { index: i + 1, title: 'File:' + n,
+        imageinfo: [{ thumburl: (n.startsWith('http') ? n : at(n)) + '?utm_source=x', descriptionurl: 'https://commons.wikimedia.org/wiki/File:' + n,
+          extmetadata: { Artist: { value: '<a href="//x">Ann <b>Lee</b></a>' }, LicenseShortName: { value: 'CC0' } } }] }]));
+      return r.fulfill({ json: { query: { pages } }, headers: { 'access-control-allow-origin': '*' } });
+    });
+    if (hold) await page.route(u => u.href === at(hold), async r => { await held; await r.fulfill({ body: PIXEL, contentType: 'image/png' }); });
+    return said;
+  }
+  const next = (page, w) => row(page, w).locator('.pv-next');
+  const press = async (page, w) => { await next(page, w).click(); await expect(next(page, w)).not.toHaveClass(/busy/); };
+  const shown = (page, w) => row(page, w).locator('.pv-slot img').getAttribute('src');
+
+  /* Faults: a picture the reader does not like with no way past it; a search for the bare word,
+     where the gateway had found better ones to look by; every press searching again; a picture
+     passed by that cannot be come back to; numbered copies of one picture, which look like a
+     press that did nothing; an image from anywhere but Commons; an animation, at up to 13MB;
+     and a choice that is shown and not saved, or is saved without its credit. */
+  test('a press on the icon shows another picture, and the one showing is kept', async ({ page }) => {
+    await list(page, [back('tankard')]);
+    await expect(next(page, 'tankard'), 'nothing to press while it is being looked for').toHaveCount(0);
+    await answer(page);
+    const c = await commons(page, ['Mug one 1.jpg', 'Mug one 2.jpg', 'https://evil.example/x.jpg', 'Mug two.jpg'].map(n => n.replaceAll(' ', '_')));
+    const seen = [];
+    for (let i = 0; i < 4; i++) { await press(page, 'tankard'); seen.push(await shown(page, 'tankard')); }
+    expect(seen).toEqual([at('Mug_one_1.jpg'), at('Mug_two.jpg'), SRC, at('Mug_one_1.jpg')]);
+    expect(c.searches).toEqual(['plain tankard filetype:bitmap -filemime:gif']);
+    await expect(row(page, 'tankard'), 'the icon is not the row').not.toHaveClass(/open/);
+    await page.locator('#keep').click();
+    await expect(page.locator('#mergemsg')).toContainText('1 photograph kept.');
+    expect((await saved(page, 'tankard')).pic).toEqual({ src: at('Mug_one_1.jpg'), photo: true, by: 'Ann Lee', lic: 'CC0',
+      page: 'https://commons.wikimedia.org/wiki/File:Mug_one_1.jpg' });
+    expect((await asked(page)).length).toBe(1);
+  });
+
+  /* Faults: a drawing, which comes before a photograph, saved in place of the photograph the
+     reader chose over it; a word with no picture that cannot be given one, or cannot be put
+     back to none; and a word refused one here being searched for again after Keep. */
+  test('a picture can be chosen over a drawing, or where there was none', async ({ page }) => {
+    await list(page, [back('loom', { s: DRAWING }), back('quiddity'), back('ewer')], ['quiddity', 'ewer']);
+    await answer(page);
+    const c = await commons(page, ['Found.jpg']);
+    for (const w of ['loom', 'quiddity', 'ewer']) { await press(page, w); expect(await shown(page, w)).toBe(at('Found.jpg')); }
+    expect(c.searches.slice(1), 'no better words to search by').toEqual(['quiddity', 'ewer'].map(w => w + ' filetype:bitmap -filemime:gif'));
+    await row(page, 'ewer').locator('.pv-slot').click();
+    await press(page, 'ewer');
+    await expect(row(page, 'ewer').locator('.pv-slot')).toHaveText('No picture');
+    await expect(row(page, 'ewer').locator('.pv-big')).toHaveCount(0);
+    await expect(page.locator('.pv-pics')).toHaveText('2 pictures');
+    await page.locator('#keep').click();
+    await expect(page.locator('#s2b')).toBeHidden();
+    expect((await saved(page, 'loom')).pic.src).toBe(at('Found.jpg'));
+    expect((await saved(page, 'quiddity')).pic.src).toBe(at('Found.jpg'));
+    expect((await saved(page, 'ewer')).pic).toBeNull();
+    expect((await asked(page)).length).toBe(1);
+  });
+
+  /* Faults: a search that failed, was refused or found nothing looking like a press that did
+     nothing; a refusal read as "none found", which is an answer; and a failure that cannot be
+     tried again, or that takes away the picture there was. */
+  test('a press that finds nothing says so, and can be tried again', async ({ page }) => {
+    await list(page, [back('tankard'), back('quiddity')], ['quiddity']);
+    await answer(page);
+    const c = await commons(page, ['Found.jpg']), json = (body) => (r) => r.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
+    const said = (w) => row(page, w).locator('.pv-cell');
+    for (const reply of [(r) => r.abort(), json({ error: { code: 'ratelimited' } })]) {
+      c.reply = reply;
+      for (const w of ['tankard', 'quiddity']) { await press(page, w); await expect(said(w)).toHaveText('Try again'); }
+      expect(await shown(page, 'tankard')).toBe(SRC);
+    }
+    c.reply = null;
+    await press(page, 'tankard');
+    await expect(said('tankard')).toHaveText('');
+    expect(await shown(page, 'tankard')).toBe(at('Found.jpg'));
+    c.reply = json({ batchcomplete: '' });
+    await press(page, 'quiddity');
+    await expect(said('quiddity')).toHaveText('None found');
+  });
+
+  /* Faults: the list jumping as the picture changes, because the place was empty until the new
+     one arrived; the icon moving from under the finger, because pictures differ in shape; focus
+     lost to a keyboard; and Keep pressed mid-search saving something other than what is showing. */
+  test('nothing moves while a picture is changed, and Keep takes the one showing', async ({ page }) => {
+    const words = ['tankard', 'ewer', 'loom', 'quill', 'anvil', 'flagon'];
+    await list(page, words.map(w => back(w)));
+    await answer(page);
+    const c = await commons(page, ['One.jpg', 'Slow.jpg'], 'Slow.jpg');
+    /* tall, where the one before it is wide */
+    await page.route(u => u.href === at('One.jpg'), r => r.fulfill({ contentType: 'image/svg+xml',
+      body: "<svg xmlns='http://www.w3.org/2000/svg' width='100' height='400'><rect width='100' height='400'/></svg>" }));
+    await row(page, 'quill').locator('.pv-slot').click();
+    await next(page, 'quill').scrollIntoViewIfNeeded();
+    const places = () => page.evaluate(() => { const l = document.querySelector('.pv'), b = document.querySelector('.pv-big .pv-next').getBoundingClientRect();
+      return [l.scrollTop, l.scrollHeight, scrollY, b.x, b.y].map(Math.round).join(); });
+    const before = await places();
+    expect(await page.evaluate(() => document.querySelector('.pv').scrollTop), 'there is something to jump').toBeGreaterThan(0);
+    await next(page, 'quill').focus();
+    await page.keyboard.press('Enter');
+    await expect(row(page, 'quill').locator('.pv-big img')).toHaveAttribute('src', at('One.jpg'));
+    await expect(next(page, 'quill')).toBeFocused();
+    await row(page, 'quill').locator('.pv-big img').evaluate(i => i.decode());
+    expect(await places()).toBe(before);
+    await next(page, 'quill').click();
+    await expect(next(page, 'quill')).toHaveClass(/busy/);
+    expect(await shown(page, 'quill'), 'the old one stays until the new one is here').toBe(at('One.jpg'));
+    expect(await places()).toBe(before);
+    await page.locator('#keep').click();
+    await expect(page.locator('#s2b')).toBeHidden();
+    c.release();
+    await page.evaluate(() => new Promise(ok => setTimeout(ok, 100)));
+    expect((await saved(page, 'quill')).pic.src).toBe(at('One.jpg'));
+  });
+
+  /* Faults: a large picture that only the small one closes; several rows open at once; the
+     credit's link closing the picture instead of opening the page; and, when a row above closes,
+     the one just pressed sliding out from under the finger. */
+  test('a press on any row closes the picture that is open', async ({ page }) => {
+    const words = ['tankard', 'ewer', 'loom', 'quill', 'anvil', 'flagon'];
+    await list(page, words.map(w => back(w)));
+    await answer(page);
+    const open = () => page.evaluate(() => ['.pv-row.open', '.pv-row:has(.pv-big)'].map(s => [...document.querySelectorAll(s)].map(r => r.querySelector('.pv-w').textContent).join()).join('/'));
+    const text = (w) => row(page, w).locator('.pv-d');
+    await row(page, 'ewer').locator('.pv-slot').click();
+    expect(await open()).toBe('/ewer');
+    await text('tankard').click();
+    expect(await open()).toBe('tankard/');
+    await text('ewer').click();
+    expect(await open(), 'one at a time').toBe('ewer/');
+    await text('tankard').click();
+    await row(page, 'tankard').locator('.pv-slot').click();
+    expect(await open()).toBe('tankard/tankard');
+    await text('tankard').click();
+    expect(await open()).toBe('/');
+    await row(page, 'ewer').locator('.pv-slot').click();
+    await row(page, 'ewer').locator('figcaption a').evaluate(a => { a.addEventListener('click', e => e.preventDefault()); a.click(); });
+    expect(await open()).toBe('/ewer');
+    await row(page, 'ewer').locator('.pv-big img').click();
+    expect(await open()).toBe('/');
+
+    await row(page, 'tankard').locator('.pv-slot').click();
+    await text('loom').scrollIntoViewIfNeeded();
+    const was = (await text('loom').boundingBox()).y;
+    await text('loom').click();
+    expect(await open()).toBe('loom/');
+    expect(Math.abs((await text('loom').boundingBox()).y - was)).toBeLessThan(2);
+  });
+});
