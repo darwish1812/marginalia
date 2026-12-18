@@ -19,10 +19,13 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { firstSound, isRealtime, linePool, RATE, realtimeUrl, speedFor, wantsStream } from './readAloud.ts';
-import { voiceFor } from './voices.ts';
+import { voiceFor } from '../_shared/voices.ts';
 import { keepFor } from './keep.ts';
 import { audioName, cleanCard, hearForm, judgePrompt, KINDS, MAX_AUDIO, PER_DAY, readVerdict, type Kind } from './aloud.ts';
+import { LINES_PER_DAY, linePrompt, MANNER } from './lines.ts';
+import { facePass } from './face.ts';
 import { modelCaller } from '../_shared/model.ts';
+import { FACES, faceOf, hasFace, mannerOf, videoFor } from '../_shared/company.ts';
 
 const APP_ID = 'marginalia';
 
@@ -170,7 +173,7 @@ Deno.serve(async (req) => {
   // to the database before OpenAI was even called, on every word a reader tapped. The key is
   // fetched before the caller is known, but nothing is done with it until they are.
   const t0 = Date.now();
-  const speaking = (route === '/' || route === '/test' || route === '/aloud/answer') && req.method === 'POST';
+  const speaking = (route === '/' || route === '/test' || route === '/aloud/answer' || route === '/aloud/face') && req.method === 'POST';
   // Each lookup's own time, for Server-Timing. One test showed 3.2 s of ours before OpenAI was
   // asked anything, and nothing said which lookup it was.
   const took: Record<string, number> = {};
@@ -207,7 +210,7 @@ Deno.serve(async (req) => {
   //
   // Server-Timing says where the wait went: `gateway` is ours (who is asking, settings, key),
   // `voice` is OpenAI's, from asking to the first piece of sound.
-  async function answer(text: string, voice: string, speed: number, stream: boolean, done?: () => Promise<void>): Promise<Response> {
+  async function answer(text: string, voice: string, speed: number, stream: boolean, done?: () => Promise<void>, style = instructions): Promise<Response> {
     const chars = [...text].length;
     let streamed = false;
     try {
@@ -218,7 +221,7 @@ Deno.serve(async (req) => {
         // line. A booklet that never asked also never sent a speed, so this is ordinary speed.
         const spoken = await lines.read({
           url: realtimeUrl(resolved.endpoint, resolved.model),
-          key: resolved.key, voice, text, style: instructions, speed,
+          key: resolved.key, voice, text, style, speed,
         });
         await logSpeech(chars, voice, null);
         await done?.();
@@ -234,7 +237,7 @@ Deno.serve(async (req) => {
         const stream = await firstSound(
           (onAudio) => lines.read({
             url: realtimeUrl(resolved.endpoint, resolved.model),
-            key: resolved.key, voice, text, style: instructions, speed,
+            key: resolved.key, voice, text, style, speed,
             onOpen: () => { tOpen = Date.now(); },
             onAudio: (pcm) => { if (!tFirst) tFirst = Date.now(); onAudio(pcm); },
           }),
@@ -256,7 +259,7 @@ Deno.serve(async (req) => {
         });
       }
       // Any other model is read whole, at ordinary speed; the booklet slows it itself.
-      const audio = await callSpeech(resolved, text, voice);
+      const audio = await callSpeech(resolved, text, voice, style);
       await logSpeech(chars, voice, null);
       await done?.();
       return new Response(audio.bytes, {
@@ -274,7 +277,7 @@ Deno.serve(async (req) => {
   // /audio/speech, for a provider without a Realtime model. Throws with the upstream's own
   // words; the caller decides what the failure means.
   async function callSpeech(
-    resolved: { key: string; endpoint: string; model: string }, text: string, voice: string,
+    resolved: { key: string; endpoint: string; model: string }, text: string, voice: string, style: string,
   ): Promise<{ bytes: ArrayBuffer; type: string }> {
     // Any other model is asked on /audio/speech, which an OpenAI-shaped provider other than
     // OpenAI may still serve. Instructions are sent only when set; a model that does not
@@ -287,7 +290,7 @@ Deno.serve(async (req) => {
         model: resolved.model,
         input: text,
         voice,
-        ...(instructions ? { instructions } : {}),
+        ...(style ? { instructions: style } : {}),
         response_format: 'mp3',
       }),
     });
@@ -353,7 +356,10 @@ Deno.serve(async (req) => {
     if (typeof body?.voice !== 'string') return json({ error: 'bad request' }, 400);
     const voice = voiceFor(body.voice.toLowerCase(), cfg);
     if (!text || !TEXT.test(text)) return json({ error: 'bad request' }, 400);
-    return answer(text, voice, speedFor(body?.rate), wantsStream(body));
+    // A test speaks in its own manner, not in the direction written for reading a card: that one
+    // asks for a word said clearly, and a conversation said clearly is a machine reading a form.
+    return answer(text, voice, speedFor(body?.rate), wantsStream(body), undefined,
+      forTest ? MANNER[mannerOf(cfg)].voice : instructions);
   }
 
   // ---- POST /aloud ----------------------------------------------------
@@ -436,6 +442,75 @@ Deno.serve(async (req) => {
       const why = e instanceof Error ? e.message : String(e);
       await log([...heard].length, why);
       return json({ error: why, heard }, 502);
+    }
+  }
+
+  // ---- POST /aloud/line -----------------------------------------------
+  // One line of the test's own, written and handed back as text; the booklet has it said like
+  // any other. See lines.ts for what it may be about and what is kept from it. Everything that
+  // goes wrong here is an empty line and a 200: the test goes on without it, and a reader can do
+  // nothing about it. It is logged all the same, or nobody would know why the test went quiet.
+  if (route === '/aloud/line' && req.method === 'POST') {
+    if ((cfg as any)?.aloud_enabled !== true) return json({ error: 'spoken tests are off' }, 409);
+    const body = await req.json().catch(() => null);
+    const job = linePrompt(body, mannerOf(cfg), body?.video === true ? faceOf(cfg) : '');
+    if ('error' in job) return json({ error: job.error }, 400);
+    const log = async (chars: number, error: string | null) => {
+      try {
+        await db.from('tts_log').insert({ app_id: APP_ID, subject: userId, chars, voice: '', error, kind: 'line' });
+      } catch { /* logging must never fail the request */ }
+    };
+    const since = new Date(); since.setUTCHours(0, 0, 0, 0);
+    const [judge, { count }] = await Promise.all([
+      judgeKey(userId),
+      db.from('tts_log').select('id', { count: 'exact', head: true })
+        .eq('subject', userId).eq('kind', 'line').gte('started_at', since.toISOString()),
+    ]);
+    if ((count ?? 0) >= LINES_PER_DAY) return json({ text: '' });
+    try {
+      if ('error' in judge) throw new Error(judge.error);
+      const { callOnce } = modelCaller(judge.provider, judge.key, judge.model, null, 300);
+      const text = job.finish((await callOnce(job.prompt)).text);
+      await log([...text].length, null);
+      return json({ text });
+    } catch (e) {
+      await log(0, e instanceof Error ? e.message : String(e));
+      return json({ text: '' });
+    }
+  }
+
+  // ---- POST /aloud/face -----------------------------------------------
+  // A pass for one video call, for whoever the switch lets in. The console's test call comes
+  // here too, with the face the administrator is looking at and has not kept yet; only they may
+  // name one, and only they get in while the switch is off.
+  if (route === '/aloud/face' && req.method === 'POST') {
+    if ((cfg as any)?.aloud_enabled !== true) return json({ error: 'spoken tests are off' }, 409);
+    const body = await req.json().catch(() => null);
+    const admin = await isAdmin(userId);
+    const trying = admin && body?.test === true;
+    if (!trying && !videoFor(cfg, admin)) return json({ error: 'video calls are off' }, 409);
+    const name = trying && hasFace(body?.face) ? body.face : faceOf(cfg);
+    const log = async (error: string | null) => {
+      try {
+        await db.from('tts_log').insert({ app_id: APP_ID, subject: userId, chars: 0, voice: name, error, kind: 'face' });
+      } catch { /* logging must never fail the request */ }
+    };
+    try {
+      // The face is moved by raw sound, which only the Realtime voice gives. A voice that comes
+      // as a finished file would leave a face on the screen with its mouth shut.
+      const voice = early ?? await ttsKey(cfg);
+      if ('error' in voice) throw new Error(voice.error);
+      if (!isRealtime(voice.model)) throw new Error('the voice in use cannot be given a face — it needs a Realtime voice model');
+      const { data: p } = await db.from('providers').select('id, endpoint').eq('adapter', 'simli').order('id').limit(1).maybeSingle();
+      const { data: s } = p ? await db.from('provider_secrets').select('api_key').eq('provider_id', p.id).is('user_id', null).maybeSingle() : { data: null };
+      if (!p || !s?.api_key) throw new Error('there is no Simli key');
+      const pass = await facePass(p.endpoint, s.api_key, FACES[name]);
+      await log(null);
+      return json({ pass, name });
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      await log(why);
+      return json({ error: why }, 502);
     }
   }
 

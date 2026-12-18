@@ -8,7 +8,7 @@ import { assert, assertEquals, assertRejects, assertStringIncludes } from 'jsr:@
 import {
   firstSound, instructionsFor, isRealtime, linePool, READ_RULE, readAloud, realtimeUrl, speedFor, wantsStream,
 } from '../supabase/functions/speak/readAloud.ts';
-import { VOICES, voiceFor } from '../supabase/functions/speak/voices.ts';
+import { VOICES, voiceFor } from '../supabase/functions/_shared/voices.ts';
 
 type Script = (msgs: any[], send: (e: unknown) => void, close: () => void) => void;
 

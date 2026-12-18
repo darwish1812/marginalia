@@ -122,7 +122,7 @@ was about to be charged. The model is that provider's `voice_model`.
 - Text outside 1–2000 characters, or outside letters, marks, digits and
   sentence punctuation → 400. A 2000-character ceiling is generosity and a
   spending cap in one number.
-- Voice outside the ten names in `voices.ts` → the administrator's default voice, or
+- Voice outside the ten names in `_shared/voices.ts` → the administrator's default voice, or
   Cedar. Not a 400: `fable`, `onyx` and `nova` left the list with the old models, and a
   booklet loaded before that still sends them. Only a listed name ever reaches the key.
   On `/test` the same. A missing voice field is still a 400.
