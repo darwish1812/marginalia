@@ -1716,6 +1716,9 @@
     text-transform:uppercase; background:transparent; border:1px solid rgba(241,239,233,.3);
     color:var(--paper); border-radius:99px; padding:11px 16px; min-height:42px; cursor:pointer}
   .al-asks button:disabled{opacity:.35; cursor:default}
+  /* four of them on a phone are two and two, never one left alone */
+  @media (max-width:479px), (orientation:landscape) and (max-height:500px){ .al-asks.four{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:min(300px,100%)} }
+  .al-asks button[aria-pressed="true"]{color:var(--ink-1); border-color:var(--ink-1)}
   .al-asks button:focus-visible{outline:2px solid var(--paper); outline-offset:3px}
   .al-notice{width:min(480px,100%); text-align:center}
   .al-notice p:not(.fc-h){font-size:16px; line-height:1.55}
@@ -2414,7 +2417,7 @@
     </div>
     <!-- The face on a video call. Outside the body, which is written again at every change of
          state: a live picture inside it would be torn down and begun again at every line. -->
-    <div class="av" id="fc-av" role="img"><video playsinline autoplay></video><audio autoplay></audio>
+    <div class="av" id="fc-av" role="img"><video id="fc-avv" playsinline autoplay></video><audio autoplay></audio>
       <span class="av-ai">AI</span><span class="av-wait"></span></div>
     <div class="fc-body" id="fc-body"></div>
   </section>
@@ -3710,7 +3713,7 @@ const fcSpoken = ()=> fcFront === 'aloud' || fcFront === 'video';
 /* The line under the heading says how the round will go, so it changes with the way of asking. */
 function fcSubline(){
   return fcFront === 'video'
-    ? `${videoWith().name} asks about each word, face to face, and listens to your answer. ${ALOUD_MAX} words at a time.`
+    ? `${videoWith().name} asks about each word, face to face, and listens to your answer. ${aloudMost()} words at a time.`
     : fcFront === 'aloud'
     ? `A voice asks about each word and listens to your answer. ${ALOUD_MAX} words at a time.`
     : 'Shuffled together. Turn each card over, then say whether you had it.';
@@ -4018,7 +4021,7 @@ const ALOUD_MAX = 8;
 let aloudPause = 4000;          /* the moment with a card before the next word; tests shorten it */
 const ALOUD_CAP = 15 * 60 * 1000;   /* a test that runs this long is ended, whatever it is doing */
 const AOK = 'vocab-aloud-ok';   /* the notice is read once per device */
-const VOK = 'vocab-video-ok';   /* and the call's, once of its own: it names another company */
+const VOK = {booklet: 'vocab-video-ok', anam: 'vocab-anam-ok'};   /* and each kind of call's, once of its own: each names another company */
 let A = null;                   /* the test, or null */
 /* Seam for the suite, as testSession is for the voice. Tests lend {say(text), answer(card,
    kind), line(about)}: say resolves when a line would have finished, answer with what the
@@ -4039,10 +4042,12 @@ function aloudOn(){
 /* Who a video call would be with, or null where there is none to be had: the console decides
    whether there is one and for whom (enrich /me, tts.video). */
 function videoWith(){ return aloudOn() && GATEWAY && GATEWAY.tts && GATEWAY.tts.video || null; }
+/* Words in one test. Fewer on a call Anam runs, whose plan ends it after so many minutes. */
+function aloudMost(){ const v = fcFront === 'video' && videoWith(); return v && v.words || ALOUD_MAX; }
 
 /* From the picker, the fields ticked there; from the end screen, the words still slipping. */
 function aloudStart(chosen){
-  const words = (chosen || fcShuffle(fcPool(fcSel).slice())).slice(0, ALOUD_MAX);
+  const words = (chosen || fcShuffle(fcPool(fcSel).slice())).slice(0, aloudMost());
   if(!words.length) return fcPickScreen();
   const only = !chosen && fcSel.size === 1 ? fcRows().find(r=>fcSel.has(r.id)) : null;
   const inks = chosen ? [...new Set(words.map(aloudInk))] : [];
@@ -4054,8 +4059,8 @@ function aloudStart(chosen){
        mic:null, rec:null, meter:null, pressed:null, shortT:null, short:false, field: only ? only.name : '',
        /* The face and its voice, for a video call. Kept on the test, so a call under way is
           finished as it began whatever the console is changed to. `call` while it is up. */
-       face: fcFront === 'video' ? videoWith() : null, call:null, faceless:false};
-  let seen = false; try{ seen = localStorage.getItem(A.face ? VOK : AOK) === '1'; }catch(e){}
+       face: fcFront === 'video' ? videoWith() : null, call:null, faceless:false, live:false, muted:false};
+  let seen = false; try{ seen = localStorage.getItem(A.face ? VOK[A.face.by || 'booklet'] : AOK) === '1'; }catch(e){}
   seen ? aloudBegin() : aloudNotice();
 }
 
@@ -4068,14 +4073,23 @@ function aloudNotice(){
      corners for thumbs on a card, and pulled these two buttons away from their sentence */
   fcBody.classList.remove('answering');
   fcCount.textContent = ''; fcBar.style.width = '0';
-  fcBody.innerHTML =
-    `<div class="al-notice">
-       <p class="fc-h">Before it starts</p>
-       ${f ? `<p>${esc(f.name)} is made by AI. The face comes from another company, Simli, which is sent
+  const told = f && f.by === 'anam'
+    /* All of it at once, with what happens if the call is lost: the voice then goes to somebody
+       else, and the middle of a test is no place to be told. */
+    ? `<p>${esc(f.name)} is made by AI. Another company, Anam, runs the call. It hears what you say and
+          gets ${n===1?'this word':'these words'}. We ask it to keep no recording, and your camera is never used.</p>
+       <p>You will be asked about ${n} word${n===1?'':'s'}. Just speak. There is no button to hold.</p>
+       <p>If the call drops, a voice carries on with the test. Your answers then go to OpenAI to be written
+          down, and are checked by the AI that fills in your words.</p>`
+    : `${f ? `<p>${esc(f.name)} is made by AI. The face comes from another company, Simli, which is sent
           the sound of what ${esc(f.name)} says to you. It is not sent your voice, and your camera is never used.</p>` : ''}
        <p>You will be asked about ${n} word${n===1?'':'s'}. Hold the button and say your answer.
           What you say is sent to OpenAI to be written down, then checked against ${n===1?'the card':'the cards'}
-          by the AI that fills in your words.</p>
+          by the AI that fills in your words.</p>`;
+  fcBody.innerHTML =
+    `<div class="al-notice">
+       <p class="fc-h">Before it starts</p>
+       ${told}
        <p class="fc-sub">You will be asked to allow the microphone next. You can finish at any time.</p>
        <div class="fc-acts">
          <button class="fc-again" data-al="back">Not now</button>
@@ -4090,9 +4104,10 @@ function aloudNotice(){
    sound outside a tap, and the questions are spoken later, after the network. */
 async function aloudBegin(){
   const a = A;
-  try{ localStorage.setItem(AOK, '1'); if(a.face) localStorage.setItem(VOK, '1'); }catch(e){}
+  const anam = !!a.face && a.face.by === 'anam';
+  try{ localStorage.setItem(AOK, '1'); if(a.face) localStorage.setItem(VOK[a.face.by || 'booklet'], '1'); }catch(e){}
   aiAudioCtx();
-  aloudHello(a);
+  if(!anam) aloudHello(a);        /* Anam's person says their own */
   if(TTS && !testAloud){ try{ speechSynthesis.speak(new SpeechSynthesisUtterance('')); }catch(e){} }
   fcBody.classList.add('answering');
   a.state = 'starting'; aloudPaint();
@@ -4102,8 +4117,14 @@ async function aloudBegin(){
     /* closed while the phone was asking: let the microphone go at once */
     if(A !== a || a.ended){ a.mic.getTracks().forEach(t=>t.stop()); return; }
   }
-  aloudKeys(true);
   a.cap = setTimeout(()=>aloudFinish('time'), ALOUD_CAP);
+  if(anam){
+    a.state = 'joining'; aloudPaint();
+    try{ await anamJoin(a); }
+    catch(e){ console.warn('video call:', e && e.message || e); anamLost(a, 'The call did not start, so it is just a voice.'); }
+    return;
+  }
+  aloudKeys(true);
   let alone = '';
   if(a.face){
     a.state = 'joining'; aloudPaint();
@@ -4172,7 +4193,65 @@ function faceStand(){
     avEl.querySelector('.av-wait').textContent = a.face.name + ' is joining';
   }
 }
-addEventListener('pagehide', ()=>{ if(A && A.call) faceLose(A); });
+addEventListener('pagehide', ()=>{ if(A && A.call) A.live ? aloudFinish('lost') : faceLose(A); });
+
+/* ---------- a call run by Anam ----------
+   Their person does the asking, the listening and the judging; anam.js keeps the place. What is
+   here is what it looks like: the same questions, hints, pictures, cards and marks as the test
+   above, shown as each is reached and not decided here. `live` while it is so. If it does not
+   come, or goes, the test above takes over at the same word, with the reader's own voice and the
+   button to hold, and what is marked stays marked. */
+async function anamJoin(a){
+  const gone = ()=>{ if(A !== a || a.ended) throw new Error('closed while joining'); };
+  const cards = a.words.map((x, i)=>({w: x.w, d: String(x.d || '').slice(0, 400), kind: aloudKind(a.words, i),
+    question: aloudQuestion(x, aloudKind(a.words, i)), hint: aloudHint(a.words, i).split(AL_GAP).join('…')}));
+  const [anam, session] = await Promise.all([import('./anam.js'), cloudSession()]);
+  if(!session) throw new Error('signed out');
+  const r = await fetch(FN_BASE + '/functions/v1/speak/aloud/call', {
+    method:'POST', headers:{Authorization:'Bearer ' + session.access_token, 'Content-Type':'application/json'},
+    body: JSON.stringify({face: a.face.name, cards: cards.map(({w, d, kind})=>({w, d, kind}))})});
+  const got = await r.json().catch(()=>null);
+  if(!r.ok || !got || !got.pass) throw new Error(got && got.error || 'it answered ' + r.status);
+  gone();
+  const mine = f => (...x)=>{ if(A === a && !a.ended){ f(...x); aloudPaint(); } };
+  const call = await anam.joinCall({pass: got.pass, seconds: got.seconds, notes: got.notes, cards,
+    mic: a.mic, video: avEl.querySelector('video'), ctx: aiAudioCtx(), see: {
+      word: mine(i=>{ Object.assign(a, {at: i, hint: false, pic: null, you: '', said: '', note: '', shown: true}); a.q = a.line = cards[i].question; }),
+      hint: mine(i=>{
+        const p = aloudHintPic(a.words[i]);
+        a.hint = true; a.said = a.line = aloudHint(a.words, i);
+        a.pic = p ? {w: a.words[i].w, src: p.src, kind: cards[i].kind} : null;
+      }),
+      mark: mine((i, res)=>{ a.marks[a.words[i].w] = res; a.pic = null; a.said = ''; }),
+      turn: mine(t=>{ a.state = t; }),
+      heard: mine(t=>{ a.you = t; }),
+      over: (why, more)=>{
+        if(A !== a || a.ended) return;
+        if(why !== 'lost') return aloudFinish(why);
+        console.warn('video call:', more); anamLost(a, 'The call dropped out, so it is just a voice now.');
+      }}});
+  /* closed while it was joining: hung up here, because nothing else knows it exists yet */
+  if(A !== a || a.ended){ call.hangUp(); gone(); }
+  a.call = call; a.live = true; avEl.style.setProperty('--y', '50%'); avEl.classList.add('live');
+  call.begin();
+}
+function anamLost(a, why){
+  const begun = a.live;
+  if(a.call){ const c = a.call; a.call = null; c.hangUp(); }
+  a.live = false; a.face = null; avEl.classList.remove('live');
+  if(A !== a || a.ended) return;
+  if(!begun) aloudHello(a);
+  let {hint, pic} = a;
+  if(a.marks[a.words[a.at].w]){
+    if(a.at + 1 >= a.words.length) return aloudFinish('done');
+    a.at++; hint = false; pic = null;
+  }
+  aloudKeys(true);
+  aloudAsk(a);
+  /* a hint already had is still one: a right answer now is not right first time */
+  Object.assign(a, {hint, pic, note: why});
+  aloudPaint();
+}
 
 /* How each word is asked. Two kinds, in turn: what it means, and which word it is (the reader
    asked for the third, a sentence of their own, to go: a reader who does not know a word has no
@@ -4672,6 +4751,7 @@ function aloudPaint(){
     speaking:   `<p class="al-state"><span class="al-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Speaking</p>`,
     thinking:   `<p class="al-state">Checking</p>`,
     hearing:    `<p class="al-state al-live"><span class="al-dot" aria-hidden="true"></span>Hearing you</p>`,
+    listening:  a.live && !marked ? `<p class="al-state">${a.muted ? 'You are muted' : 'Your turn. Just speak'}</p>` : '',
   }[a.state] || '';
 
   const ex = x && x.e ? esc(x.e).replace(/\*(.+?)\*/g, '<span class="t">$1</span>') : '';
@@ -4683,7 +4763,7 @@ function aloudPaint(){
          ${ex ? `<p class="ex">${ex}</p>` : ''}</div>
      </article></div>` : '';
 
-  const move = !marked || a.leaving ? '' : a.hold
+  const move = !marked || a.leaving || a.live ? '' : a.hold
     ? `<div class="al-move"><span class="al-movenote">Staying on this card</span>
          <button class="fc-know" data-al="next"${a.state === 'marked' ? '' : ' disabled'}>${last ? 'See how it went' : 'Next word'}</button></div>`
     : `<div class="al-move"><span class="al-movenote">${last ? 'Nearly done' : 'Next word in a moment'}</span>
@@ -4722,6 +4802,14 @@ function aloudPicHTML(a, x){
    pointerup on a button that has gone is never heard. One line under the button, and only the
    line that is true now. */
 function aloudDock(a){
+  /* Nothing to hold on a call Anam runs. Muting is a press among the others and not the large
+     button: somebody used to holding that one would mute themselves in order to answer. */
+  if(a.face && a.face.by === 'anam') return !a.live ? '' : `<div class="al-dock"><div class="al-asks four">
+        <button data-al="repeat">Say it again</button>
+        <button data-al="hint"${a.hint ? ' disabled' : ''}>Hint</button>
+        <button data-al="tell">Tell me</button>
+        <button data-al="mute" aria-pressed="${a.muted}">${a.muted ? 'Unmute me' : 'Mute me'}</button>
+      </div></div>`;
   const on = !!a.pressed, ready = a.state === 'listening';
   const hint = a.short ? '<span class="al-hint2 warn">Hold while you speak</span>'
     : on ? '<span class="al-hint2">Let go to send</span>'
@@ -4843,8 +4931,8 @@ function aloudInk(x){
 function aloudSlipBlock(){
   const slip = aloudSlipping();
   if(!slip.length) return '';
-  const n = Math.min(slip.length, ALOUD_MAX);
-  const label = slip.length > ALOUD_MAX ? `Test ${n} of the ${slip.length} still slipping`
+  const most = aloudMost(), n = Math.min(slip.length, most);
+  const label = slip.length > most ? `Test ${n} of the ${slip.length} still slipping`
               : slip.length === 1 ? 'Test the one still slipping again'
               : `Test the ${n} still slipping again`;
   return `<div class="al-slip"><button class="fc-again" data-al="again">${label}</button></div>`;
@@ -4890,7 +4978,11 @@ function aloudTick(btn){
 }
 
 function aloudAct(b){
+  /* On a call Anam runs, the same three asks go to the call. */
+  const c = A && A.live && A.call, live = c && {repeat: c.repeat, hint: c.hint, tell: c.tellMe}[b.dataset.al];
+  if(live) return live();
   switch(b.dataset.al){
+    case 'mute':   if(c){ A.muted = !A.muted; c.mute(A.muted); aloudPaint(); } return;
     case 'begin':  return aloudBegin();
     case 'back':   aloudStop(); return fcPickScreen();
     case 'hold':   return aloudHold();
