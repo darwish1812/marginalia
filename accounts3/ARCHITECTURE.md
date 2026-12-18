@@ -1475,8 +1475,9 @@ call with a voice model, and that design is gone. The entries it made wrong are 
     from the console. The face began in about five seconds. **Not verified:** a real phone;
     how well the lips match, or how it sounds, which needs a person; and what a call costs.
 - **Or the call is run by Anam (December 2026).** The first kind of service after all, as a
-  second choice beside the booklet's and not instead of it: `app_config.video_by`, *Who runs the
-  call* in the console. The administrator tried one on a page of its own and found it far more
+  second choice beside the booklet's and not instead of it: `app_config.video_by`, *Provider* in
+  the call's set-up, Simli or Anam. The setting says `booklet` for Simli, because with it the
+  booklet decides every line. The administrator tried one on a page of its own and found it far more
   like a person, which is what had been missed. The objection to it stands: a model decides when
   to speak and whether an answer is right. What changed is how much of the test is still ours.
   - *The booklet keeps the place.* Anam's person may ask, listen, judge and talk. Which word it

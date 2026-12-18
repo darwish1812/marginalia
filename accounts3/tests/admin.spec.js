@@ -503,7 +503,7 @@ test('a video call says what it still needs, and cannot be turned on without it'
   /* before video-call.sql there are none of its settings at all: off, and nothing broken */
   await videoConsole(page, s => { for (const k of Object.keys(s.config)) if (/^video_|_manner$/.test(k)) delete s.config[k]; });
   await expect(page.locator('#videostate')).toHaveText('Off');
-  await expect(page.locator('#videoby')).toHaveText('Asked by Anna · Marin · run by the booklet');
+  await expect(page.locator('#videoby')).toHaveText('Asked by Anna · Marin · on Simli');
   await expect(page.locator('#aloudmanner')).toHaveValue('warm');
 });
 
@@ -566,14 +566,14 @@ test('a face brings its voice, and nothing is kept until it is kept', async ({ p
   await page.locator('#videocall').click();
   await expect(page.locator('#videosetnote')).toHaveText('Hank answered. Keep these if you like them.');
   expect(asked.map(a => a.face || a.voice)).toEqual(['Hank', 'ash']);
-  await expect(page.locator('#videoby'), 'a face only looked at was taken as chosen').toHaveText('Asked by Anna · Marin · run by the booklet');
+  await expect(page.locator('#videoby'), 'a face only looked at was taken as chosen').toHaveText('Asked by Anna · Marin · on Simli');
   await page.locator('#videoclose').click();
   await page.locator('#videoset').click();
   await expect(page.locator('#videocall'), 'closing did not put it back').toHaveText('Call Anna');
   await page.locator('[data-face="Ethan"]').click();
   await page.locator('#videovoice').selectOption('cedar');
   await page.locator('#videokeep').click();
-  await expect(page.locator('#videoby')).toHaveText('Asked by Ethan · Cedar · run by the booklet');
+  await expect(page.locator('#videoby')).toHaveText('Asked by Ethan · Cedar · on Simli');
   expect((await posts(page)).at(-1)).toEqual({ config: { video_face: 'Ethan', video_voice: 'cedar' } });
 });
 
@@ -582,9 +582,11 @@ test('a face brings its voice, and nothing is kept until it is kept', async ({ p
    none; and one set of faces and voices saved over the other. */
 test('Anam can run the call once a test call has worked, and the booklet\'s choices are kept', async ({ page }) => {
   const asked = await videoConsole(page, both());
-  await expect(page.locator('#videoby')).toHaveText('Asked by Anna · Marin · run by the booklet');
+  await expect(page.locator('#videoby')).toHaveText('Asked by Anna · Marin · on Simli');
   await page.locator('#videoset').click();
   await expect(page.locator('#videolen')).toBeHidden();
+  /* Fault: the choice was between The booklet and Anam, and only one of those is a company */
+  await expect(page.getByRole('radiogroup', { name: 'Provider' }).getByRole('radio')).toHaveText(['Simli', 'Anam']);
   await page.locator('[data-by="anam"]').click();
   await expect(page.locator('#videofaces [data-face]')).toHaveText(['Mira', 'Layla', 'Evelyn', 'Anne', 'Hana', 'Gabriel', 'Simon', 'Finn']);
   await expect(page.locator('#videorunnote')).toContainText('Anam gets the reader’s voice, and readers are told.');
@@ -605,16 +607,16 @@ test('Anam can run the call once a test call has worked, and the booklet\'s choi
   await expect(page.locator('#videosetnote')).toHaveText('Finn answered. You can use Anam now.');
   expect(await posts(page)).toEqual([{ anam_tested: true }]);
   expect(await page.evaluate(() => window.__anam[0].stopped), 'left open').toBe(1);
-  await expect(page.locator('#videoby'), 'a face only looked at was taken as chosen').toHaveText('Asked by Anna · Marin · run by the booklet');
+  await expect(page.locator('#videoby'), 'a face only looked at was taken as chosen').toHaveText('Asked by Anna · Marin · on Simli');
 
   await page.locator('#videolen').selectOption('5');
   await page.locator('#videokeep').click();
-  await expect(page.locator('#videosetnote')).toHaveText('Anam runs the call now. The next call is with Finn.');
+  await expect(page.locator('#videosetnote')).toHaveText('Video calls use Anam now. The next call is with Finn.');
   expect((await posts(page)).at(-1)).toEqual({ config: { video_by: 'anam', anam_face: 'Finn', anam_voice: 'Corey', anam_length: 5 } });
-  await expect(page.locator('#videoby')).toHaveText('Asked by Finn · Corey · run by Anam');
+  await expect(page.locator('#videoby')).toHaveText('Asked by Finn · Corey · on Anam');
   await page.locator('[data-by="booklet"]').click();
   await expect(page.locator('#videocall')).toHaveText('Call Anna');
-  await expect(page.locator('#videokeep')).toHaveText('Use the booklet');
+  await expect(page.locator('#videokeep')).toHaveText('Use Simli');
 });
 
 /* Faults: minutes that nobody has limited opened to every reader; and Anam working said to need
@@ -638,7 +640,7 @@ test('Everyone waits while Anam runs the call, and it needs only its own key', a
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   /* before anam-call.sql there are none of its settings: the booklet runs it, as it did */
   await videoConsole(page, both(s => { for (const k of Object.keys(s.config)) if (/^anam_|^video_by$/.test(k)) delete s.config[k]; }));
-  await expect(page.locator('#videoby')).toHaveText('Asked by Anna · Marin · run by the booklet');
+  await expect(page.locator('#videoby')).toHaveText('Asked by Anna · Marin · on Simli');
   await page.locator('#videoset').click();
   await page.locator('[data-by="anam"]').click();
   await expect(page.locator('#videocall')).toHaveText('Call Mira');

@@ -244,7 +244,7 @@
   .seg button[aria-checked="true"]{background:var(--night-3); color:var(--paper)}
   .seg button[aria-checked="true"].on{background:rgba(63,154,133,.2); color:var(--verd)}
   .seg button:focus-visible{outline:2px solid var(--ochre); outline-offset:-2px}
-  /* Who runs the call comes before the face and the voice, because it decides which there are. */
+  /* The provider comes before the face and the voice, because it decides which there are. */
   .runs{display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:0 0 16px; padding:0 0 16px; border-bottom:1px solid var(--rule)}
   .runs label{margin:0}
   .runs .seg button{min-width:108px}
@@ -512,8 +512,8 @@ on conflict do nothing;</div>
         </div>
 
         <!-- The spoken test with a face on it. Its manner is the test's, on the row above; the
-             face and its voice are its own, and there are two sets of them: the booklet's (Simli
-             and OpenAI) and Anam's, which are never in use together. The set-up unfolds under the row like the voice's
+             face and its voice are its own, and there are two sets of them: Simli's (with
+             OpenAI's voices) and Anam's, which are never in use together. The set-up unfolds under the row like the voice's
              test, and the press that spends money is the one inside it. -->
         <div class="jobrow" id="videorow">
           <div class="jobname">
@@ -534,9 +534,9 @@ on conflict do nothing;</div>
           </div>
           <div class="tester" id="videopanel" hidden>
             <div class="runs">
-              <label id="videobyl">Who runs the call</label>
+              <label id="videobyl">Provider</label>
               <div class="seg" id="videoruns" role="radiogroup" aria-labelledby="videobyl">
-                <button role="radio" data-by="booklet">The booklet</button>
+                <button role="radio" data-by="booklet">Simli</button>
                 <button role="radio" data-by="anam">Anam</button>
               </div>
               <p class="note" id="videorunnote"></p>
@@ -1498,11 +1498,13 @@ const ANAM_FACES = [['Mira','Dana'],['Layla','Amanda'],['Evelyn','Lucy'],['Anne'
 const ANAM_VOICES = [['Dana','calm, American'],['Amanda','warm, American'],['Skylar','friendly, American'],['Lucy','reassuring, British'],
   ['Evie','formal, British'],['Corey','cheerful, American'],['Archie','easy-going, British'],['George','steady, British']];
 const ANAM_LENGTHS = [[3,'3 minutes, 3 words — free plan'],[5,'5 minutes, 5 words — $12 plan'],[10,'10 minutes, 8 words — $49 plan']];
+/* Named by the company, as under Providers. It said The booklet or Anam, and the booklet is not
+   something anybody can choose instead of a company. The setting itself still says 'booklet'. */
 const WAYS = {
-  booklet:{name:'The booklet', run:'the booklet', by:'Simli', key:'a Simli key, under Providers', adapter:'simli', tested:'video_tested_at', mark:'video_tested',
+  booklet:{name:'Simli', key:'a Simli key, under Providers', adapter:'simli', tested:'video_tested_at', mark:'video_tested',
     faces:FACES, voices:TTS_VOICES.map(v=>[v, voiceName(v)]), lengths:[], col:{face:'video_face', voice:'video_voice'},
-    about:'The booklet decides every line, so no word is skipped. Simli draws the face and OpenAI speaks. Simli does not get the reader’s voice.'},
-  anam:{name:'Anam', run:'Anam', by:'Anam', key:'an Anam key, under Providers', adapter:'anam', tested:'anam_tested_at', mark:'anam_tested',
+    about:'Simli draws the face and OpenAI speaks. The booklet decides every line, so no word is skipped. Simli does not get the reader’s voice.'},
+  anam:{name:'Anam', key:'an Anam key, under Providers', adapter:'anam', tested:'anam_tested_at', mark:'anam_tested',
     faces:ANAM_FACES, voices:ANAM_VOICES.map(([v, t])=>[v, v + ' — ' + t]), lengths:ANAM_LENGTHS, col:{face:'anam_face', voice:'anam_voice', length:'anam_length'},
     about:'Anam’s person listens, thinks and speaks, with our instructions and your words. More natural, and less exact. Anam gets the reader’s voice, and readers are told.'}};
 const wayNow = ()=> STATE.config.video_by === 'anam' ? 'anam' : 'booklet';
@@ -1533,7 +1535,7 @@ function paintVideo(c, prov){
   const by = wayNow(), m = videoNeeds[by], who = c.video_for || 'off', on = who !== 'off' && !m.length, k = videoKept();
   $('videostate').textContent = on ? 'On' : 'Off';
   $('videostate').className = 'state ' + (on ? 'on' : 'off');
-  $('videoby').innerHTML = `Asked by <b>${esc(k.face)}</b> · ${voiceName(k.voice)} · run by <b>${WAYS[by].run}</b>`;
+  $('videoby').innerHTML = `Asked by <b>${esc(k.face)}</b> · ${voiceName(k.voice)} · on <b>${WAYS[by].name}</b>`;
   say('videonote', m.length ? (who !== 'off' ? 'Nobody can call now. ' : '') + 'Still needed: ' + m.join(', ')
     : who === 'all' ? 'Every reader can make a video call from Study. There is no limit on minutes yet.'
     : who === 'me' ? 'Only you see it in Study. ' + (by === 'anam' ? 'Everyone waits for a limit on minutes.' : 'Readers do not.')
@@ -1568,14 +1570,14 @@ function paintVideoPick(){
   /* A way of calling that has never worked cannot be put in front of anybody; within the one in
      use, a face may be kept without a call, as it always could. */
   $('videokeep').hidden = !videoChanged() || other && !tested;
-  $('videokeep').textContent = other ? 'Use ' + W.run : 'Keep these';
+  $('videokeep').textContent = other ? 'Use ' + W.name : 'Keep these';
   /* The faces can be looked at before there is a key; only the call needs one. */
   $('videocall').disabled = needs.length > 0 || busy;
   $('videocall').textContent = busy ? 'Calling…' : 'Call ' + f.name;
   if(busy) return;
-  const cost = `A test call is about ten seconds of ${W.by} time.`, who = STATE.config.video_for || 'off';
+  const cost = `A test call is about ten seconds of ${W.name} time.`, who = STATE.config.video_for || 'off';
   say('videosetnote', needs.length ? 'To call, still needed: ' + needs.join(', ')
-    : other && !tested ? `Make one test call, and then you can use ${W.run}. ${cost}`
+    : other && !tested ? `Make one test call, and then you can use ${W.name}. ${cost}`
     : other ? 'Not in use. ' + (who === 'off' ? 'Using it does not turn video calls on.'
         : who === 'all' && by === 'anam' ? 'Using it makes video calls for only you, until there is a limit on minutes.'
         : 'Using it changes the next call.')
@@ -1655,7 +1657,7 @@ $('videocall').addEventListener('click', async ()=>{
     videoHangUp();
     await api('/admin/config', {method:'POST', body: JSON.stringify({[W.mark]: true})});
     await refresh();
-    say('videosetnote', p.face + ' answered.' + (p.by !== wayNow() ? ` You can use ${W.run} now.`
+    say('videosetnote', p.face + ' answered.' + (p.by !== wayNow() ? ` You can use ${W.name} now.`
       : videoChanged() ? ' Keep these if you like them.' : first ? ' You can now choose who can make a call.' : ''), 'ok');
   }catch(e){
     if(past()) return;
@@ -1679,7 +1681,7 @@ $('videokeep').addEventListener('click', async ()=>{
   try{
     await api('/admin/config', {method:'POST', body: JSON.stringify({config})});
     await refresh();
-    say('videosetnote', (other ? `${W.name} runs the call now. ` : 'Kept. ') + `The next call is with ${p.face}.`, 'ok');
+    say('videosetnote', (other ? `Video calls use ${W.name} now. ` : 'Kept. ') + `The next call is with ${p.face}.`, 'ok');
   }catch(e){ say('videosetnote', 'Could not keep them — '+e.message, 'bad'); }
   finally{ btn.disabled = false; }
 });
