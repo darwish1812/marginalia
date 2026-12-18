@@ -44,6 +44,15 @@ That gap is not small and it is where a real fault already hid: the iPad redirec
 at the gate, which is the one place nothing here can reach. Until there is a throwaway test
 account, **that half of the app is checked by hand or not at all.**
 
+The video call is tested with a stand-in for Simli's script (`tests/video.spec.js`, and the
+console's test call in `tests/admin.spec.js`): who is offered one, that it is always hung up,
+and that a face which fails never takes the test with it. How a face looks or sounds is not
+tested and cannot be. `npm run test:speak` covers the gateway's side with Deno, but only its
+pure parts; **the routes themselves have no automated test.**
+
+A test that fails with `ERR_NO_BUFFER_SPACE` has found a tired computer and not a fault: Windows
+ran out of connections. Close what is using them and run it again.
+
 Also uncovered: printing, real speech (the runner has no voice and no account, so
 `tests/tts.spec.js` pins the cloud path's contract — toggle, cache, silent
 fallback, validation — with a lent session and stubbed audio, never the wire),

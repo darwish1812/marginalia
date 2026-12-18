@@ -77,6 +77,9 @@ reader, both gated on the `speech` row this gateway owns. The console's **Say on
 calls it directly. `index.html` does not call it at all yet; the booklet still uses the
 device's own voice.
 | `POST /admin/config` | `{"config":{"template":"…"}}` | The prompt. Must contain `{{WORDS}}`. |
+| `POST /admin/config` | `{"config":{"aloud_manner":"playful"}}` | `warm`, `playful` or `strict`. |
+| `POST /admin/config` | `{"config":{"video_for":"me"}}` | `off`, `me` or `all`. Refused until a Simli key is saved and one test call has worked. `video_face` and `video_voice` choose who is called. |
+| `POST /admin/config` | `{"video_tested":true}` | Sent by the console when its test call has been said to the end. |
 | `POST /admin/provider/delete` | `{"id":3}` | Deletes it, and its key with it. Deleting the one in use clears the choice and switches enrichment off rather than leaving it pointed at nothing. |
 | `POST /admin/provider/forget-key` | `{"id":3}` | Removes a key without removing the provider. |
 | `POST /admin/provider/models` | `{"endpoint":"…","adapter":"openai","id":3}` | Asks the provider what it serves, and answers `{"models":[…]}`. Pass `api_key` to check a provider before saving it; otherwise the stored key is used. The console asks a **local** provider directly and never comes here, because no credential exists to withhold. |
@@ -113,7 +116,8 @@ curl -s "$FN/me" -H "Authorization: Bearer $TOKEN"
 Expect `{"admin":true,"enabled":false,…}`. `enabled` is false until a provider, a model, a
 template and one successful test all exist — that is correct on a fresh install, and
 `enabled` staying false while the switch is on means one of those four is missing.
-`tts` is `{enabled, voice, aloud}`. `aloud` is true when spoken tests are switched on, the
+`tts` is `{enabled, voice, aloud, manner, video}`. `manner` is how the spoken test talks.
+`video` is `{name, voice}` when this reader may make a video call, otherwise null. `aloud` is true when spoken tests are switched on, the
 voice's provider is OpenAI-shaped (it writes answers down), and the words are on and tested
 (they judge answers). That is when the booklet offers the spoken test.
 

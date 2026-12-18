@@ -66,7 +66,8 @@ Back comes `{heard, verdict, why}`. `verdict` is one of the following:
 - `help`, `repeat` or `other`: the reader asked for something instead of answering;
 - `nothing`: nothing could be written down.
 
-The booklet says every line of the test itself. This route only listens to one answer.
+This route only listens to one answer. What the test says is the booklet's, but for the
+talk around the questions, which is the next route's.
 Why the live conversation that came before it was dropped is in `ARCHITECTURE.md`, under
 *Tested aloud*.
 
@@ -105,6 +106,31 @@ left open from before the change is told to reload rather than failing silently.
 ```bash
 npm run test:speak          # also runs tests/aloud.test.ts: the checks, the judge's prompt and its reading
 ```
+
+## The talk around the questions: `POST /aloud/line`
+
+JSON in, `{text}` out: one short line in the test's manner (`aloud_manner`). `kind` is `hello`,
+`aside` (a reply to a remark), `right`, `missed` or `bye`. A `face` that is one of the eight
+gives the line that name to go by; without one it has none, and says so if asked.
+
+`text` is empty whenever there is no line: the words' provider failed, or the reader has had
+200 today. That is not an error, because the booklet then says a line of its own. 409 unless
+spoken tests are on. Logged to `tts_log` with kind `line`.
+
+## A video call: `POST /aloud/face`
+
+`{face}` in, `{pass, name}` out: a pass for one call with that face, from Simli. The key never
+leaves the server. Simli ends the call after ten minutes, or two of silence.
+
+- 409 unless spoken tests are on and `video_for` lets this reader in (*Only me* is
+  administrators). An administrator may send `test: true` while it is off; that is the
+  console's test call.
+- 502 when there is no Realtime voice model, no Simli key, or Simli refuses, saying which.
+
+Logged with kind `face`. No limit on minutes is enforced yet.
+
+**Run `video-call.sql` before deploying this function or `enrich`.** Without its columns the
+two new settings cannot be saved, and the new kinds of log row are refused.
 
 ## Which provider speaks
 

@@ -1342,7 +1342,7 @@ streams, and closes. What that cost, and what was decided:
 - **Ten voices, not thirteen.** `fable`, `onyx` and `nova` are refused by name by the
   Realtime model, checked with `scripts/voiceCheck.ts`. They came off all three lists. A
   booklet loaded before that still sends them; `speak` swaps in the administrator's default
-  (`voices.ts`) rather than refusing, because a refusal sent the reader to the device voice
+  (`_shared/voices.ts`) rather than refusing, because a refusal sent the reader to the device voice
   with no word as to why.
 - **`/audio/speech` stays, for anything that is not a Realtime model.** The choice is made by
   the model's name. That is not a flag kept for the old design: an OpenAI-shaped provider
@@ -1394,8 +1394,9 @@ call with a voice model, and that design is gone. The entries it made wrong are 
   to the device's voice, and the administrator heard a machine reading a form. A line that never
   ends (a voice that drops its end event) hands over the turn after time enough to say it
   slowly. If its real end arrives later, during another line, it is ignored. The verdict's
-  reason is written on the card and never spoken: what is spoken is only ever what the
-  booklet wrote.
+  reason is written on the card and never spoken. *Corrected later in December:* this ended
+  "what is spoken is only ever what the booklet wrote", which is now true of the question, the
+  hint and the answer and not of the talk around them; see *The test holds a conversation*.
 - **The reader answers by holding the button.** Press starts a recording and release sends
   it. This is the old *Hold to answer*, now the only way to answer, because nothing listens
   between answers. A TV in the room is therefore never heard, and the console's switch for
@@ -1425,6 +1426,54 @@ call with a voice model, and that design is gone. The entries it made wrong are 
   first real answer will say); how `gpt-transcribe` copes with a one-word answer; how often
   the judge agrees with a person; and whether an iPhone plays the next line, which starts
   outside a tap. The test's first, silent line is said inside the Start tap for that reason.
+- **The test holds a conversation, and is still the booklet's (December 2026).** Fixing every
+  line cured the silences and made a machine: no hello, the same "that is right" eight times,
+  and a remark answered with one fixed line back to the word. The reader's words were that the
+  voice was natural and the behaviour robotic. Going back to a live call would have brought
+  back the fault above, so the talk is split by what it can break. *What is tested is the
+  booklet's, word for word:* the question, the hint, the answer. *What is around it has
+  character:* the openers come from a list in each manner (`AL_SAYS`), never the same one
+  twice running, and five moments may have a line written for them by the words' provider
+  (`speak`'s `POST /aloud/line`): the hello, a reply to a remark, a reaction to a right
+  answer, something to remember a missed word by, and the goodbye. After a wrong answer that
+  still has a try left nothing is written by AI, because that is where a line gives the answer
+  away. A written line is wanted and never waited for long: the test falls back to its own
+  line, or to none, so a slow or broken provider costs the talk and not the test. Written
+  lines are bounded at 200 a reader a day.
+  The question stays on the screen until its word is marked. It was replaced by whatever was
+  said last, so a reader who asked something could no longer see what they had been asked.
+- **The manner is *Warm*, *Playful* or *Strict*, and belongs to the test.**
+  `app_config.aloud_manner`, on the *Spoken tests* row and not in the video call's set-up,
+  because both are the same test. Three and not a box to write in: the instructions box above
+  is what that was, and every edit to it could break the test.
+- **The same test as a video call (December 2026).** A fourth way of being asked. Two kinds of
+  service were tried: one that sells a whole person, who listens and thinks and talks, and
+  one that only draws a face to fit sound it is given. The second was chosen (Simli), though
+  the first looked better, because the first is the live call again: a model deciding when to
+  speak, with a face on it. So the voice is OpenAI's, the words are the booklet's, and the face
+  adds nothing to what can go wrong but its own absence. If it does not arrive, or drops out,
+  the test goes on as *Aloud* and says so. `face.js` holds the call and nothing about the
+  test; the booklet and the console both load it, and only when a call begins.
+  - *The browser talks to Simli directly,* with a pass for one call from `speak`'s
+    `POST /aloud/face`; the key stays on the server. Simli is sent the sound of what the face
+    says. It is not sent the reader's voice, and the camera is never asked for. The reader is
+    told this, and that the face is made by AI, before their first call.
+  - *A call is paid for by the minute*, so every way out of it hangs up, and Simli is told to
+    end it after ten minutes, or two of silence, in case none of them ran. **There is no limit
+    on minutes yet,** per reader or in all; it was set aside on purpose. Each call begun is a
+    `tts_log` row of kind `face`, which is what a limit would count.
+  - *Off, Only me, Everyone* (`app_config.video_for`), not a switch: the administrator needs
+    to take a real call in the booklet before readers see it. It cannot be turned on until one
+    test call has worked (`video_tested_at`), and deleting the Simli key turns it off and
+    forgets the test.
+  - *Eight faces, each with a voice that suits it.* The face and its voice belong to the call;
+    *Aloud* keeps the reader's own chosen voice, which on a face could be a man with a
+    woman's. The booklet tells the gateway which face it is calling. The gateway first looked
+    it up itself, in settings kept for a minute, and Hank introduced himself as Anna.
+  - *What was seen working:* the real routes, run on this machine against a pretend database
+    with the real OpenAI and Simli: a whole test of two words in each form, and a test call
+    from the console. The face began in about five seconds. **Not verified:** a real phone;
+    how well the lips match, or how it sounds, which needs a person; and what a call costs.
 
 - **The browser talks to OpenAI directly, over WebRTC.** *Replaced: no call; each answer is a recording sent to `speak`.* Audio both ways through an Edge
   Function would be a long-lived relay the platform is not built for. Instead `speak`'s
@@ -1655,7 +1704,8 @@ role, which exists only inside an Edge Function:
 
 `tts-voice.sql` holds `tts_log` — what each synthesis cost and whether it
 worked. No policies, same reasoning. `aloud.sql` gives it a `kind`, `read` or `aloud`, so the
-day's spoken tests can be counted apart from words read out.
+day's spoken tests can be counted apart from words read out; `video-call.sql` adds `line`, a
+line the test wrote for itself, and `face`, a video call begun.
 
 **Edge functions.** Three, each deployed separately:
 
@@ -1665,7 +1715,9 @@ day's spoken tests can be counted apart from words read out.
 | | `GET/POST /admin/config`, `POST /admin/capability`, `GET /admin/errors`, `POST /admin/provider/{delete,models,forget-key}` | administrators |
 | `speak` | `POST /` — audio for a word or a sentence: streamed bare PCM from a Realtime model, at the reader's `rate`; MP3 from an `/audio/speech` one | any reader |
 | | `POST /aloud/answer` — one spoken answer, written down and judged against its card | any reader |
-| | `POST /test` — the same, and marks the voice tested | administrators |
+| | `POST /aloud/line` — one line of talk for a spoken test, in its manner; empty when there is none to be had | any reader |
+| | `POST /aloud/face` — a pass for one video call | any reader; an administrator's test call while it is off |
+| | `POST /test` — the same as `POST /`, and marks the voice tested | administrators |
 | `delete-account` | the one irreversible thing a reader can do to themselves | the reader |
 
 **Everything else is a file.** No build step, no bundler: `index.html` is the
