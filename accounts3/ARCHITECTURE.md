@@ -1397,11 +1397,33 @@ call with a voice model, and that design is gone. The entries it made wrong are 
   reason is written on the card and never spoken. *Corrected later in December:* this ended
   "what is spoken is only ever what the booklet wrote", which is now true of the question, the
   hint and the answer and not of the talk around them; see *The test holds a conversation*.
-- **The reader answers by holding the button.** Press starts a recording and release sends
-  it. This is the old *Hold to answer*, now the only way to answer, because nothing listens
-  between answers. A TV in the room is therefore never heard, and the console's switch for
-  it is gone. *Say it again*, *Hint* and *Tell me* are buttons too, so the commonest
-  requests never depend on being understood.
+- **The reader just answers, and a pause sends it.** *Replaced later in December:* this said the
+  reader answers by holding a button, "so a TV in the room is never heard". An Anam call listens
+  by itself and had a small *Mute me*, so the three ways of being asked worked in two different
+  ways. Now all three have one microphone, in the same place. It is on unless it is pressed, and
+  it says which: *Mic on · press to mute*.
+  - *It listens only on the reader's turn,* never while a line is being said or the page is out of
+    view. 1.5 seconds of quiet ends an answer.
+  - *What counts as talking* is judged against the room, two and a half times its usual level.
+    Less than 0.22 seconds of it is a knock and is not sent. A sound that never dips, like a fan,
+    is learned as the room.
+  - *It keeps listening while the answer is checked.* Somebody who stopped to think was marked on
+    half an answer. If they carry on, that check is given up and the whole answer is sent, which
+    pays for the first check too.
+  - *The booklet makes the sound file itself,* a WAV at half the microphone's rate. The browser's
+    recorder cannot give a complete file while it is still running, and OpenAI refuses one that is
+    not complete.
+  - *Muting straight after an answer sends it at once.* Holding the button, as it used to be held,
+    mutes nothing and says *No need to hold*.
+  - **What it costs:** a TV or another person is taken for the reader if they are loud enough on
+    the reader's turn. Muting is the way round it, and nothing else is. Each such answer is also
+    one of the day's 160.
+  - *Who had read the old notice is told again, once,* because agreeing to a button that is held
+    is not agreeing to a microphone that is on.
+  - **Not verified:** a real person in a real room, and any phone. The limits above were set with
+    recorded answers and made-up noise.
+  *Say it again*, *Hint* and *Tell me* are buttons too, so the commonest requests never depend on
+  being understood.
 - **The gateway writes the answer down, then judges it.** `speak`'s `POST /aloud/answer`
   takes the recording and the card. The voice's provider writes it down with
   `gpt-transcribe`, in English. The words' provider then judges it, through the same
@@ -1421,8 +1443,8 @@ call with a voice model, and that design is gone. The entries it made wrong are 
   left in place, because dropping them is not undone by a republish.
 - **What bounds the spend now:** 160 answers a reader a day, counted from `tts_log`
   rows of kind `aloud`. Each recording is at most 5 MB and one minute. With no session
-  there is nothing to bill while nobody speaks. **Not measured:** the time from release to
-  verdict on a real phone (the reply carries `Server-Timing` for *hear* and *judge*, so the
+  there is nothing to bill while nobody speaks. **Not measured:** the time from the end of an
+  answer to the verdict on a real phone (the reply carries `Server-Timing` for *hear* and *judge*, so the
   first real answer will say); how `gpt-transcribe` copes with a one-word answer; how often
   the judge agrees with a person; and whether an iPhone plays the next line, which starts
   outside a tap. The test's first, silent line is said inside the Start tap for that reason.
@@ -1498,7 +1520,7 @@ call with a voice model, and that design is gone. The entries it made wrong are 
     is read once, apart from the other call's, and says what happens if the call is lost, because
     the voice then goes to OpenAI instead.
   - *If the call does not come, or drops,* the spoken test takes over at the same word, in the
-    reader's own voice, with the button to hold. What was marked stays marked and a hint already
+    reader's own voice, and a reader who was muted stays muted. What was marked stays marked and a hint already
     had still counts. The call is given a copy of the microphone for this, so that hanging up does
     not close the one the test needs.
   - *Minutes decide the words.* Anam's plan ends a call after 3, 5 or 10 minutes, so a call takes
@@ -1663,7 +1685,7 @@ call with a voice model, and that design is gone. The entries it made wrong are 
   said as the call connects is answered instead of word 1. When the voice starts, the circle
   flies into the *Speaking* bars. The microphone level is tested with a silent stream; whether
   it moves well with a real voice has only been seen with a test tone.
-- **Hold to answer, a switch in the console (December 2026).** *Replaced: holding is the only way to answer, and the switch is gone.* With the microphone open
+- **Hold to answer, a switch in the console (December 2026).** *Replaced twice: holding became the only way to answer, and then was dropped for a microphone that is on unless muted; see* The reader just answers *above. The switch is gone.* With the microphone open
   through the whole test, a TV or another person in the room was heard as an answer. No
   setting of the voice's own listening can tell their voice from the reader's, so the fix is
   not to listen: under *Voice → Answering in spoken tests*, *Hold to answer* mints the session
@@ -1683,7 +1705,7 @@ call with a voice model, and that design is gone. The entries it made wrong are 
   real iPhone or Android despite the blocks is known only on the device.
 - **The reader is told once, before the microphone is asked for,** that their voice and those
   cards go to OpenAI. One sentence and *Not now*; remembered per device.
-- **Offered only where it can work.** *Replaced: the device needs a recorder, not WebRTC, and the rule is the one in* What it needs *above.* `/me` reports `tts.aloud` — spoken tests are switched
+- **Offered only where it can work.** *Replaced: the device needs `AudioWorkletNode`, not WebRTC, and the rule is the one in* What it needs *above.* `/me` reports `tts.aloud` — spoken tests are switched
   on, the voice has passed its test, and its model has *realtime* in the name — and the device
   must have WebRTC and a microphone.
 - **Spoken tests have their own switch (December 2026).** This bullet used to say "the voice

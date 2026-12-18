@@ -44,6 +44,10 @@ That gap is not small and it is where a real fault already hid: the iPad redirec
 at the gate, which is the one place nothing here can reach. Until there is a throwaway test
 account, **that half of the app is checked by hand or not at all.**
 
+The open microphone (`tests/aloud.spec.js`) is given made-up sound a piece at a time, so a second
+and a half of quiet takes no time; one test sends a tone through the browser's own sound instead.
+Whether it knows a person from a television, a room or a phone's own microphone is not tested.
+
 The video call is tested with a stand-in for Simli's script (`tests/video.spec.js`, and the
 console's test call in `tests/admin.spec.js`): who is offered one, that it is always hung up,
 and that a face which fails never takes the test with it. How a face looks or sounds is not
