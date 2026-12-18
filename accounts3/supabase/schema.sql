@@ -83,7 +83,7 @@ create index if not exists words_user_created_idx
 alter table public.words alter column f drop not null;
 
 -- ---------------------------------------------------------------- fields
--- The eight inks down the side of the page, and the one table that took longest to
+-- The inks down the side of the page, and the one table that took longest to
 -- arrive. Words went per-account when accounts did; the taxonomy did not, so everybody
 -- read their own words filed under one person's categories. A booklet about medicine or
 -- contracts had nowhere to put anything, and the two vaguest fields became junk drawers.
@@ -93,7 +93,7 @@ alter table public.words alter column f drop not null;
 -- nothing outside one account.
 --
 -- `ink` is a real colour now, not "var(--ink-1)". A field the reader made has no stylesheet
--- variable waiting for it, and the app offers the same eight inks as a fixed palette —
+-- variable waiting for it, and the app offers the same ten inks as a fixed palette —
 -- picking from a palette keeps the booklet looking like itself.
 create table if not exists public.fields (
   user_id    uuid not null references auth.users on delete cascade default auth.uid(),

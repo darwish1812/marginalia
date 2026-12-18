@@ -162,7 +162,7 @@
   .dest:focus-visible{outline:2px solid var(--ink-1); outline-offset:-2px}
 
   /* ---------- the ink index ----------
-     The eight fields with their counts were a flourish on the cover, which meant the index
+     The fields with their counts were a flourish on the cover, which meant the index
      of the whole booklet was gone on the first flick and there was no way back to it but
      scrolling up. Here it is furniture: it stays on screen, and it is the filter as well as
      the map - press a field and the book narrows to it, press it again and it opens out. */
@@ -1151,7 +1151,7 @@
   .more:focus-visible{outline:2px solid var(--c); outline-offset:2px}
   /* Fixed and body-level: a card clips to its own radius and isolates its stacking, so a
      menu inside one is cut off at the paper's edge and buried under the next card. Placed
-     against the button's rectangle by placeCardMenu(), and capped so eight fields plus the
+     against the button's rectangle by placeCardMenu(), and capped so ten fields plus the
      removal cannot run off a short window — the overflow scrolls instead. */
   .card-menu{
     position:fixed; z-index:50; min-width:196px; max-width:calc(100vw - 16px);
@@ -1391,6 +1391,45 @@
   button.pv-f:hover,button.pv-f[aria-expanded="true"]{background:rgba(241,239,233,.08)}
   button.pv-f:focus-visible{outline:2px solid var(--ink-1); outline-offset:2px}
 
+  /* A home for the words that have none. The app speaking, so not built like a row of the
+     list: no serif headword, an ochre ground, and a bulb, because the first mock of it was
+     read as one more part of the form. */
+  .sug{margin:14px 0; padding:14px 16px; border-radius:9px; background:rgba(201,146,47,.1); font-family:"Archivo",sans-serif; font-size:13px; line-height:1.55; scroll-margin:12px 0 66px}
+  .panel .sug p{font:inherit; color:var(--paper); margin:0}
+  .panel .sug p.q{color:var(--dim); margin-top:8px}
+  .sug.shut{background:rgba(201,146,47,.06); border:1px solid rgba(201,146,47,.38); padding:0}
+  .sug-i{flex:none; width:22px; height:22px; fill:none; stroke:var(--ink-1); stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round}
+  .sug-t{flex:1; min-width:0}
+  .sug-top{display:flex; align-items:center; gap:12px; width:100%; min-height:44px; padding:0; background:none; border:0; color:var(--paper); font:600 13px/1.4 "Archivo",sans-serif; text-align:left; cursor:pointer}
+  .sug.shut .sug-top{padding:10px 16px; border-radius:9px}
+  .sug.shut .sug-top:hover{background:rgba(201,146,47,.07)}
+  .sug:not(.shut) > .sug-top{margin:-4px 0 8px}
+  .sug-top::after{content:""; flex:none; width:6px; height:6px; border:solid var(--ink-1); border-width:0 1.5px 1.5px 0; transform:rotate(45deg) translate(-2px,-2px)}
+  .sug-top[aria-expanded="true"]::after{transform:rotate(225deg) translate(-2px,-2px)}
+  .sug-top:focus-visible{outline:2px solid var(--ink-1); outline-offset:1px}
+  .sug.asking .sug-top{cursor:default}
+  .sug.asking .sug-top::after{width:13px; height:13px; border:1.8px solid var(--ink-1); border-right-color:transparent; border-radius:50%; transform:none; animation:sug-r .8s linear infinite}
+  @keyframes sug-r{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){ .sug.asking .sug-top::after{animation:none; opacity:.5} }
+  .sug label,.sug .lb{display:block; margin:12px 0 6px; color:var(--dim); font-size:12px}
+  .sug .nm{display:flex; align-items:center; gap:10px}
+  .sug .nm i{flex:none; width:14px; height:14px; border-radius:50%; background:var(--c)}
+  .sug input{flex:1; min-width:0; max-width:340px; font:600 15px "Archivo",sans-serif; color:var(--paper); background:var(--night); border:1px solid var(--rule); border-radius:6px; padding:10px 11px}
+  .sug input:focus-visible{outline:2px solid var(--ink-1); outline-offset:1px}
+  .sug .ws{display:flex; flex-wrap:wrap; gap:8px}
+  .sug .ws button{font:600 13px "Archivo",sans-serif; min-height:40px; padding:0 14px; border-radius:99px; border:1.5px solid var(--c); color:var(--paper); background:color-mix(in srgb, var(--c) 26%, transparent); cursor:pointer}
+  .sug .ws button[aria-pressed="false"]{border:1.5px dashed rgba(241,239,233,.3); background:none; color:var(--dim); text-decoration:line-through}
+  .sug .ws button:focus-visible{outline:2px solid var(--paper); outline-offset:2px}
+  .sug .acts{display:flex; flex-wrap:wrap; gap:9px; margin-top:14px}
+  .sug .fit{display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin-top:16px; padding-top:13px; border-top:1px solid rgba(201,146,47,.25)}
+  .sug-done{display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; justify-content:space-between}
+  .sug-d{display:flex; gap:11px; align-items:center; flex:1 1 260px}
+  .sug-d .sug-i{stroke:var(--ink-2)}
+  .linkish{background:none; border:0; padding:8px 0; color:var(--paper); text-decoration:underline; text-underline-offset:3px; cursor:pointer; font:inherit}
+  .sug .fit .linkish{font-weight:600; text-align:left}
+  .sug .linkish:focus-visible{outline:2px solid var(--paper); outline-offset:2px}
+  @media(max-width:719px){ .sug{scroll-margin-bottom:126px} }      /* Keep, and the bar under it */
+
   /* out of the way, and visibly not part of what is about to be kept */
   .bad-head{margin-top:16px}
   .pv-bad{border-color:rgba(196,72,92,.4); opacity:.72}
@@ -1489,7 +1528,7 @@
   .fc-body{flex:1; display:flex; flex-direction:column; align-items:center;
            justify-content:center; gap:18px; min-height:0; position:relative}
 
-  /* The picker can be taller than a phone: eight fields, the two fronts and a start button.
+  /* The picker can be taller than a phone: ten fields, the two fronts and a start button.
      Plain "center" splits the overrun between both ends, so the heading climbs out through
      the top — where no amount of scrolling can bring it back — and the start button falls
      off the bottom unreachable. "safe" centres it only while it fits and aligns to the top
@@ -1524,7 +1563,7 @@
   }
   .fc-bulk button:hover{color:var(--paper)}
 
-  /* A grid rather than wrapped flex: centred flex rows each centre themselves, so eight tiles
+  /* A grid rather than wrapped flex: centred flex rows each centre themselves, so a row of tiles
      of different widths line up with nothing. minmax(0,1fr) and not 1fr — the default
      min-width:auto lets a long field name widen its column and brings the ragged edge back. */
   .fc-fields{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
@@ -2129,6 +2168,7 @@
         <div class="step" id="s2b" hidden>
           <span class="stepno">Step 2 — read them, then keep them</span>
           <div id="preview"></div>
+          <div id="home"></div>
           <div class="row">
             <button class="btn" id="keep">Keep these</button>
             <button class="btn" id="discard">Discard</button>
@@ -2323,7 +2363,7 @@
         <button class="btn back">← Settings</button>
         <div class="step">
           <span class="stepno">Your fields</span>
-          <p id="fldcap">Eight at most. The ink index, the printed booklet and the prompt that
+          <p id="fldcap">Ten at most. The ink index, the printed booklet and the prompt that
             enriches your words all lean on that number.</p>
           <div id="fldlist"></div>
           <div class="row">
@@ -3406,15 +3446,15 @@ function menuSep(){ const s=document.createElement('div'); s.className='cm-sep';
 
 /* A menu listing the fields a word could be filed under: a card's, and the tag on a word
    that has just come back. One builder, so the two cannot come to offer different things. */
-function fieldMenu(current, clearLabel){
+function fieldMenu(current, clearLabel, fields = FIELDS){
   const menu = document.createElement('div');
   menu.className = 'card-menu';
   menu.setAttribute('role','menu');
-  FIELDS.forEach(f=>{
+  fields.forEach(f=>{
     if(current===f.id) return;                // already there; nothing to offer
     const b=menuItem(f.name, f.ink); b.dataset.file=String(f.id); menu.appendChild(b);
   });
-  if(!FIELDS.length){
+  if(!fields.length){
     const none=document.createElement('div');
     none.className='cm-none';
     none.textContent='No fields yet — make some in Settings.';
@@ -5201,15 +5241,22 @@ document.getElementById('resetrow').addEventListener('click', e=>{
 const CACHE='vocab-words-cache', LOCAL='vocab-words-local', LOCALFIX='vocab-fix-local';
 const norm=s=>s.toLowerCase().normalize('NFKD').replace(/[^a-z\s-]/g,'').trim();
 
-/* The eight inks, as values rather than as stylesheet variables. A field the reader made
-   has no --ink-9 waiting for it, so the table keeps a real colour and the settings panel
-   offers these eight to choose from. Eight, and a palette rather than a colour picker,
+/* The ten inks, as values rather than as stylesheet variables. A field the reader made
+   has no variable waiting for it, so the table keeps a real colour and the settings panel
+   offers these ten to choose from. Ten, and a palette rather than a colour picker,
    because the inks are most of what the booklet looks like and a free choice is a licence
    to make it ugly. INK_NONE is the drained slate Unfiled wears — it is not in the palette,
-   since it means "no ink yet" rather than being one. */
-const INKS=['#C9922F','#3F9A85','#C4485C','#8C6FD4','#4E8AD6','#C77FB0','#6E9E4E','#6E7899'];
+   since it means "no ink yet" rather than being one.
+
+   Eight until December 2026, when a booklet with all eight used had nowhere to put a new
+   subject. The last two, olive and rust, are the two furthest from the rest by measurement
+   (CIEDE2000 16 and 21 to the nearest; slate and violet were already 13 apart). To a reader
+   who does not see green they are nearly one colour, 3 apart, so a field's name stands beside
+   its ink wherever the ink has to be told from another. A stone grey would have been safer
+   there, and in the index it could not be told from slate by anybody. */
+const INKS=['#C9922F','#3F9A85','#C4485C','#8C6FD4','#4E8AD6','#C77FB0','#6E9E4E','#6E7899','#827F11','#CE561F'];
 const INK_NONE='#8E93A8';
-const MAXFIELDS=8;
+const MAXFIELDS=10;       // and MAX_FIELDS in enrich/suggest.ts, which refuses more
 /* words.json writes an ink as "var(--ink-3)", from when the fields were the file's and the
    stylesheet knew all of them by name. Both spellings arrive here; one leaves. */
 function inkHex(v){
@@ -5331,12 +5378,14 @@ const localStore = {
     W.filter(x=>x.f===id).forEach(x=>{ wf[norm(x.w)] = moveTo==null ? null : moveTo; });
     setLocalWF(wf);
   },
-  async setField(w, f){
-    const wf = localWF(); wf[norm(w)] = f==null ? null : f; setLocalWF(wf);
+  async setField(w, f){                                  // one word, or a list of them
+    const ns = [].concat(w).map(norm), wf = localWF(), adds = localAdds();
+    ns.forEach(k=>{ wf[k] = f==null ? null : f; });
+    setLocalWF(wf);
     /* a word this device added is edited where it lives, so the override and the
        stored copy can never drift apart */
-    const adds = localAdds(); const hit = adds.find(x=>norm(x.w)===norm(w));
-    if(hit){ hit.f = f==null ? null : f; setLocal(adds); }
+    const hit = adds.filter(x=>ns.includes(norm(x.w)));
+    if(hit.length){ hit.forEach(x=>{ x.f = f==null ? null : f; }); setLocal(adds); }
   },
   async removeWord(w){
     const k = norm(w);
@@ -5480,7 +5529,7 @@ const cloudStore = {
     await this.refreshCache();
   },
   async setField(w, f){
-    const {error} = await sb.from('words').update({f:f==null?null:f}).eq('norm', norm(w));
+    const {error} = await sb.from('words').update({f:f==null?null:f}).in('norm', [].concat(w).map(norm));
     if(error) throw asError(error);
     await this.refreshCache();
   },
@@ -6157,10 +6206,19 @@ function fieldMsg(text, kind){
   el.className='note'+(kind?' '+kind:''); el.textContent=text||'';
 }
 
+/* The fields there are, and the one that will be when the words on the add page are kept. It is
+   not in FIELDS until it is saved, or the book would show a field that a discarded list took
+   away again; but its id and its ink are spoken for, and the tags have to be able to name it. */
+function fieldsNow(){
+  const made = PENDING && PENDING.home.made;
+  return made && !FIELDS.includes(made) ? FIELDS.concat(made) : FIELDS;
+}
+function freeInk(){ return INKS.find(i=>!fieldsNow().some(f=>String(f.ink).toLowerCase()===i.toLowerCase())) || INKS[0]; }
+
 function nextFieldId(){
   /* ids are reused once a field is gone, since they mean nothing outside this account and
      a low number keeps the enrichment prompt readable */
-  for(let i=1;i<=MAXFIELDS;i++) if(!FIELDS.some(f=>f.id===i)) return i;
+  for(let i=1;i<=MAXFIELDS;i++) if(!fieldsNow().some(f=>f.id===i)) return i;
   return null;
 }
 
@@ -6170,15 +6228,14 @@ function renderFields(){
   FIELDS.forEach(f=>list.appendChild(editingField===f.id ? fieldEditor(f) : fieldRow(f)));
   if(editingField==='new'){
     const id=nextFieldId();
-    const free=INKS.find(i=>!FIELDS.some(f=>String(f.ink).toLowerCase()===i.toLowerCase()));
-    list.appendChild(fieldEditor({id, name:'', ink:free||INKS[0], note:'', sort:id}, true));
+    list.appendChild(fieldEditor({id, name:'', ink:freeInk(), note:'', sort:id}, true));
   }
   const add=document.getElementById('fldadd');
-  const full=FIELDS.length>=MAXFIELDS;
+  const full=fieldsNow().length>=MAXFIELDS;
   add.disabled = full || editingField!=null;
   document.getElementById('fldcount').textContent =
     full ? `All ${MAXFIELDS} used — remove one to make another.`
-         : `${FIELDS.length} of ${MAXFIELDS} used.`;
+         : `${fieldsNow().length} of ${MAXFIELDS} used.`;
   const hint=document.getElementById('fldhint');
   if(hint) hint.textContent = FIELDS.length
     ? `${FIELDS.length} field${FIELDS.length===1?'':'s'} — rename, recolour, or make your own.`
@@ -6229,7 +6286,7 @@ function fieldEditor(f, isNew){
      of the book, and two fields the same colour make it a worse one. There are as many
      inks as the cap allows fields, so there is always one free and this can never corner
      anybody. */
-  const taken=new Set(FIELDS.filter(x=>x.id!==f.id).map(x=>String(x.ink).toLowerCase()));
+  const taken=new Set(fieldsNow().filter(x=>x.id!==f.id).map(x=>String(x.ink).toLowerCase()));
   const pal=document.createElement('div');
   pal.className='palette';
   INKS.forEach(ink=>{
@@ -6366,7 +6423,7 @@ document.getElementById('emptyrow').addEventListener('click', e=>{
 });
 
 document.getElementById('fldadd').addEventListener('click',()=>{
-  if(FIELDS.length>=MAXFIELDS) return;
+  if(fieldsNow().length>=MAXFIELDS) return;
   editingField='new'; fieldMsg(''); renderFields();
 });
 
@@ -7040,7 +7097,8 @@ Straight quotes only, valid JSON, nothing before or after the array.`;
 
 /* A booklet with no fields is a real state — a blank start, or every field deleted — and it
    is the one moment where asking the model to propose the taxonomy beats asking the reader
-   to invent one. Nobody knows their eight fields before they own fifty words. */
+   to invent one. Nobody knows their fields before they own fifty words. It is asked for eight
+   at most though ten are allowed, so the words that come later still have somewhere to go. */
 const DEFAULT_PROPOSE = `These are the first words in a new vocabulary booklet, which has no fields yet. Return ONLY a raw JSON object — no prose, no markdown fences.
 
 Words:
@@ -7165,7 +7223,7 @@ function previewRow(x, forceOpen, withSlot){
    the card in the book and opening its menu. */
 function paintTag(x){
   const row = PENDING.rows.get(x), tag = row.querySelector('.pv-f');
-  const f = x.f==null ? null : FIELDS.find(o=>o.id===Number(x.f));
+  const f = x.f==null ? null : fieldsNow().find(o=>o.id===Number(x.f));
   tag.style.color = f ? f.ink : 'var(--ink-0)';
   tag.textContent = f ? f.name : 'Unfiled';
   tag.setAttribute('aria-label', `${x.w}: ${f ? f.name : 'Unfiled'}. Change the field`);
@@ -7174,7 +7232,7 @@ function openTagMenu(x, tag){
   const again = openMenuFor===tag;
   closeCardMenu();
   if(again) return;
-  const menu = fieldMenu(x.f==null ? null : Number(x.f), 'Leave it unfiled');
+  const menu = fieldMenu(x.f==null ? null : Number(x.f), 'Leave it unfiled', fieldsNow());
   menu.addEventListener('click', e=>{
     const b = e.target.closest('[data-file]');
     if(!b) return;
@@ -7189,6 +7247,169 @@ function paintUnfiled(){
   if(!el) return;
   const n = PENDING.arr.filter(x=>!previewProblems(x).length && x.f==null).length;
   el.textContent = n + ' unfiled'; el.hidden = !n;
+  paintHome();
+}
+
+/* ---------- a home for the words that have none ----------
+   A word that fits no field is left unfiled, and nothing ever looked at the pile again: five
+   words about weather could sit in it for good, one at a time never enough to ask for a field.
+   One quiet line under the list, closed, once there are five of them in the booklet and the
+   list together. The model is asked only when it is pressed, so a reader who does not care
+   spends nothing, and the line promises no more than it knows.
+
+   Nothing is made until Keep. What is suggested and not taken is never applied: the first mock
+   left that unsaid, and it was the first thing asked about it. */
+const HOME_FEW = 5, HOME_MOST = 60;      // the second is MAX_LOOSE in enrich/suggest.ts
+let testHome = null;        // a test lends the gateway's answer here
+function homeOn(){ return !!testHome || (ACCOUNTS && store===cloudStore && !!(GATEWAY && GATEWAY.enabled)); }
+function homeFresh(){ return {at:'idle', open:false, say:'', name:'', note:'', words:[], fits:[], left:new Set(), made:null, taken:[], moves:new Map()}; }
+/* The unfiled words already in the booklet, newest first. One that is on the list as well, come
+   back with its detail or its spelling put right, is the list's. */
+function homeWaiting(){
+  const here = new Set(PENDING.arr.flatMap(x=>[norm(x.w), norm(String(x.x||''))]));
+  return W.filter(x=>unfiled(x) && !here.has(norm(x.w))).reverse();
+}
+function homeLoose(){
+  const H = PENDING.home;
+  return PENDING.arr.filter(x=>x.f==null && !previewProblems(x).length)
+    .concat(homeWaiting().filter(x=>!H.moves.has(x.w) && !H.taken.includes(x.w)));
+}
+async function askHome(body){
+  if(testHome) return testHome(body);
+  const {data:{session}} = await sb.auth.getSession();
+  if(!session) throw new Error('signed out');
+  const stop = new AbortController(), late = setTimeout(()=>stop.abort(), 60000);
+  try{
+    const r = await fetch(FN + '/suggest', {method:'POST', signal:stop.signal,
+      headers:{Authorization:'Bearer ' + session.access_token, 'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    const b = await r.json().catch(()=>null);
+    if(!r.ok) throw Object.assign(new Error('HTTP ' + r.status), {soft: r.status===429 && b ? b.message : ''});
+    GATEWAY.quota_used += 1; showQuota();              // it counts as one word
+    return b;
+  }finally{ clearTimeout(late); }
+}
+async function findHome(){
+  const P = PENDING, H = P.home, loose = homeLoose().slice(0, HOME_MOST);
+  H.at = 'asking'; H.open = true; H.say = ''; paintHome(true);
+  try{
+    const got = await askHome({
+      fields: FIELDS.map(({id, name, note})=>({id, name, note, words:W.filter(x=>x.f===id && x.d).slice(-40).map(x=>x.w)})),
+      words: loose.map(x=>({w:x.w, d:x.d})),
+    });
+    if(!got || !Array.isArray(got.fits)) throw new Error('not an answer');
+    /* only words that were asked about, in their own spelling, and fields there are */
+    const mine = w => (loose.find(x=>norm(x.w)===norm(String(w))) || {}).w;
+    const home = got.home && typeof got.home.name==='string' && Array.isArray(got.home.words) ? got.home : null;
+    H.words = home ? [...new Set(home.words.map(mine).filter(Boolean))] : [];
+    H.name = home ? home.name.replace(/[<>]/g,'').trim().slice(0, 40) : '';
+    H.note = home ? String(home.note||'').replace(/[<>]/g,'').trim().slice(0, 160) : '';
+    H.fits = got.fits.map(x=>({w:mine(x && x.w), f:Number(x && x.f)})).filter(x=>x.w && !H.words.includes(x.w));
+    H.at = 'said';
+  }catch(e){ H.at = 'failed'; H.say = e.soft || ''; }
+  if(PENDING===P) paintHome(true);                     // kept or thrown away meanwhile
+}
+
+/* Built as nodes: the name, the note and the words are all somebody's writing. */
+function paintHome(show){
+  const P = PENDING, box = document.getElementById('home');
+  const was = document.activeElement, held = box.contains(was);
+  box.textContent = '';
+  if(!P || !homeOn()) return;
+  const H = P.home, loose = homeLoose(), has = w => loose.some(x=>x.w===w);
+  const el = (tag, cls, ...kids)=>{ const n = document.createElement(tag); if(cls) n.className = cls; n.append(...kids.filter(k=>k!=null)); return n; };
+  const btn = (cls, text, on)=>{ const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', on); return b; };
+  const icon = d=>{ const t = document.createElement('template'); t.innerHTML = `<svg class="sug-i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`; return t.content.firstChild; };
+  const list = a=>a.length<2 ? a.join('') : a.slice(0,-1).join(', ') + ' and ' + a[a.length-1];
+  const count = n=>n + (n===1 ? ' word' : ' words');
+  const put = s=>{ box.appendChild(s);
+    if(held && !P.saving){ const t = s.querySelector('.sug-top, .linkish'); if(t) t.focus({preventScroll:true}); }
+    if(show) s.scrollIntoView({block:'nearest'}); };
+
+  /* a word that belongs in a field there already is, one line each */
+  const fits = H.fits.flatMap(({w, f})=>{
+    const field = FIELDS.find(o=>o.id===f);
+    if(!field) return [];
+    if(H.moves.get(w)===f) return [el('div', 'fit', el('span', '', `${w} goes into ${field.name} when you keep these.`),
+      btn('linkish', 'Undo', ()=>{ H.moves.delete(w); paintHome(); }))];
+    if(!has(w)) return [];
+    return [el('div', 'fit', el('span', '', `${w} could go into ${field.name}.`), btn('linkish', 'Put it there', ()=>{
+      const x = P.arr.find(o=>o.w===w);
+      if(x){ x.f = f; paintTag(x); paintUnfiled(); } else { H.moves.set(w, f); paintHome(); } }))];
+  });
+
+  if(H.made){
+    const n = P.arr.filter(x=>x.f===H.made.id).length + H.taken.length;
+    put(el('div', 'sug', el('div', 'sug-done',
+      el('div', 'sug-d', icon('M5 12.5l4.5 4.5L19 7.5'), el('p', '', `${H.made.name} is made when you keep these, with ${count(n)}.`)),
+      btn('linkish', 'Undo', ()=>{
+        const id = H.made.id; H.made = null; H.taken = [];
+        P.arr.forEach(x=>{ if(x.f===id){ x.f = null; paintTag(x); } });
+        paintUnfiled();
+      })), ...fits));
+    return;
+  }
+  const group = H.words.filter(has);
+  if(H.at==='idle' && loose.length<HOME_FEW) return;
+  if(FIELDS.length>=MAXFIELDS && !fits.length) return;
+  if(H.at==='said' && H.words.length && !group.length && !fits.length) return;      // all filed by hand since
+  const offer = H.at==='said' && group.length>0 && FIELDS.length<MAXFIELDS;
+  const top = btn('sug-top', '', ()=>{
+    if(H.at==='asking') return;
+    if(H.at==='idle') return findHome();
+    H.open = !H.open; paintHome(H.open);
+  });
+  top.append(icon('M9 18h6M10 21h4M12 3a6 6 0 0 0-3.8 10.6c.7.6 1.1 1.3 1.2 2.1h5.2c.1-.8.5-1.5 1.2-2.1A6 6 0 0 0 12 3z'),
+    el('span', 'sug-t', offer ? `A new field for ${count(group.length)}`
+      : H.at==='said' ? (H.words.length ? `A home for ${count(fits.length)}` : 'No new field to suggest')
+      : loose.length>HOME_MOST ? `Find a home for ${HOME_MOST} of your ${loose.length} unfiled words`
+      : `Find a home for ${count(loose.length).replace(' ', ' unfiled ')}`));
+  top.setAttribute('aria-expanded', String(H.open));
+  if(!H.open){ put(el('div', 'sug shut', top)); return; }
+
+  if(H.at==='asking'){
+    const p = el('p', 'q', FIELDS.length ? `Comparing them with your ${FIELDS.length===1 ? 'field' : FIELDS.length + ' fields'}` : 'Reading them');
+    p.setAttribute('role','status');
+    put(el('div', 'sug asking', top, p)); return;
+  }
+  if(H.at==='failed'){
+    const p = el('p', '', H.say || 'No answer came back. Nothing has changed.'); p.setAttribute('role','status');
+    put(el('div', 'sug', top, p, H.say ? null : el('div', 'acts', btn('btn', 'Try again', findHome)))); return;
+  }
+  if(!offer){
+    put(el('div', 'sug', top, ...(H.words.length ? [] : [el('p', '', 'These words do not share a subject, so they stay unfiled.'),
+      el('p', 'q', 'To file one yourself, press the tag beside it.')]), ...fits)); return;
+  }
+
+  const ink = freeInk(), taking = ()=>group.filter(w=>!H.left.has(w));
+  const lab = el('label', '', 'Name'), inp = el('input'), why = el('p', 'q'), rest = el('p', 'q');
+  lab.htmlFor = inp.id = 'homename'; inp.type = 'text'; inp.maxLength = 40; inp.value = H.name;
+  const go = btn('btn', 'Make this field', ()=>{
+    const id = nextFieldId(), words = taking();
+    if(id==null) return paintHome();                  // the last one was used in Settings meanwhile
+    H.made = {id, name:H.name.trim(), ink, note:H.note, sort:id};
+    H.taken = words.filter(w=>!P.arr.some(x=>x.w===w));
+    P.arr.forEach(x=>{ if(words.includes(x.w)){ x.f = id; paintTag(x); } });
+    paintUnfiled();
+  });
+  const tell = ()=>{
+    const name = H.name.trim().toLowerCase(), twice = FIELDS.some(f=>f.name.trim().toLowerCase()===name);
+    const stay = loose.map(x=>x.w).filter(w=>!taking().includes(w) && !H.fits.some(x=>x.w===w));
+    why.textContent = twice ? 'You already have a field called that.' : ''; why.hidden = !twice;
+    /* named while they can be read; past that the number says it */
+    rest.textContent = !stay.length ? '' : (stay.length>8 ? count(stay.length) : list(stay)) + (stay.length===1 ? ' stays unfiled.' : ' stay unfiled.');
+    rest.hidden = !stay.length;
+    go.disabled = !name || /[<>]/.test(name) || twice || !taking().length;
+  };
+  inp.addEventListener('input', ()=>{ H.name = inp.value; tell(); });
+  const ws = el('div', 'ws', ...group.map(w=>{
+    const b = btn('', w, ()=>{ if(!H.left.delete(w)) H.left.add(w); b.setAttribute('aria-pressed', String(!H.left.has(w))); tell(); });
+    b.setAttribute('aria-pressed', String(!H.left.has(w)));
+    return b;
+  }));
+  const s = el('div', 'sug', top, H.note ? el('p', '', H.note) : null, lab, el('div', 'nm', el('i'), inp), why,
+    el('span', 'lb', 'Press a word to leave it out'), ws, rest, el('div', 'acts', go), ...fits);
+  s.style.setProperty('--c', ink);
+  tell(); put(s);
 }
 
 /* ---------- the picture a word will have ----------
@@ -7507,7 +7728,8 @@ function showPreview(arr, madeFields){
      row is, whose picture is enlarged, left out or chosen, and how the search for each stands. */
   PENDING = {arr, madeFields, takeBad:false, rows:new Map(), art:new Map(), big:new Set(), out:new Set(),
              looking:new Set(), asked:new Set(), missed:new Set(), bare:new Set(), saving:null, kept:false,
-             chosen:new Map(), pools:new Map(), phrase:new Map(), says:new Map(), busy:new Set()};
+             chosen:new Map(), pools:new Map(), phrase:new Map(), says:new Map(), busy:new Set(),
+             home:homeFresh()};
   /* The summary described a list that has now been sent and answered. Left standing it
      read "2 to enrich" above two enriched words waiting to be kept — a sentence about
      work already done, contradicted by the cards under it. */
@@ -7533,6 +7755,7 @@ function clearPreview(){
   PENDING = null;
   document.getElementById('s2b').hidden = true;
   document.getElementById('preview').textContent = '';
+  document.getElementById('home').textContent = '';
 }
 
 document.getElementById('discard').addEventListener('click', ()=>{
@@ -7558,20 +7781,33 @@ document.getElementById('keep').addEventListener('click', async ()=>{
   P.bare = new Set([...P.out].map(x=>norm(x.w)));
   const looked = new Set([...P.asked, ...P.looking, ...P.bare]), late = P.looking.size > 0;
   let res, saved;
+  const H = P.home, home = H.made;
   P.saving = new Promise(ok=>{ saved = ok; });
-  try{ res = await mergeArray(take, {looked, bare:P.bare}); P.kept = res.ok; }
-  catch(e){ msg.className='note bad'; msg.textContent='Nothing kept — '+errText(e); btn.disabled=false; return; }
+  try{
+    if(home) await addField(home);                      // first: a word cannot go into a field there is not
+    res = await mergeArray(take, {looked, bare:P.bare}); P.kept = res.ok;
+  }
+  catch(e){ await dropField(home); msg.className='note bad'; msg.textContent='Nothing kept — '+errText(e); btn.disabled=false; return; }
   finally{ P.saving = null; saved(); }
   if(!res.ok){
+    await dropField(home);
     msg.className='note bad';
     msg.textContent='Nothing kept — '+res.errors.slice(0,3).join('; ');
     btn.disabled=false; return;
   }
+  /* The words already in the booklet, after the ones on the list are safe: if this is what
+     fails, the list has been kept and must not be offered again. */
+  const n = home ? take.filter(x=>x.f===home.id).length : 0;
+  const went = await fileWaiting(H), offered = H.at==='said' && H.words.length && !home;
   const made = P.madeFields, shots = take.filter(x=>(picOf(x.i)||{}).photo).length;
   clearPreview(); btn.disabled=false;
   const m=document.getElementById('mergemsg');
-  m.className='note good';
-  m.textContent = (made?`${made} field${made===1?'':'s'} made. `:'') + mergeMsg(res)
+  m.className='note '+(went.why ? 'warn' : 'good');
+  const words = k=>k + (k===1 ? ' word' : ' words');
+  m.textContent = (home ? `${home.name} made, with ${words(n + went.home)}. ` : offered ? 'The new field was not made. ' : '')
+    + (went.moved ? `${words(went.moved)} filed. ` : '')
+    + (went.why ? `The words already in your booklet did not move — ${went.why} ` : '')
+    + (made?`${made} field${made===1?'':'s'} made. `:'') + mergeMsg(res)
     + (shots ? ` ${shots} photograph${shots===1?'':'s'} kept.` : '')
     + (late ? ' Pictures still being looked for will appear on the cards.' : '');
   /* The summary goes, because that batch is spent. The box does not: a reader waiting for
@@ -7579,6 +7815,37 @@ document.getElementById('keep').addEventListener('click', async ()=>{
      away work they did with their own hands to tidy up after work they did not. */
   document.getElementById('report').innerHTML=''; fresh=[]; setReady(false);
 });
+
+/* A field made with the list it is for, and taken back if the list could not be kept: "Nothing
+   kept" over an empty new field in the index would not be true. Taken back as far as it can
+   be. With the connection gone it stays, and keeping again writes over it. */
+async function addField(f){
+  await store.saveField(f);
+  FIELDS = FIELDS.concat(f).sort((a,b)=>(a.sort==null?a.id:a.sort)-(b.sort==null?b.id:b.sort));
+}
+async function dropField(f){
+  if(!f || !FIELDS.includes(f)) return;
+  FIELDS = FIELDS.filter(x=>x!==f);
+  try{ await store.removeField(f.id, null); }catch(e){}
+  render(); loadProgress();
+}
+/* The words that were already waiting, put where the reader said. Only those still unfiled, and
+   only into a field that is still there: the book can be opened while the list waits. */
+async function fileWaiting(H){
+  const to = new Map(), res = {home:0, moved:0, why:''};
+  if(H.made) to.set(H.made.id, H.taken);
+  H.moves.forEach((f, w)=> to.set(f, (to.get(f)||[]).concat(w)));
+  for(const [f, ws] of to){
+    const xs = W.filter(x=>ws.includes(x.w) && (x.f==null || !FIELDS.some(o=>o.id===x.f)));
+    if(!xs.length || !FIELDS.some(o=>o.id===f)) continue;
+    try{ await store.setField(xs.map(x=>x.w), f); }
+    catch(e){ fault('sync', e, 'file'); res.why = errText(e); break; }
+    xs.forEach(x=>{ x.f = f; });
+    if(H.made && f===H.made.id) res.home = xs.length; else res.moved += xs.length;
+  }
+  if(H.made || res.moved){ render(); loadProgress(); showLocal(); renderFields(); }
+  return res;
+}
 
 /* ---------- the one press ----------
    Sends the word list and the field list as data. Never the assembled prompt: the function

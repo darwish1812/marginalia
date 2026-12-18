@@ -21,6 +21,7 @@ import {
   asPicture, type Candidate, candidatesFrom, chooseContent, cleanWords, commonsUrl, MAX_WORDS as PIC_MAX,
   parsePhrases, parsePicks, phrasesPrompt, type Picture, toBase64, UA as PIC_UA,
 } from './pictures.ts';
+import { cleanLoose, MAX_FIELDS, MAX_LOOSE, parseSuggestion, shelve, suggestPrompt } from './suggest.ts';
 import { modelCaller } from '../_shared/model.ts';
 import { faceOf, hasFace, MANNERS, mannerOf, VIDEO_BY, VIDEO_FOR, videoBy, videoChange, videoFor } from '../_shared/company.ts';
 import { anamFaceOf, anamLengthOf, hasAnamFace, hasAnamLength, hasAnamVoice } from '../_shared/anam.ts';
@@ -82,7 +83,7 @@ function validItems(items: unknown): { ok: true; items: string[] } | { ok: false
 function validFields(fields: unknown): { ok: true; fields: any[] } | { ok: false; why: string } {
   if (fields == null) return { ok: true, fields: [] };
   if (!Array.isArray(fields)) return { ok: false, why: 'fields must be an array' };
-  if (fields.length > 8) return { ok: false, why: 'at most eight fields' };
+  if (fields.length > MAX_FIELDS) return { ok: false, why: `at most ${MAX_FIELDS} fields` };
   const out = [];
   for (const f of fields) {
     if (!f || typeof f !== 'object') return { ok: false, why: 'a field was not an object' };
@@ -565,6 +566,49 @@ Deno.serve(async (req) => {
       await db.from('runs').update({ error: ('pictures: ' + String(e.message ?? e)).slice(0, 300), ms: Date.now() - started })
         .eq('id', run.data!.id);
       return json({ error: 'pictures', message: 'No pictures this time.' }, 502);
+    }
+  }
+
+  // ---- POST /suggest ----------------------------------------------------
+  //
+  // A new field for the words that have none, when enough of them share a subject. See
+  // suggest.ts for how it is asked. Only suggested: the booklet makes the field, if the reader
+  // says so. It counts as one word of the monthly allowance. /picture counts as none, and so
+  // nothing limits how often it is asked; this has a button, and would have had the same hole.
+  if (route === '/suggest' && req.method === 'POST') {
+    const tcap = await capability('translate');
+    if (!tcap?.provider_id || !tcap?.model || !tcap.provider) return json({ error: 'unconfigured' }, 503);
+    if (!tcap.enabled && !(await isAdmin(user.id))) return json({ error: 'disabled' }, 503);
+
+    const body = await req.json().catch(() => null);
+    const loose = cleanLoose(body?.words);
+    if (!loose) return json({ error: 'bad words', message: `Between 1 and ${MAX_LOOSE} words, each with "w".` }, 400);
+    const given = validFields(body.fields);
+    if (!given.ok) return json({ error: 'bad fields', message: given.why }, 400);
+    if (given.fields.length >= MAX_FIELDS) return json({ error: 'full', message: `All ${MAX_FIELDS} fields are used.` }, 400);
+    const fields = shelve(given.fields, body.fields);
+
+    const u = await usage(user.id, cfg);
+    if (u.used + 1 > u.limit) return json({ error: 'quota', message: `You have used this month's allowance. It resets on ${u.resets}.` }, 429);
+    if (u.appUsed + 1 > u.appLimit) return json({ error: 'budget', message: 'This booklet has reached its monthly ceiling. Ask your administrator.' }, 429);
+
+    const prov = tcap.provider;
+    const apiKey = await keyFor(tcap.provider_id, user.id);
+    if (!apiKey && !isLocalEndpoint(prov.endpoint)) return json({ error: 'no key' }, 503);
+    const { callOnce } = modelCaller(prov, apiKey, tcap.model, cfg.temperature ?? prov.temperature ?? null, cfg.max_tokens ?? prov.max_tokens ?? 4000);
+
+    const run = await db.from('runs').insert({ app_id: APP_ID, subject: user.id, model: tcap.model, requested: 1 }).select('id').single();
+    const started = Date.now();
+    try {
+      const said = parseSuggestion((await callOnce(suggestPrompt(fields, loose))).text, fields, loose);
+      if (!said) throw new Error('the reply was not the JSON asked for');
+      await db.from('runs').update({ returned: 1, ms: Date.now() - started }).eq('id', run.data!.id);
+      return json(said);
+    } catch (e: any) {
+      // Not charged for: the reader got nothing.
+      await db.from('runs').update({ error: ('suggestion: ' + String(e.message ?? e)).slice(0, 300), ms: Date.now() - started, requested: 0 })
+        .eq('id', run.data!.id);
+      return json({ error: 'model' }, 502);
     }
   }
 

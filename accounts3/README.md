@@ -187,9 +187,13 @@ is over the page rather than inside the card.
 
 To change the fields themselves, **You → Edit fields**: rename them, give them a
 different ink, add one, or remove one. Removing a field never removes its words — they go
-to Unfiled, and the button says how many before you press it. Eight fields at most, and each
+to Unfiled, and the button says how many before you press it. Ten fields at most, and each
 ink can only belong to one of them, because the ink index down the side is the index of
 the whole book.
+
+When five or more words have no field, the Add page offers to **find a home** for them. Press
+it, and if several share a subject it suggests a new field, with a name you can change and any
+word you can leave out. Nothing is made until you keep the words.
 
 **You → No way back** holds the two that are exactly that — emptying the booklet and
 deleting the account — standing open with the rest. **Reset marks** is not

@@ -230,7 +230,8 @@ There is a **second prompt**, `buildProposePrompt()`, used only when the booklet
 fields at all — a blank start, or every field deleted. It asks the model to propose the
 taxonomy from this first batch and then file into it, returning `{"fields":…, "words":…}`
 instead of a bare array. This is the one moment where that is the better question: nobody
-knows their eight fields before they own fifty words, and they do know them afterwards. The
+knows their fields before they own fifty words, and they do know them afterwards. It may
+propose eight though ten are allowed, so that later words still have room for a subject. The
 prompt is emphatic about the field `note`, because that sentence is the only thing telling
 anyone — model or reader — where a new word belongs later.
 
@@ -258,6 +259,29 @@ from. That is the seam a future API call would use without touching any of the b
    `rowToWord` so a freshly merged word and a reloaded one are byte-identical in an export,
    and `store.addWords(add, retired)` writes them. Then `render()`, `loadProgress()`,
    `showLocal()`.
+
+**A home for unfiled words (December 2026).** A word that fits no field is left unfiled, and
+nothing looked at the pile again. Once the list and the booklet hold five such words, a closed
+line under the list offers to find them a home. Pressed, it asks the gateway's `/suggest`
+(`enrich/suggest.ts`), which answers with a new field for three or more words that share a
+subject, or nothing, and with any word that belongs in a field there is. The model is asked only
+on the press; the line therefore says "find", since nothing is known yet. Nothing is made until
+Keep, which saves the field first, then the list, then the words that were already waiting. A
+list that cannot be saved takes the field back with it.
+
+Eight fields became ten for this. A reader with all eight used is the one whose words have
+nowhere to go, and the other way out was tried first: asked to widen a field instead, the model
+always found one, with a clumsy name that changed at each asking. What ten costs: the two new
+inks, olive and rust, are nearly one colour to a reader who does not see green, so a field's
+name has to stand beside its ink; and the index and the pickers are two rows longer. A stone
+grey in place of olive measured better and looked like slate.
+
+A press is charged as one word of the allowance, and a failure as none. Not offered: where there
+is no gateway, where a reply is merged without being read (`auto_merge`), or with ten fields
+used. Tried with GPT-5.4 on the original 154 words: the same five of eight unfiled words grouped
+in 8 runs of 8, four sport words in 8 of 8, and no group in 16 of 16 where there was none to
+find. GPT-5.4 mini did it badly. Claude Haiku 5.5, which the live gateway used at the time, had
+not been tried when this was written.
 
 **Photographs, from Wikimedia Commons (December 2026).** The model drew a picture for any
 word naming something that could be photographed, and those drawings misled: a loom drawn by
@@ -1077,7 +1101,7 @@ changes, and a banner comment is not. Search for the name.
 | **back** | `histApply()`, `histSync()` and one `popstate` listener. Nothing was ever pushed, so the browser's back button left the site from wherever you were — blunt on a laptop, and in a Trusted Web Activity, where there is no browser chrome at all, it is the Android back gesture closing the app out of a half-typed word list. **One entry, not a stack**: opening a room from the book pushes it, moving between rooms keeps it, returning to the book spends it, so back is never more than one press from leaving. The lens, a card's menu and the confirmation sheet get no entry — they close on Escape or a tap away, they hold no work, and three presses to escape a booklet is its own kind of trap. It is driven off the state of the page rather than from the callers, because `go()` is not the only way in: the Add button, the three ← Settings buttons and the Fields button all call `openPanel()` directly. And it is deferred by a tick, because `go('add')` closes the deck and then opens a panel — a history call inside each step would push and pop in the same breath and leave the stack disagreeing with the screen. |
 | **signed in, signed out** | `enter()`, `setAcctState()`, `syncNote()`. |
 | **the sign-in gate** | The three-mode form, OAuth provider discovery, sign-out, `authText()`. |
-| **fields** | `renderFields()`, the inline editor, the ink palette and the eight-field cap. |
+| **fields** | `renderFields()`, the inline editor, the ink palette and the ten-field cap (`MAXFIELDS`, which `MAX_FIELDS` in `enrich/suggest.ts` has to equal; a test holds them together). `fieldsNow()` is the fields there are and the one about to be made. |
 | **emptying the booklet** | The one bulk action, behind the same two-button confirmation Reset marks uses. It asked you to type the word `empty` until 2026-08-29; the count on the button does that work now. |
 | **add words** | `check`, `renderReport()`, `artToSrc()`, and the panel plumbing. |
 | **checking a list** | `examineList()` and `renderReport()`. It was `Check list`, a button, until 2026-11-14 — and with the gateway on it was a *mandatory* press whose only product was a sentence, because `setReady(true)` was reached from `renderReport()` and nowhere else, so `Enrich these` could not be enabled any other way. You pressed a button to be told what would be skipped, then pressed another to do it. The summary writes itself on every keystroke now; the press is gone and the manual prompt is built live with it, so `Copy prompt` needs no press either. Note what the check does **not** do: a near-match and a word already waiting for detail are both warnings, and both are still sent. Only an exact duplicate is withheld. The report lists all three under headings that read like exclusions, which is how that gets misread — it was misread while this change was being designed. The near-match test is also leakier than it looks: `stem()` strips the ending and leaves a doubled consonant, so `runs` matches `run` but `running`, `stopped` and `deferred` do not. |
@@ -1085,7 +1109,7 @@ changes, and a banner comment is not. Search for the name.
 | **automatic or by hand** | `GATEWAY`, `setEnrichMode()`, `showQuota()`. Every failure path returns to the manual loop with the reason written where the reader is already looking. `showQuota()` stopped showing the running count on 2026-11-14: a line reading *489 of your 500 words left this month* sat under a button on every load, inviting a reader who was in no danger of the ceiling to ration against it, and the ceiling is the administrator's number rather than theirs. What it still says is the one thing only it can say — that the month's words are gone, when they are, and that the manual loop is still there. The quota is enforced in `enrich`, as it always was, and is untouched by this. |
 | **a model on this machine** | `localTarget()` and `askLocal()`. An Edge Function cannot dial your desk, so a provider on localhost is unreachable through the gateway however it is configured; this page calls it directly instead — but only from localhost, only for an administrator, and only when the provider in use is itself local. No key is involved, because a local endpoint has nobody to present one to. |
 | **the prompt** | `promptText()` and `buildPrompt()`. The one place a prompt is assembled, so the button, the direct call and the gateway cannot disagree about what it says. |
-| **what came back** | `previewProblems()`, `previewRow()`, the preview and its keep/discard. `paintTag()` and `paintSlot()` repaint one row's field and picture in place; `lookAhead()` is the search for pictures while the list is read; `anotherPic()` is the icon that changes one; `openOnly()` is which row is open. |
+| **what came back** | `previewProblems()`, `previewRow()`, the preview and its keep/discard. `paintTag()` and `paintSlot()` repaint one row's field and picture in place; `lookAhead()` is the search for pictures while the list is read; `anotherPic()` is the icon that changes one; `openOnly()` is which row is open. `paintHome()` is the line under the list that finds a home for unfiled words; `findHome()` asks. |
 | **the one press** | The `enrich` handler: the run, the fall back to manual, the quota. |
 | **merging a reply** | `mergeArray()`, `mergeMsg()`, and the paste handler that unwraps and feeds it. |
 | **turning a reply into an array** | `parseReply()`, and the search filter. |

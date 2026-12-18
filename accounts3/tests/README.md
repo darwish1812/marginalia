@@ -54,6 +54,9 @@ and that a face which fails never takes the test with it. How a face looks or so
 tested and cannot be. A call that Anam runs has the same arrangement (`tests/anam.spec.js`): the
 stand-in is made to speak, mark and go, and what is checked is the place, the record and the
 screen. Whether Anam's person follows our instructions can only be heard in a real call.
+The line that finds a home for unfiled words (`tests/home.spec.js`) is lent its answers, so
+whether a model groups words sensibly is not tested.
+
 `npm run test:speak` covers the gateway's side with Deno, but only its
 pure parts; **the routes themselves have no automated test.**
 

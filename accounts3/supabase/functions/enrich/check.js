@@ -66,6 +66,13 @@
   });
   check('angle brackets in a field name', 400, badField.status, badField.body?.message);
 
+  const eleven = await call('/run', { method: 'POST',
+    body: JSON.stringify({ items: ['fealty'], fields: Array.from({ length: 11 }, (_, i) => ({ id: i + 1, name: 'Field ' + i, note: '' })) }) });
+  check('eleven fields', 400, eleven.status, eleven.body?.message);
+
+  const none = await call('/suggest', { method: 'POST', body: JSON.stringify({ words: [], fields: [] }) });
+  check('POST /suggest with no words', 400, none.status, none.body?.message);
+
   // ---- disabled path ----------------------------------------------------
   if (!me.body.enabled) {
     const off = await call('/run', { method: 'POST', body: JSON.stringify({ items: ['fealty'], fields: [] }) });

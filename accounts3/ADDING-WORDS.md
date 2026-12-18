@@ -112,7 +112,8 @@ belongs where. A field with a blank note quietly degrades every later classifica
 **`DEFAULT_PROPOSE` — used when `FIELDS` is empty.** A blank booklet, or every field deleted.
 Asks the model to propose the taxonomy from this first batch *and then* file into it,
 returning an **object** `{"fields":[…],"words":[…]}` instead of a bare array. The reasoning:
-nobody knows their eight fields before they own fifty words, and they do know them afterwards.
+nobody knows their fields before they own fifty words, and they do know them afterwards. Eight
+at most, though ten are allowed: the words that come later need room for a subject too.
 
 Both live as constants (`DEFAULT_TEMPLATE`, `DEFAULT_PROPOSE`) and are assembled by one
 function, `promptText()`, which substitutes `{{WORDS}}`, `{{FIELDS}}` and `{{COUNT}}` exactly
@@ -146,6 +147,13 @@ that stands. The icon on a picture shows another, searched for on Commons withou
 a press on the picture enlarges it, where it can be left out; a press on the field's tag files
 the word elsewhere; and a press on any row closes whatever is open. `Keep` hands `mergeArray` copies of the words, with the words
 already searched for (`looked`) and those whose picture was refused (`bare`).
+
+Under the list, `paintHome()` draws the line that finds a home for unfiled words, once there are
+five between the list and the booklet. `findHome()` posts them, and what each field holds, to
+`/suggest`. What the reader accepts waits on `PENDING.home`: the field to make, the booklet's own
+words to put in it, and any to move to a field there is. `Keep` makes the field before
+`mergeArray`, which refuses a word whose field does not exist, and files the waiting words after
+it, with `fileWaiting()`. Until then the new field is in `fieldsNow()` and not in `FIELDS`.
 
 Every failure calls `setEnrichMode('manual')` and writes the reason into `#mergemsg`: the
 service unreachable, the key refused, the allowance spent, a reply that will not parse. In
