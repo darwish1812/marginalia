@@ -1300,8 +1300,11 @@
       max-height:min(52vh, 520px); overscroll-behavior:contain;
       overflow-anchor:none}      /* openOnly() holds the pressed row still; two of them holding it overshot */
   /* and they stay put while the list moves behind them */
-  #s2b .row{position:sticky; bottom:0; background:var(--night-2); padding:12px 0 2px;
+  #s2b > .row{position:sticky; bottom:0; background:var(--night-2); padding:12px 0 2px;
             margin-top:0; border-top:1px solid var(--rule)}
+  /* above the bar of destinations, not behind it: at 0 the bar covered both buttons until the
+     panel was scrolled to its end. 57px and the bar's own bottom padding is its height. */
+  @media(max-width:719px){ #s2b > .row{bottom:calc(57px + max(6px, env(safe-area-inset-bottom,0px)))} }
   /* One line per word, near enough. The word, where it was filed, what it means and the
      Arabic — the four things a decision to keep is actually made on. The example and any
      caution are a click away rather than gone: the example is the only way to see whether
@@ -2121,7 +2124,9 @@
         <!-- What came back, in auto mode: the words themselves rather than the JSON they
              arrived in. Reviewing before merging is the default and the only guard against
              a bad batch, and nobody reviews a wall of escaped quotes. -->
-        <section class="step" id="s2b" hidden>
+        <!-- A div like the other steps. As a section it was the first of its type, and the rule that
+             takes the space off the first step took it off this one: its heading touched Enrich. -->
+        <div class="step" id="s2b" hidden>
           <span class="stepno">Step 2 — read them, then keep them</span>
           <div id="preview"></div>
           <div class="row">
@@ -2129,7 +2134,7 @@
             <button class="btn" id="discard">Discard</button>
           </div>
           <div id="previewmsg"></div>
-        </section>
+        </div>
 
         <div class="step waiting" id="s3">
           <span class="stepno">Step 3 — paste the reply</span>

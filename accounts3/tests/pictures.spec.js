@@ -629,7 +629,8 @@ test.describe('before a word is kept', () => {
     await page.route(u => u.href === at('One.jpg'), r => r.fulfill({ contentType: 'image/svg+xml',
       body: "<svg xmlns='http://www.w3.org/2000/svg' width='100' height='400'><rect width='100' height='400'/></svg>" }));
     await row(page, 'quill').locator('.pv-slot').click();
-    await next(page, 'quill').scrollIntoViewIfNeeded();
+    /* to the middle: at the foot of the screen it is under the Keep row, and the press itself scrolls */
+    await next(page, 'quill').evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'instant' }));
     const places = () => page.evaluate(() => { const l = document.querySelector('.pv'), b = document.querySelector('.pv-big .pv-next').getBoundingClientRect();
       return [l.scrollTop, l.scrollHeight, scrollY, b.x, b.y].map(Math.round).join(); });
     const before = await places();
