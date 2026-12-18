@@ -2,7 +2,8 @@
  * and each answer is judged.
  *
  * Since December 2026 the booklet runs the test and says every line; the AI only writes down an
- * answer and judges it (supabase/functions/speak/aloud.ts, tested in aloud.test.ts). Neither the
+ * answer and judges it (supabase/functions/speak/aloud.ts, tested in aloud.test.ts), and writes
+ * a few lines of the test's own that go between the booklet's (lines.ts, company.test.ts). Neither the
  * voice, the microphone nor the gateway can run here, so the page lends itself both through
  * testAloud: `say` records each line and resolves when it would have finished, `answer` returns
  * the verdict a test queues. What is pinned is everything the booklet decides, which is all of
@@ -26,7 +27,10 @@ async function stock(page) {
 async function lend(page, { seen = true, pause = 60000, hold = false } = {}) {
   await page.evaluate(({ seen, pause, hold }) => {
     window.__said = []; window.__asked = []; window.__next = null; window.__hold = hold; window.__finish = null; window.__lines = [];
+    window.__own = [];
     testAloud = {
+      /* a line of the test's own: none, unless a test lends __write */
+      line(b) { window.__own.push(b); return window.__write ? window.__write(b) : ''; },
       say(text) {
         window.__said.push(text);
         if (!window.__hold) return Promise.resolve();
@@ -59,6 +63,15 @@ async function startWith(page, words) {
 }
 const turn = page => expect.poll(() => page.evaluate(() => A && A.state)).toBe('listening');
 const said = page => page.evaluate(() => window.__said.slice());
+/* the first words of a turn, of a kind, in the manner the test is in */
+const opens = (page, k) => page.evaluate(k => AL_SAYS[aloudManner()][k], k);
+/* what was said from the last time one of these opened a turn */
+const turnSaid = async (page, k) => { const all = await said(page), o = await opens(page, k); return all.slice(all.findLastIndex(t => o.includes(t))); };
+/* With `hold`, every line but the question is let go, and the question waits. */
+const toLine = (page, text) => expect.poll(() => page.evaluate(t => {
+  if (window.__said.at(-1) === t || window.__said.at(-1).startsWith(t)) return true;
+  window.__finish(); return false;
+}, text)).toBe(true);
 const lastSaid = async page => (await said(page)).at(-1);
 
 /* An answer, held long enough to count and let go, with the verdict the judge will give. */
@@ -124,7 +137,9 @@ test.describe('tested aloud', () => {
     await page.locator('#fc-go').click();
     await page.locator('[data-al="begin"]').click();
     await turn(page);
-    expect(await said(page)).toHaveLength(1);
+    const hello = await opens(page, 'hello');
+    expect(hello).toContain((await said(page))[0]);
+    expect(await said(page)).toHaveLength(2);
     /* and only once */
     await page.locator('[data-al="finish"]').click();
     await page.locator('[data-al="back"]').click();
@@ -144,7 +159,7 @@ test.describe('tested aloud', () => {
     const c = { w: 'gaunt', d: 'Thin and hollow-looking.' };
     const d = { w: 'loom', d: 'To loom is to appear large and threatening.' };
     await startWith(page, [a, b, c, d]);
-    await expect(page.locator('.al-said')).toHaveText('What does “stipulation” mean?');
+    await expect(page.locator('.al-q')).toHaveText('What does “stipulation” mean?');
     for (let i = 0; i < 3; i++) { await page.locator('[data-al="tell"]').click(); await page.evaluate(() => aloudNext()); await turn(page); }
     const qs = (await said(page)).filter(t => /^(What does|Which word)/.test(t));
     expect(qs).toEqual([
@@ -167,7 +182,8 @@ test.describe('tested aloud', () => {
     await startWith(page, [a, b]);
     await answer(page, 'help', { heard: 'Can you give me a hint?' });
     expect(await lastSaid(page)).toBe('Here it is in a sentence: “She accepted the job with one stipulation: she would never work weekends.”');
-    await expect(page.locator('.al-said')).toHaveText(await lastSaid(page));
+    expect(await turnSaid(page, 'help')).toHaveLength(2);
+    await expect(page.locator('.al-said')).toHaveText((await turnSaid(page, 'help')).join(' '));
     await expect(page.locator('.al-you')).toContainText('Can you give me a hint?');
     await expect(page.locator('.al-card'), 'marked when it should have hinted').toHaveCount(0);
     await expect(page.locator('[data-al="hint"]'), 'a second hint offered').toBeDisabled();
@@ -183,23 +199,25 @@ test.describe('tested aloud', () => {
     /* Fault: the screen wrote "blank" into the sentence, where it read as one of its words
        ("felt like an blank headquarters") rather than as the place the answer goes. The voice
        still says "blank"; the screen draws one gap, a word wide, where the word was. */
-    await expect(page.locator('.al-said'), 'the word "blank" is on screen').toHaveText('Here is a sentence with the word left out: “He  through three rejections.”');
+    await expect(page.locator('.al-said'), 'the word "blank" is on screen').toHaveText(/Here is a sentence with the word left out: “He  through three rejections\.”$/);
     await expect(page.locator('.al-said .al-gap')).toHaveCount(1);
     expect(await page.locator('.al-said .al-gap').evaluate(g => g.getBoundingClientRect().width), 'the gap is too narrow to see').toBeGreaterThan(40);
     expect(await page.evaluate(() => window.__asked.length), 'the Hint button asked the AI').toBe(asked);
   });
 
   /* Faults: a wrong first answer marked missed with no hint ever given; a hint given twice; and
-     after the hint, a wrong answer left unmarked. The hint comes with "Not quite."; after it, the
-     word is missed and the booklet says the answer. */
+     after the hint, a wrong answer left unmarked. And, from the trial: a line written after a
+     wrong answer, by a model not told the right one, made a clue up ("you're thinking in the
+     right area"). None is asked for until the word is marked. */
   test('a wrong answer gets the hint first, and after it the answer', async ({ page }) => {
     await stock(page);
     await lend(page);
     const a = { w: 'stipulation', d: 'A specific condition attached to an agreement.', e: 'She accepted the job with one *stipulation*.', a: 'شرط' };
     await startWith(page, [a]);
     await answer(page, 'wrong', { heard: 'a kind of jug' });
-    expect(await lastSaid(page)).toBe('Not quite. Here it is in a sentence: “She accepted the job with one stipulation.”');
+    expect((await turnSaid(page, 'near')).slice(1)).toEqual(['Here it is in a sentence: “She accepted the job with one stipulation.”']);
     await expect(page.locator('.al-card')).toHaveCount(0);
+    expect(await page.evaluate(() => window.__own.map(b => b.kind)), 'a line was written after a wrong answer').toEqual(['hello']);
     await answer(page, 'half', { heard: 'a rule', why: 'A rule, but not one attached to an agreement.' });
     await expect(page.locator('.al-card .fc-stamp')).toHaveText('Missed');
     expect(await lastSaid(page)).toBe('It means: A specific condition attached to an agreement.');
@@ -216,7 +234,7 @@ test.describe('tested aloud', () => {
     await answer(page, 'right', { heard: 'very thin', why: 'Yes: thin, as if from illness.' });
     await expect(page.locator('.al-card .fc-stamp')).toHaveText('Got it');
     await expect(page.locator('.al-talk')).toContainText('Yes: thin, as if from illness.');
-    expect(await lastSaid(page)).toBe('That’s right.');
+    expect(await opens(page, 'got')).toContain(await lastSaid(page));
     expect((await said(page)).join(' ')).not.toContain('illness');
     await page.evaluate(() => aloudNext());
     await turn(page);
@@ -224,21 +242,27 @@ test.describe('tested aloud', () => {
     await turn(page);
     await answer(page, 'right', { why: 'Careful, yes.' });
     await expect(page.locator('.al-card .fc-stamp')).toHaveText('With a hint');
-    expect(await lastSaid(page)).toBe('Right, with the hint.');
+    expect(await opens(page, 'hint')).toContain(await lastSaid(page));
   });
 
-  /* Faults: "say that again" or a stray question taken as an answer and marked, or answered by
-     the model in its own words. Again says what the reader is answering — the question, or the
-     hint once given — not the last thing said, which may be the line sending them back to it;
-     anything else is one fixed line back to the word. Neither marks anything. */
-  test('again, and anything that is not an answer, are answered with fixed lines', async ({ page }) => {
+  /* Faults: "say that again" or a stray question taken as an answer and marked; and again saying
+     the last thing said, not what the reader is answering. A remark gets a reply and then the
+     question again; with no reply to be had, a fixed line sends them back to it. Neither marks
+     anything. */
+  test('again, and anything that is not an answer, mark nothing and come back to the question', async ({ page }) => {
     await stock(page);
     await lend(page);
     await startWith(page, [{ w: 'gaunt', d: 'Thin and hollow-looking.' }]);
     await answer(page, 'repeat', { heard: 'say that again' });
     expect(await lastSaid(page)).toBe('What does “gaunt” mean?');
     await answer(page, 'other', { heard: 'is it like soup?' });
-    expect(await lastSaid(page)).toBe('Say what it means, or ask for a hint.');
+    expect((await said(page)).slice(-2)).toEqual(['Say what it means, or ask for a hint.', 'What does “gaunt” mean?']);
+    await page.evaluate(() => { window.__write = b => b.kind === 'aside' ? 'Soup? I wish it were.' : ''; });
+    await answer(page, 'other', { heard: 'is it like soup?' });
+    await turn(page);
+    expect((await said(page)).slice(-2)).toEqual(['Soup? I wish it were.', 'What does “gaunt” mean?']);
+    expect(await page.evaluate(() => window.__own.at(-1)), 'the writer was not told what was said').toMatchObject({ kind: 'aside', heard: 'is it like soup?', ask: 'meaning' });
+    await expect(page.locator('.al-said')).toHaveText('Soup? I wish it were.');
     await answer(page, 'repeat', { heard: 'what was the question?' });
     expect(await lastSaid(page), 'again said the line that sent them back, not the question').toBe('What does “gaunt” mean?');
     const asked = await page.evaluate(() => window.__asked.length);
@@ -279,6 +303,8 @@ test.describe('tested aloud', () => {
     for (const k of ['repeat', 'hint', 'tell']) await expect(page.locator(`[data-al="${k}"]`)).toBeDisabled();
     await page.evaluate(() => aloudPress());
     expect(await page.evaluate(() => !!A.pressed), 'pressed while the line was being said').toBe(false);
+    await toLine(page, 'What does');
+    expect(await page.evaluate(() => A.state)).toBe('speaking');
     await page.evaluate(() => window.__finish());
     await turn(page);
     await expect(page.locator('[data-al="mic"]')).toBeEnabled();
@@ -305,14 +331,14 @@ test.describe('tested aloud', () => {
     await page.evaluate(() => { AL_LINE_MS = 200; AL_CHAR_MS = 0; });
     await page.locator('.dest[data-dest="study"]').click();
     await page.evaluate(() => aloudStart([W.find(x => x.d && x.e)]));
-    await turn(page);                                     // the question timed out
+    await turn(page);                                     // hello and the question timed out
     await page.evaluate(() => { AL_LINE_MS = 60000; });
     await page.locator('[data-al="hint"]').click();
-    await expect.poll(() => page.evaluate(() => A.state)).toBe('speaking');
-    await page.evaluate(() => window.__lines[0]());       // the question's own end, late
+    await toLine(page, 'Here it is in a sentence');
+    const n = await page.evaluate(() => { window.__lines[0](); window.__lines[1](); return window.__lines.length; });   // their own ends, late
     await page.waitForTimeout(100);
     expect(await page.evaluate(() => A.state), 'the turn was handed over mid-hint').toBe('speaking');
-    await page.evaluate(() => window.__lines[1]());
+    await page.evaluate(i => window.__lines[i](), n - 1);
     await turn(page);
   });
 
@@ -340,8 +366,9 @@ test.describe('tested aloud', () => {
     await page.locator('.dest[data-dest="study"]').click();
     await page.evaluate(() => { aloudStop(); aloudStart([W.find(x => x.w === 'radish')]); });
     await expect.poll(() => asked.length).toBeGreaterThan(0);
-    expect(asked[0]).toMatchObject({ text: 'What does “radish” mean?', voice: 'marin', for: 'aloud' });
     await turn(page);
+    for (const b of asked) expect(b).toMatchObject({ voice: 'marin', for: 'aloud' });
+    expect(asked.map(b => b.text)).toContain('What does “radish” mean?');
     expect(await page.evaluate(() => window.__device), 'the device read a test line').toBe(0);
   });
 
@@ -366,7 +393,7 @@ test.describe('tested aloud', () => {
     await stock(page);
     await lend(page);
     await startWith(page, [{ w: 'gaunt', d: 'Thin and hollow-looking.' }]);
-    await page.locator('.al-said').click();
+    await page.locator('.al-q').click();
     await page.keyboard.down('Space');
     await expect(page.locator('.al-mic')).toHaveClass(/\bon\b/);
     await page.keyboard.up('Space');
@@ -398,18 +425,22 @@ test.describe('tested aloud', () => {
     await lend(page, { pause: 300, hold: true });
     await page.locator('.dest[data-dest="study"]').click();
     const ws = await page.evaluate(() => { const w = W.filter(x => x.d).slice(0, 3); aloudStart(w); return w.map(x => x.w); });
+    await toLine(page, 'What does');
     await page.evaluate(() => window.__finish());
     await turn(page);
     await page.locator('[data-al="tell"]').click();
+    await toLine(page, 'It means');
     await page.waitForTimeout(600);
     expect(await page.evaluate(() => A.at), 'moved on while the answer was being said').toBe(0);
     await page.evaluate(() => window.__finish());
     await expect.poll(() => page.evaluate(() => A.at)).toBe(1);
 
+    await expect.poll(() => page.evaluate(() => { if (A.shown) return true; window.__finish(); return false; })).toBe(true);
     await page.evaluate(() => window.__finish());
     await turn(page);
     await page.locator('[data-al="tell"]').click();
     await page.locator('[data-al="hold"]').click();
+    await page.evaluate(() => window.__finish());
     await page.evaluate(() => window.__finish());
     await page.waitForTimeout(600);
     expect(await page.evaluate(() => A.at), 'held, and moved on anyway').toBe(1);
@@ -442,6 +473,142 @@ test.describe('tested aloud', () => {
     expect(await page.evaluate(ws => ws.filter(w => done.has(w)), words), 'ticked before asked').toEqual([]);
     await page.locator('[data-al="tick"]').click();
     expect(await page.evaluate(ws => ws.filter(w => done.has(w)), words)).toEqual(got);
+  });
+
+  /* Fault, in the reader's words: "if I have a follow-up question or a comment, the original
+     question disappear." The hint, or the reply, was written where the question had been. It
+     stays until the word is marked, whatever is said besides it, and goes when the card comes. */
+  test('the question stays on the screen until the word is marked', async ({ page }) => {
+    await stock(page);
+    await lend(page);
+    await startWith(page, [{ w: 'gaunt', d: 'Thin and hollow-looking.', e: 'He looked *gaunt*.' }]);
+    const q = page.locator('.al-q');
+    const there = async (when) => { await turn(page); await expect(q, when).toHaveText('What does “gaunt” mean?'); };
+    await there('asked');
+    await expect(page.locator('.al-said'), 'the question is written twice').toHaveCount(0);
+    await answer(page, 'other', { heard: 'what is the weather' });
+    await there('after a remark');
+    await answer(page, 'wrong', { heard: 'a jug' });
+    await there('with the hint');
+    await page.locator('[data-al="repeat"]').click();
+    await there('said again');
+    await expect(page.locator('.al-said')).toHaveText('Here it is in a sentence: “He looked gaunt.”');
+    await page.locator('[data-al="tell"]').click();
+    await expect(page.locator('.al-card')).toBeVisible();
+    await expect(q).toHaveCount(0);
+  });
+
+  /* Fault: "the voice is natural, but the behavior is very robotic" — the same "That's right."
+     eight times over. No two turns running open the same way, in any manner. */
+  test('no two turns running open the same way, and each manner has its own words', async ({ page }) => {
+    await stock(page);
+    const r = await page.evaluate(() => Object.keys(AL_SAYS).map(m => {
+      GATEWAY = { tts: { manner: m } };
+      const out = {};
+      for (const k of Object.keys(AL_SAYS[m])) out[k] = Array.from({ length: 9 }, () => aloudPick(k));
+      return { m, out };
+    }));
+    expect(r.map(x => x.m)).toEqual(['warm', 'playful', 'strict']);
+    for (const { m, out } of r) for (const [k, ws] of Object.entries(out)) {
+      if (k !== 'last') ws.forEach((w, i) => i && expect(w, `${m} ${k}`).not.toBe(ws[i - 1]));
+      expect(ws.every(Boolean)).toBe(true);
+    }
+    /* a gateway from before the manner, or one gone wrong, still opens warmly */
+    expect(await page.evaluate(() => [{}, { tts: {} }, { tts: { manner: 'toString' } }].map(g => { GATEWAY = g; return aloudManner(); }))).toEqual(['warm', 'warm', 'warm']);
+  });
+
+  /* Faults: no hello; a reaction or a way to remember said before the booklet's own answer, or in
+     place of it; and the results up while goodbye was still to come. */
+  test('says hello, reacts, helps a missed word stick, and says goodbye before the results', async ({ page }) => {
+    await stock(page);
+    await lend(page, { hold: false, pause: 0 });
+    await page.evaluate(() => { window.__write = b => `[${b.kind}]`; });
+    await startWith(page, [{ w: 'gaunt', d: 'Thin and hollow-looking.' }, { w: 'loom', d: 'To loom is to appear large.' }]);
+    expect((await said(page)).slice(1)).toEqual(['[hello]', 'What does “gaunt” mean?']);
+    await answer(page, 'right', { heard: 'bony' });
+    await expect.poll(() => page.evaluate(() => A.at)).toBe(1);
+    await turn(page);
+    expect((await turnSaid(page, 'got')).slice(1, 2)).toEqual(['[right]']);
+    await page.locator('[data-al="tell"]').click();
+    await expect(page.locator('.al-res')).toBeVisible();
+    expect((await turnSaid(page, 'missed')).slice(1)).toEqual(['It means: To loom is to appear large.', '[missed]', '[bye]']);
+    expect(await page.evaluate(() => window.__own.find(b => b.kind === 'bye'))).toMatchObject({ count: 2, got: 1, hint: 0, missed: 1 });
+  });
+
+  /* Fault: a goodbye in the way of somebody leaving. */
+  test('Finish here is at once, without a goodbye', async ({ page }) => {
+    await stock(page);
+    await lend(page, { hold: true });
+    await page.evaluate(() => { window.__write = b => `[${b.kind}]`; });
+    await page.locator('.dest[data-dest="study"]').click();
+    await page.evaluate(() => aloudStart([W.find(x => x.d)]));
+    await expect.poll(() => page.evaluate(() => A && A.state)).toBe('speaking');
+    await page.locator('[data-al="finish"]').click();
+    await expect(page.locator('.al-res')).toBeVisible();
+    expect(await said(page)).not.toContain('[bye]');
+  });
+
+  /* Fault: the test standing silent for a line that is slow, or never comes. It is waited for a
+     moment and then done without; arriving later, it is not said over whatever came next. */
+  test('a line of its own that is late is not said, and does not hold the test', async ({ page }) => {
+    await stock(page);
+    await lend(page);
+    await page.evaluate(() => { AL_OWN_MS = 150; window.__write = () => new Promise(r => { window.__late = r; }); });
+    await startWith(page, [{ w: 'gaunt', d: 'Thin and hollow-looking.' }]);
+    await page.evaluate(() => window.__late('[late]'));
+    await answer(page, 'other', { heard: 'hm' });
+    await turn(page);
+    expect((await said(page)).slice(-2)).toEqual(['Say what it means, or ask for a hint.', 'What does “gaunt” mean?']);
+    expect(await said(page)).not.toContain('[late]');
+  });
+
+  /* Closing the deck mid-line, below; here the real voice. Faults: a line bought twice, once
+     ahead and once when it was needed; a line written for one moment kept for ever; the same words
+     in another manner played from what was kept for the first; and a line whose sound arrived
+     after the test was closed, played to an empty room. */
+  test('lines are made ahead and once, kept by manner, and never said after the end', async ({ page }) => {
+    await stock(page);
+    await lend(page);
+    const asked = [];
+    let slow = null;
+    await page.route('**/functions/v1/speak', async (route) => {
+      const b = JSON.parse(route.request().postData());
+      asked.push(b.text);
+      if (slow && b.text === slow.text) await slow.until;
+      return route.fulfill({ status: 200, contentType: 'audio/pcm;rate=24000', body: Buffer.alloc(2400) }).catch(() => {});
+    });
+    const kept = () => page.evaluate(async () => (await (await caches.open('tts-v3')).keys()).map(r => new URL(r.url).pathname));
+    const go = (manner) => page.evaluate((manner) => {
+      delete testAloud.say;
+      window.__write = b => b.kind === 'hello' ? 'A hello for now.' : '';
+      GATEWAY = { enabled: true, tts: { enabled: false, voice: 'marin', aloud: true, manner } };
+      cloudSession = async () => ({ access_token: 'reader' });
+      window.__device = 0; speechSynthesis.speak = () => { window.__device++; };
+      aloudStop(); aloudStart([{ w: 'gaunt', d: 'Thin and hollow-looking.' }]);
+    }, manner);
+    await page.locator('.dest[data-dest="study"]').click();
+    await go('strict');
+    await turn(page);
+    await expect.poll(() => page.evaluate(() => aloudMaking + aloudQueue.length)).toBe(0);
+    expect(asked, 'a line was bought twice').toHaveLength(new Set(asked).size);
+    expect(asked).toContain('It means: Thin and hollow-looking.');       // made before it was needed
+    const n = asked.length, keys = await kept();
+    expect(keys.filter(k => k.includes('/strict/')).length, 'not kept, or the hello was').toBe(n - 1);
+    await page.locator('[data-al="tell"]').click();
+    await expect.poll(() => page.evaluate(() => A.state)).toBe('marked');
+    expect(asked, 'the answer was made ahead and asked for again').toHaveLength(n);
+
+    let release; slow = { text: 'What does “gaunt” mean?', until: new Promise(r => { release = r; }) };
+    await go('warm');
+    await expect.poll(() => asked.filter(t => t === slow.text).length, 'another manner is another sound').toBe(2);
+    await page.evaluate(() => { window.__played = 0; const c = aiCtx, f = c.createBufferSource.bind(c); c.createBufferSource = () => { window.__played++; return f(); }; });
+    await expect.poll(() => page.evaluate(() => A.shown)).toBe(true);     // waiting on the question's sound
+    const before = await page.evaluate(() => window.__played);
+    await page.locator('#fc-x').click();
+    release();
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.__played), 'said after the deck was closed').toBe(before);
+    expect(await page.evaluate(() => window.__device)).toBe(0);
   });
 
   /* Fault: closing the deck mid-line, and the line's end then moving a test nobody is taking. */

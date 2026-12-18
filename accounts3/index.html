@@ -1652,6 +1652,12 @@
   .al-dot{width:9px; height:9px; border-radius:50%; background:var(--ink-7); animation:al-p 1.2s ease-in-out infinite}
   @keyframes al-p{0%,100%{opacity:.35} 50%{opacity:1}}
   .al-said{font-family:"Newsreader",Georgia,serif; font-size:21px; line-height:1.45; margin:0; color:var(--paper)}
+  .al-q{font-family:"Newsreader",Georgia,serif; font-size:21px; line-height:1.45; margin:0; color:var(--paper)}
+  .al-talk.has-q .al-said{font-size:17px; color:color-mix(in srgb, var(--paper) 82%, transparent)}
+  @media(max-width:699px){
+    .al-q{font-size:18px; line-height:1.38}
+    .al-talk.has-q{gap:8px} .al-talk.has-q .al-said{font-size:16px; line-height:1.4}
+  }
   /* where the reader's word goes: a line a word long, in the field's colour, on the baseline */
   .al-gap{display:inline-block; width:3.4em; height:1em; vertical-align:-.12em; margin:0 .12em;
           border-bottom:2px solid var(--c,var(--ink-1))}
@@ -2646,7 +2652,7 @@ function speak(text, btn){
 
 /* `done`, here and in speakCloud, runs once the line has been said, or has failed to be: the
    spoken test says its next line, or hands the reader their turn, only then. Not called for a
-   line another tap stopped; the test does not wait on those (aloudSay). */
+   line another tap stopped; the test does not wait on those (aloudLine). */
 function speakOS(text, btn, done){
   if(!TTS){ if(done) done(); return; }
   speechSynthesis.cancel();
@@ -2828,11 +2834,21 @@ async function aiStream(res, ctx, onFirst){
   return pcmWav(pcm, hz);
 }
 
-/* `test`: a line of the spoken test, said in the OpenAI voice whether or not the natural voice
-   is on — that switch is for a card's word and sentence only. Asked for on the tests' switch,
-   in the reader's voice if they have chosen one, otherwise the console's default. */
+/* Where a line is kept. A test's lines are said in the test's manner, so the same words in
+   another manner are another sound: kept together, "Correct." said kindly would go on being
+   said kindly after the administrator had made the test strict. */
+function cloudKey(text, voice, test){
+  return '/__tts__/v3/' + voice + '/' + rate + '/' + (test && test.manner ? test.manner + '/' : '') + ttsHash(text);
+}
+
+/* `test`: a line of the spoken test (aloudVoice), said in the OpenAI voice whether or not the
+   natural voice is on — that switch is for a card's word and sentence only. In the reader's
+   voice if they have chosen one, otherwise the console's default. `test.once` is a line written
+   for this moment, which will never be asked for again and is not kept. `test.live()` is false
+   once the test has moved past the line, or ended: its sound can still be on its way, and
+   arriving late it would talk over the next one, or to an empty room. */
 async function speakCloud(text, btn, done, test){
-  const voice = test ? (aiVoice || (GATEWAY && GATEWAY.tts && GATEWAY.tts.voice) || 'cedar') : aiVoice;
+  const voice = test ? test.voice : aiVoice;
   /* once only: a failed word is cleared and then read by the device, and both say they ended */
   if(done){ const d = done; let said = false; done = ()=>{ if(!said){ said = true; d(); } }; }
   /* The server says no to the same shapes; asking anyway would spend a request
@@ -2860,23 +2876,23 @@ async function speakCloud(text, btn, done, test){
     play();
     await aiAudio.play();
   };
-  const key = '/__tts__/v3/' + voice + '/' + rate + '/' + ttsHash(text);
+  const key = cloudKey(text, voice, test), past = ()=> current !== btn || !!(test && !test.live());
   let heard = false;
   try{
     const hit = await cloudHit(key, rate);
     if(hit){
-      if(current !== btn){ clearTimeout(timer); return; }
+      if(past()){ clearTimeout(timer); return; }
       await playUrl(hit.url, hit.playRate); return;
     }
-    const r = await cloudAsk(text, voice, rate, test);
-    if(current !== btn){ clearTimeout(timer); try{ r.body && r.body.cancel(); }catch(e){} return; }
+    const r = (test && await aloudTake(key)) || await cloudAsk(text, voice, rate, test);
+    if(past()){ clearTimeout(timer); try{ r.body && r.body.cancel(); }catch(e){} return; }
     const type = (r.headers.get('Content-Type') || 'audio/mpeg').split(';')[0];
     if(type === 'audio/pcm' && ctx && r.body){
       stopAudioOnly();
       const wavBytes = await aiStream(r, ctx, ()=>{ heard = true; if(current === btn) play(); });
       if(!wavBytes) return;                       // stopped by another tap
       /* Made at the reader's speed, so it is kept marked to play as it is. */
-      await cloudKeep(key, wavBytes, 'audio/wav', 1);
+      if(!(test && test.once)) await cloudKeep(key, wavBytes, 'audio/wav', 1);
       clear();
       return;
     }
@@ -2885,8 +2901,8 @@ async function speakCloud(text, btn, done, test){
       const pcm = new Uint8Array(await r.arrayBuffer());
       const hz = parseInt((/rate=(\d+)/.exec(r.headers.get('Content-Type') || '') || [])[1], 10) || 24000;
       const wav = pcmWav(pcm, hz);
-      await cloudKeep(key, wav, 'audio/wav', 1);
-      if(current !== btn){ clearTimeout(timer); return; }
+      if(!(test && test.once)) await cloudKeep(key, wav, 'audio/wav', 1);
+      if(past()){ clearTimeout(timer); return; }
       await playUrl(URL.createObjectURL(new Blob([wav], {type:'audio/wav'})), 1);
       return;
     }
@@ -2894,12 +2910,13 @@ async function speakCloud(text, btn, done, test){
        slowed here. The type comes from the server, not from here: a WAV labelled MP3 is a
        gamble on the browser sniffing it, and Safari is the one that may not. */
     const bytes = await r.arrayBuffer();
-    await cloudKeep(key, bytes, type, rate);
-    if(current !== btn){ clearTimeout(timer); return; }
+    if(!(test && test.once)) await cloudKeep(key, bytes, type, rate);
+    if(past()){ clearTimeout(timer); return; }
     await playUrl(URL.createObjectURL(new Blob([bytes], {type})), rate);
   }catch(e){
     /* not clear(): that says the line is over, and the device may be about to read it */
-    unmark(); if(current===btn) current = null;
+    unmark(); if(test && !test.live()) return;
+    if(current===btn) current = null;
     /* Once a word has started in the voice, the device saying it again from the top would be
        stranger than the voice stopping short. Before that, the device reads it. */
     if(!heard && !(e && e.heard)) speakOS(text, btn, done);
@@ -3911,12 +3928,19 @@ function fcDone(){
    A third way of being asked: the booklet asks about up to eight of the ticked words, out loud,
    the reader holds a button and answers in their own words, and each word gets a mark.
 
-   Who does what (December 2026). The booklet says every line — each question, the hint, the
-   answer — from fixed text, in the reading voice the cards use, and decides the order, the
-   hint and the end. One thing it cannot do is understand an answer in the reader's own words,
-   so each answer goes to the speak function (supabase/functions/speak/aloud.ts), which writes
-   it down and asks a text model one closed question: right, half, wrong, or the reader asking
-   for help, to hear it again, or something else. The model never speaks to the reader.
+   Who does what (December 2026). Each question, the hint and the answer are the booklet's own
+   text, word for word, and the booklet decides the order, the hint and the end. One thing it
+   cannot do is understand an answer in the reader's own words, so each answer goes to the speak
+   function (supabase/functions/speak/aloud.ts), which writes it down and asks a text model one
+   closed question: right, half, wrong, or the reader asking for help, to hear it again, or
+   something else.
+
+   Around those fixed lines it has things to say. With only the fixed ones the voice was natural
+   and the test was a machine: "That's right." eight times over, no hello, and somebody who said
+   something was told to say what the word means. So each turn opens with a few words from
+   AL_SAYS, never the same twice running, and some turns add a line written for that moment
+   (speak/lines.ts): hello, what was good about an answer, a way to remember a missed word, a
+   reply to a remark, goodbye. None of it decides anything, and a line that is late is not said.
 
    It replaced a live examiner, OpenAI's Realtime voice holding the conversation itself over
    WebRTC. Each fix to it took a decision back — which question, which hint, when to mark, when
@@ -3924,8 +3948,7 @@ function fcDone(){
    front of the reader: asked for a hint, it said "Got it, let me think about a helpful hint for
    the meaning" and stopped. Three designs were mocked: this one, the live voice with every line
    scripted, and a test prepared in advance with four choices. The reader chose this one. What it
-   gives up: no conversation ("is it like soup?" gets "say what it means, or ask for a hint"),
-   and the voice cannot be interrupted.
+   gives up: the voice cannot be interrupted, and a reply to a remark takes a few seconds.
 
    No swipe. In the deck a swipe is the reader's verdict, Know or Again; here the verdict is the
    judge's, and the same gesture meaning something else would be a trap. */
@@ -3935,8 +3958,8 @@ const ALOUD_CAP = 15 * 60 * 1000;   /* a test that runs this long is ended, what
 const AOK = 'vocab-aloud-ok';   /* the notice is read once per device */
 let A = null;                   /* the test, or null */
 /* Seam for the suite, as testSession is for the voice. Tests lend {say(text), answer(card,
-   kind)}: say resolves when a line would have finished, answer with what the gateway would
-   send. So the test runs without a key, a microphone or a network. Production never sets it. */
+   kind), line(about)}: say resolves when a line would have finished, answer with what the
+   gateway would send, line with a line of the test's own (left out, it has none). So it runs without a key, a microphone or a network. Production never sets it. */
 let testAloud = null;
 
 /* Offered only where it can work: the gateway says tests are on and both of the providers an
@@ -3959,6 +3982,7 @@ function aloudStart(chosen){
   fcInk = only ? only.ink : inks.length === 1 ? inks[0] : 'var(--ink-1)';
   fcEl.style.setProperty('--c', fcInk);
   A = {words, at:0, marks:{}, why:{}, said:'', you:'', note:'', state:'starting', line:'',
+       q:'', shown:false, turn:null, pick:{}, lead:'', hers:[], bye:null, leaving:false,
        hint:false, pic:null, hold:false, waiting:false, timer:null, cap:null, ended:false,
        mic:null, rec:null, meter:null, pressed:null, shortT:null, short:false, field: only ? only.name : ''};
   let seen = false; try{ seen = localStorage.getItem(AOK) === '1'; }catch(e){}
@@ -3996,6 +4020,7 @@ async function aloudBegin(){
   try{ localStorage.setItem(AOK, '1'); }catch(e){}
   const a = A;
   aiAudioCtx();
+  aloudHello(a);
   if(TTS && !testAloud){ try{ speechSynthesis.speak(new SpeechSynthesisUtterance('')); }catch(e){} }
   fcBody.classList.add('answering');
   a.state = 'starting'; aloudPaint();
@@ -4071,62 +4096,217 @@ function aloudHintPic(x){
   return picOf(x.i);
 }
 
-/* One line, said by the booklet. The screen shows it as it is said; `then` runs once it has been
-   said, and once only, and not after the test has ended. A line the voice never finishes does
-   not hold the test: after long enough for it to have been said slowly, the reader gets their
-   turn anyway — and if its real end then arrives, during a later line, it is ignored. A new
-   line can only start on the reader's turn, so ending each line once is all that keeps two
-   lines from handing over the turn between them. */
-let AL_LINE_MS = 2500, AL_CHAR_MS = 110;   /* let: tests shorten them */
-function aloudSay(a, text, then){
-  a.said = text; a.state = 'speaking';
-  text = text.split(AL_GAP).join('blank');     /* the screen draws the gap; the voice says it */
+/* The first words of a turn, in each manner. Several of each, because one "That's right." said
+   eight times was what made the voice a machine. Fixed, so they are ready before they are
+   needed: they cover the second or two a line written for the moment takes to arrive. */
+const AL_SAYS = {
+  warm: {hello:['Hello, and welcome.','Hi, it’s good to have you here.'],
+    got:['Yes, that’s it.','Exactly right.','Lovely, yes.','That’s the one.','Yes, well done.'], hint:['Yes, you got there.','There it is.','Yes, that’s it now.'],
+    near:['Hmm, not quite.','Not this time, but stay with it.','Not quite, let me help.'], half:['You have part of it.','Nearly, there’s a bit more to it.'],
+    missed:['That’s all right, let me tell you.','This one’s slippery. Here it is.','No matter, here’s the answer.'], help:['Of course, here you go.','Happy to help.','Sure, try this.'],
+    again:['Of course.','Sure, once more.'], next:['Here’s your next one.','Let’s try another.','On to the next.','Ready for this one.'], last:['And this is the last one.']},
+  playful: {hello:['Well, hello.','Ah, there you are.'],
+    got:['Oh, very good.','Bingo.','Look at you.','Well, well. Yes.','Nailed it.'], hint:['Ha, there you go.','A little nudge and off you went.','Yes! I’ll pretend I didn’t help.'],
+    near:['Ooh, no.','Nice try, but no.','Bold. Wrong, but bold.'], half:['Ooh, half of it.','You’re on to something, but not all of it.'],
+    missed:['This one wins. Here’s the answer.','Sneaky word, that. Here it is.','All right, I’ll spill it.'], help:['Go on then, one clue.','Psst, try this.','All right, a nudge.'],
+    again:['Rewinding.','Once more, with feeling.'], next:['Right, next victim.','Ooh, I like this one.','Here comes another.','Next.'], last:['Last one. Make it count.']},
+  strict: {hello:['Good day.','Right. We begin.'],
+    got:['Correct.','Quite right.','Yes. Precisely.','Good.'], hint:['Correct, with assistance.','Yes. Eventually.','Correct, at the second attempt.'],
+    near:['No.','That is not it.','Incorrect. Consider this.'], half:['Incomplete.','Partly. I need the rest.'],
+    missed:['The answer, then.','Not this time. Listen carefully.','You will want to remember this.'], help:['Very well. One hint.','If you must.','Listen closely.'],
+    again:['Once more.','I’ll repeat it.'], next:['Next.','The next word.','Moving on.','Continue.'], last:['The final word.']}};
+const alTurns = {};
+function aloudManner(){
+  const m = GATEWAY && GATEWAY.tts && GATEWAY.tts.manner;
+  return Object.hasOwn(AL_SAYS, m || '') ? m : 'warm';
+}
+function aloudPick(k){
+  const m = aloudManner(), l = AL_SAYS[m][k], id = m + k;
+  alTurns[id] = id in alTurns ? (alTurns[id] + 1) % l.length : Math.floor(Math.random() * l.length);
+  return l[alTurns[id]];
+}
+
+/* Who says a line: the voice, the manner it is said in, and whether it is worth keeping. */
+function aloudVoice(a, once, live){
+  const t = GATEWAY && GATEWAY.tts || {};
+  return {voice: aiVoice || t.voice || 'cedar', manner: t.manner || '', once: !!once, live: live || (()=>true)};
+}
+/* the screen draws the gap; the voice says it */
+const aloudSpoken = t => t.split(AL_GAP).join('blank');
+
+/* Lines made before they are said. OpenAI takes a second or two over each, and a reader who
+   waits that long after every answer is not in a conversation. Nearly all a word can lead to is
+   known when it comes up, so it is made while the reader thinks, three at a time and the
+   likeliest first. It costs some lines never said; a fixed one is kept for next time, so after a
+   few tests there is little left to make. */
+const aloudMade = new Map();
+let aloudQueue = [], aloudMaking = 0;
+function aloudWarm(a, text, once){
+  if(!text || (testAloud && testAloud.say)) return;
+  const t = aloudSpoken(text), o = aloudVoice(a, once), key = cloudKey(t, o.voice, o);
+  if(aloudMade.has(key) || aloudQueue.some(j=>j.key === key)) return;
+  aloudQueue[once ? 'unshift' : 'push']({key, text: t, o});
+  aloudMakeNext();
+}
+function aloudMakeNext(){
+  while(aloudMaking < 3 && aloudQueue.length){
+    const j = aloudQueue.shift(), p = aloudMake(j), drop = ()=>{ if(aloudMade.get(j.key) === p) aloudMade.delete(j.key); };
+    aloudMade.set(j.key, p); aloudMaking++;
+    /* one already kept, or one that failed, is asked for again when it is needed */
+    p.then(r=> r ? r.whole : drop()).catch(drop).then(()=>{ aloudMaking--; aloudMakeNext(); });
+  }
+}
+/* A reply from the gateway that more than one reader can start from the beginning of, while it
+   is still arriving: the voice joins a line half made instead of asking for it twice. */
+async function aloudMake(j){
+  if(!j.o.once && await cloudHas(j.key)) return null;
+  const r = await cloudAsk(j.text, j.o.voice, rate, j.o), type = r.headers.get('Content-Type') || '';
+  if(!type.startsWith('audio/pcm') || !r.body){
+    const buf = await r.arrayBuffer();
+    return {headers: r.headers, body: null, arrayBuffer: async ()=> buf.slice(0), whole: Promise.resolve()};
+  }
+  const parts = [], rd = r.body.getReader(); let over = false, err = null, wake = [];
+  const tell = ()=> wake.splice(0).forEach(f=>f());
+  const whole = (async ()=>{
+    try{ for(;;){ const {value, done} = await rd.read(); if(done) break; parts.push(value); tell(); } }
+    catch(e){ err = e; throw e; }
+    finally{ over = true; tell(); }
+    if(!j.o.once) await cloudKeep(j.key, pcmWav(await joined(), parseInt((/rate=(\d+)/.exec(type) || [])[1], 10) || 24000), 'audio/wav', 1);
+  })();
+  whole.catch(()=>{});
+  const joined = async ()=> new Uint8Array(await new Blob(parts).arrayBuffer());
+  const body = {getReader(){ let i = 0; return {
+    async read(){ for(;;){ if(i < parts.length) return {value: parts[i++], done: false};
+      if(err) throw err; if(over) return {value: undefined, done: true};
+      await new Promise(f=>wake.push(f)); } },
+    cancel(){}}; }, cancel(){}};
+  return {headers: r.headers, body, whole, arrayBuffer: async ()=>{ await whole; return (await joined()).buffer; }};
+}
+function aloudTake(key){ return Promise.resolve(aloudMade.get(key)).catch(()=>null); }
+async function cloudHas(key){
+  try{ return !!await (await caches.open(TTS_STORE)).match(key); }catch(e){ return false; }
+}
+
+/* A line of the test's own, written by the gateway for this moment, or '' — which is not said:
+   none could be had, or it took too long.
+   `about` is what only the caller knows; the rest is the word on screen and how the test stands. */
+function aloudOwn(a, kind, about){
+  const x = a.words[a.at], n = m=> a.words.filter(x=>a.marks[x.w] === m).length;
+  const b = {kind, card:{w: x.w, d: x.d || ''}, ask: aloudKind(a.words, a.at), heard: a.you, said: a.hers,
+             count: a.words.length, got: n('got'), hint: n('hint'), missed: n('missed'), field: a.field, ...about};
+  let late = false;
+  const got = (async ()=>{
+    const t = testAloud ? (testAloud.line ? await testAloud.line(b) : '') : await aloudLinePost(b);
+    if(t && !late) aloudWarm(a, t, true);
+    return t || '';
+  })().catch(()=>'');
+  return Promise.race([got, new Promise(r=>setTimeout(()=>{ late = true; r(''); }, AL_OWN_MS))]);
+}
+async function aloudLinePost(b){
+  const session = await cloudSession();
+  if(!session) return '';
+  const r = await fetch(FN_BASE + '/functions/v1/speak/aloud/line', {
+    method:'POST', headers:{Authorization:'Bearer ' + session.access_token, 'Content-Type':'application/json'}, body: JSON.stringify(b)});
+  return r.ok ? String((await r.json()).text || '') : '';
+}
+
+/* One line, said. Resolves once it has been, and once only. A line the voice never finishes does
+   not hold the test: after long enough for it to have been said slowly, the test goes on, and if
+   its real end then arrives during a later line it is ignored. */
+let AL_LINE_MS = 9000, AL_CHAR_MS = 110;   /* let: tests shorten them */
+let AL_OWN_MS = 5000;                      /* how long a line of its own is waited for */
+function aloudLine(a, text, once){
+  const t = aloudSpoken(text);
+  return new Promise(ok=>{
+    let over = false;
+    const end = ()=>{ if(over) return; over = true; clearTimeout(guard); ok(); };
+    const guard = setTimeout(end, AL_LINE_MS + t.length * AL_CHAR_MS);
+    if(testAloud && testAloud.say){ Promise.resolve(testAloud.say(t)).then(end, end); return; }
+    /* not speak(): with no button, its "a second tap stops it" would take this for a second tap.
+       Always the OpenAI voice, never cloudOn(): see speakCloud. The device reads a line only
+       when the voice cannot be reached. */
+    stopSpeech(); current = null;
+    speakCloud(t, null, end, aloudVoice(a, once, ()=> !over && A === a && !a.ended));
+  });
+}
+
+/* A turn: its lines one after another, each on the screen as it is said. A line may be a promise
+   of one still being written. `then` runs once all of it has been said, and not after the test has
+   ended or another turn has begun. The question is not one of the lines on the screen: it has a
+   place of its own there (aloudPaint), from the moment it is first said until the word is marked.
+   It used to be one, and the hint or a reply was written where it had been, so a reader with
+   something to say lost what they were being asked. */
+async function aloudTell(a, steps, then){
+  const mine = a.turn = {}, live = ()=> A === a && !a.ended && a.turn === mine, told = [];
+  a.said = ''; a.state = a.leaving ? 'marked' : typeof steps[0] === 'string' ? 'speaking' : 'thinking';
   aloudPaint();
-  let over = false;
-  const done = ()=>{
-    if(over) return; over = true; clearTimeout(guard);
-    if(A !== a || a.ended) return;
-    (then || (()=>{ a.state = 'listening'; }))();
-    aloudPaint();
-  };
-  const guard = setTimeout(done, AL_LINE_MS + text.length * AL_CHAR_MS);
-  if(testAloud && testAloud.say){ Promise.resolve(testAloud.say(text)).then(done, done); return; }
-  /* not speak(): with no button, its "a second tap stops it" would take this for a second tap.
-     Always the OpenAI voice, never cloudOn(): see speakCloud. The device reads a line only
-     when the voice cannot be reached. */
-  stopSpeech(); current = null;
-  speakCloud(text, null, done, true);
+  for(const s of steps){
+    const own = typeof s !== 'string';
+    const t = await s;
+    if(!live()) return;
+    if(!t) continue;
+    if(t === a.q){ if(!a.shown) a.said = ''; a.shown = true; }
+    else{ a.said = a.said ? a.said + ' ' + t : t; told.push(t); }
+    a.state = 'speaking'; aloudPaint();
+    await aloudLine(a, t, own);
+    if(!live()) return;
+  }
+  /* so the next line written does not begin the way this one did */
+  if(told.length) a.hers = [...a.hers, told.join(' ')].slice(-4);
+  (then || (()=>{ a.state = 'listening'; }))();
+  aloudPaint();
 }
 
-/* A word begins: its question, said. */
+/* Hello. Asked for as soon as the test is agreed to, so most of it is made while the microphone
+   is being allowed. */
+function aloudHello(a){
+  const h = new Date().getHours();
+  a.hi = aloudPick('hello'); aloudWarm(a, a.hi);
+  a.hello = aloudOwn(a, 'hello', {opener: a.hi, day: h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'});
+}
+
+/* A word begins: its question, said. Everything it can lead to is made while it is answered. */
 function aloudAsk(a){
-  const x = a.words[a.at];
-  Object.assign(a, {hint:false, pic:null, you:'', note:'', hold:false, waiting:false});
-  a.line = aloudQuestion(x, aloudKind(a.words, a.at));
-  aloudSay(a, a.line);
+  const i = a.at, x = a.words[i], kind = aloudKind(a.words, i), next = a.words[i + 1];
+  Object.assign(a, {hint:false, pic:null, you:'', note:'', hold:false, waiting:false, shown:false});
+  a.q = a.line = aloudQuestion(x, kind);
+  const open = i ? [a.lead] : [a.hi, a.hello], p = a.pick = {};
+  for(const k of ['got','near','hint','help','missed','half','again']) p[k] = aloudPick(k);
+  a.lead = next ? aloudPick(i + 2 === a.words.length ? 'last' : 'next') : '';
+  [a.q, p.got, aloudHint(a.words, i), p.near, p.help, p.hint, p.missed, aloudAnswer(x, kind), a.lead,
+   next && aloudQuestion(next, aloudKind(a.words, i + 1)), p.half, p.again].forEach(t=>aloudWarm(a, t));
+  aloudTell(a, [...open.filter(Boolean), a.q]);
 }
 
-/* The hint, said, once a word. `lead` is what comes before it: "Not quite." after an answer,
-   nothing when the reader asked. The card's picture comes with it. */
+/* The hint, said, once a word. `lead` is how it comes: after an answer that was not right (near,
+   half) or because the reader asked (help). The card's picture comes with it. After a wrong
+   answer nothing is added to it: a line written by a model that is not told the answer made one
+   up, and "you're thinking in the right area" to somebody who was not is worse than nothing. */
 function aloudGiveHint(a, lead){
   const x = a.words[a.at];
   a.hint = true;
   const p = aloudHintPic(x);
   a.pic = p ? {w: x.w, src: p.src, kind: aloudKind(a.words, a.at)} : null;
-  a.line = (lead ? lead + ' ' : '') + aloudHint(a.words, a.at);
-  aloudSay(a, a.line);
+  a.line = aloudHint(a.words, a.at);
+  aloudTell(a, [a.pick[lead], a.line]);
+}
+/* What is being answered, said again: the question, or the hint once it has been given. */
+function aloudRepeat(a){
+  aloudTell(a, [a.pick.again, a.line], ()=>{ a.said = a.hint ? a.line : ''; a.state = 'listening'; });
 }
 
-/* A verdict on the word on screen. What is said is the booklet's: the judge's reason goes on the
-   card, in writing, and is never spoken, so nothing the model writes reaches the reader's ears.
-   The next word waits until the line has been said, then for the moment with the card. */
+/* A verdict on the word on screen. The judge's reason goes on the card, in writing, and is never
+   spoken. The next word waits until the turn has been said, then for the moment with the card. */
 function aloudMark(a, res, why){
-  const x = a.words[a.at], kind = aloudKind(a.words, a.at);
+  const x = a.words[a.at], p = a.pick;
   a.marks[x.w] = res; a.why[x.w] = String(why || '').slice(0, 300);
   a.state = 'marked'; a.pic = null;
-  const line = res === 'got' ? 'That’s right.' : res === 'hint' ? 'Right, with the hint.' : aloudAnswer(x, kind);
-  a.line = line;
-  aloudSay(a, line, ()=>{
+  const steps = res === 'missed'
+    ? [p.missed, aloudAnswer(x, aloudKind(a.words, a.at)), aloudOwn(a, 'missed')]
+    : [res === 'hint' ? p.hint : p.got, aloudOwn(a, 'right', {opener: res === 'hint' ? p.hint : p.got, hinted: res === 'hint'})];
+  /* written while the last card is up, or there is a silence before it */
+  if(a.at + 1 === a.words.length) a.bye = aloudOwn(a, 'bye');
+  aloudTell(a, steps, ()=>{
     a.state = 'marked';
     if(a.hold) return;
     a.waiting = true;
@@ -4134,23 +4314,24 @@ function aloudMark(a, res, why){
   });
 }
 
-/* What came back for an answer. Every outcome is said in the booklet's words. Before the hint, an
-   answer not right gets the hint; after it, the word is missed. Asked for help, the same. */
+/* What came back for an answer. Before the hint, an answer not right gets the hint; after it,
+   the word is missed. Asked for help, the same. */
 function aloudVerdict(a, r){
   if(A !== a || a.ended || a.state !== 'thinking') return;
   a.you = String(r.heard || '').trim();
-  const v = r.verdict, x = a.words[a.at];
+  const v = r.verdict;
   if(v === 'nothing'){
     a.state = 'listening'; a.note = 'I did not catch anything. Hold the button while you speak.';
     return aloudPaint();
   }
   if(v === 'right') return aloudMark(a, a.hint ? 'hint' : 'got', r.why);
-  if(v === 'half' || v === 'wrong') return a.hint ? aloudMark(a, 'missed', r.why) : aloudGiveHint(a, 'Not quite.');
-  if(v === 'help') return a.hint ? aloudMark(a, 'missed', '') : aloudGiveHint(a, '');
-  if(v === 'repeat') return aloudSay(a, a.line);
-  /* "other": anything that is not an answer. One fixed line back to the word, never a reply. */
-  return aloudSay(a, aloudKind(a.words, a.at) === 'name'
-    ? 'Say which word it is, or ask for a hint.' : 'Say what it means, or ask for a hint.');
+  if(v === 'half' || v === 'wrong') return a.hint ? aloudMark(a, 'missed', r.why) : aloudGiveHint(a, v === 'half' ? 'half' : 'near');
+  if(v === 'help') return a.hint ? aloudMark(a, 'missed', '') : aloudGiveHint(a, 'help');
+  if(v === 'repeat') return aloudRepeat(a);
+  /* "other": anything that is not an answer gets a reply, then what they were answering, again.
+     With no reply to be had, one fixed line sends them back to it. */
+  const back = `Say ${aloudKind(a.words, a.at) === 'name' ? 'which word it is' : 'what it means'}, or ${a.hint ? 'say you do not know' : 'ask for a hint'}.`;
+  return aloudTell(a, [aloudOwn(a, 'aside').then(t=> t || back), a.line]);
 }
 
 /* One answer to the gateway: the recording, the card's word and meaning, and which question. */
@@ -4278,18 +4459,22 @@ function aloudMeterStop(a){
   a.meter = null;
 }
 
-/* Move on: the next word, or on the last one the results. */
+/* Move on: the next word, or on the last one goodbye and the results. Finish here is still at
+   once, goodbye or not: someone leaving wants to leave. */
 function aloudNext(){
   const a = A;
-  if(!a || a.ended || a.state !== 'marked') return;
-  clearTimeout(a.timer);
-  if(a.at + 1 >= a.words.length) return aloudFinish('done');
+  if(!a || a.ended || a.leaving || a.state !== 'marked') return;
+  clearTimeout(a.timer); a.waiting = false;
+  if(a.at + 1 >= a.words.length){
+    a.leaving = true; a.you = '';
+    return aloudTell(a, [a.bye], ()=>aloudFinish('done'));
+  }
   a.at++;
   aloudAsk(a);
 }
 function aloudHold(){
   const a = A;
-  if(!a || a.ended || !a.marks[a.words[a.at].w]) return;
+  if(!a || a.ended || a.leaving || !a.marks[a.words[a.at].w]) return;
   a.hold = true; a.waiting = false; clearTimeout(a.timer);
   aloudPaint();
 }
@@ -4302,6 +4487,7 @@ function aloudHangUp(a){
   if(a.pressed){ clearTimeout(a.pressed.cap); if(a.pressed.rec) try{ a.pressed.rec.onstop = null; a.pressed.rec.stop(); }catch(e){} a.pressed = null; }
   aloudKeys(false);
   stopSpeech(); current = null;
+  aloudMade.clear(); aloudQueue = [];
   if(a.mic){ a.mic.getTracks().forEach(t=>t.stop()); a.mic = null; }
 }
 /* Gone entirely: closing the deck, or going back to the fields. */
@@ -4354,15 +4540,18 @@ function aloudPaint(){
          ${ex ? `<p class="ex">${ex}</p>` : ''}</div>
      </article></div>` : '';
 
-  const move = !marked ? '' : a.hold
+  const move = !marked || a.leaving ? '' : a.hold
     ? `<div class="al-move"><span class="al-movenote">Staying on this card</span>
          <button class="fc-know" data-al="next"${a.state === 'marked' ? '' : ' disabled'}>${last ? 'See how it went' : 'Next word'}</button></div>`
     : `<div class="al-move"><span class="al-movenote">${last ? 'Nearly done' : 'Next word in a moment'}</span>
          ${a.waiting ? `<span class="al-wait" aria-hidden="true"><i style="animation-duration:${aloudPause}ms"></i></span>` : '<span class="al-wait" aria-hidden="true"></span>'}
          <button class="al-hold" data-al="hold">Stay on this card</button></div>`;
 
+  /* The question, while it is open. What is said besides it goes underneath, smaller. */
+  const q = a.shown && !marked ? a.q : '';
   fcBody.innerHTML =
-    `<div class="al-talk">
+    `<div class="al-talk${q ? ' has-q' : ''}">
+       ${q ? `<p class="al-q">${esc(q)}</p>` : ''}
        ${a.you ? `<p class="al-you"><b>You</b>${esc(a.you)}</p>` : ''}
        ${state}
        ${a.said ? `<p class="al-said">${esc(a.said).split(AL_GAP).join('<span class="al-gap" role="img" aria-label="blank"></span>')}</p>` : ''}
@@ -4562,8 +4751,8 @@ function aloudAct(b){
     case 'back':   aloudStop(); return fcPickScreen();
     case 'hold':   return aloudHold();
     /* The three asks need no AI: the booklet knows what each one means. */
-    case 'repeat': if(A && A.state === 'listening'){ A.note = ''; aloudSay(A, A.line); } return;
-    case 'hint':   if(A && A.state === 'listening' && !A.hint){ A.note = ''; A.you = ''; aloudGiveHint(A, ''); } return;
+    case 'repeat': if(A && A.state === 'listening'){ A.note = ''; aloudRepeat(A); } return;
+    case 'hint':   if(A && A.state === 'listening' && !A.hint){ A.note = ''; A.you = ''; aloudGiveHint(A, 'help'); } return;
     case 'tell':   if(A && A.state === 'listening'){ A.note = ''; A.you = ''; aloudMark(A, 'missed', ''); } return;
     case 'next':   return aloudNext();
     case 'finish': return aloudFinish('early');
