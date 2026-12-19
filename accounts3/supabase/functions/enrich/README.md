@@ -61,7 +61,7 @@ curl -s "$FN/admin/config" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: a
 
 `adapter` selects the request shape, not the company: `openai` covers OpenAI, Groq, DeepSeek,
 OpenRouter, vLLM and LM Studio; `anthropic` is the one other that writes words. `elevenlabs` can
-hold the voice and nothing else; `simli` and `anam` make video calls. Omit `api_key` to
+hold the voice and nothing else; `simli`, `anam` and `tavus` make video calls. Omit `api_key` to
 keep the key already stored, and omit `id` to create a row rather than edit one.
 
 | Route | Body | What it does |

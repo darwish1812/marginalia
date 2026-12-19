@@ -1606,6 +1606,35 @@ call with a voice model, and that design is gone. The entries it made wrong are 
     with their voices, and all three manners. **Not verified:** a real phone; anybody talking over
     her; the other seven faces and *Playful* as they look and sound; a call of five or eight
     words; and what a call costs.
+- **Or by Tavus (December 2026).** A third choice, kept beside the other two until the
+  administrator settles on one. Tried on a page of its own first, they found it better than Simli
+  and not as good as Anam. It is the same kind of call as Anam's, so it has no rules of its own:
+  `tavus.js` makes Tavus answer to the names `anam.js` already uses, and the instructions, the two
+  tools and the notes are the same ones, less the tags that only Anam's voices know.
+  - *The adapter was chosen over a second `anam.js`.* What keeps it a test is two hundred lines in
+    which every "once" was a fault in a real call, and two copies of that would drift. The cost is
+    that a file called `anam.js` now runs both, and that Tavus is bent to fit Anam's way of
+    sending words.
+  - *The order things are sent in is where it went wrong.* Tavus sends the mark a moment before the
+    words that go with it. Answered at once, the booklet told her to react when she already had,
+    and in the first real call she said "That is exactly right" twice. The answer to a tool is now
+    held for 150 ms. It also sends all she is going to say as she begins, so her turn is taken to
+    end when the sound does.
+  - *Tavus keeps the instructions in its account, as a character.* The gateway looks for it by a
+    name that has a mark of its contents in it, and makes it if it is not there. Nothing is stored
+    on our side, and a change to the instructions reaches the next call. The cost is one more
+    request before each call, and an old character left behind at each change.
+  - *It costs the reader more privacy than Anam does, and they are told.* We ask for no recording,
+    but the whole of what was said in a real call was found kept in writing in the Tavus account,
+    and no setting for that was found in its documentation. The notice says so.
+  - *Nobody is let in but the administrator,* for Anam's reason. The rule is now that only the
+    booklet's own call can be opened to everyone, so a company added later is shut until somebody
+    decides otherwise.
+  - *What was seen working:* on the page of its own, a whole call of three words with the real Tavus
+    and recorded answers, in 1:37. **Not verified:** the real Tavus from the booklet or the console,
+    through the gateway; whether she still says a thing twice; that leaving the room ends the call
+    within five seconds, as Tavus was asked; a real phone; and the cost. The free plan has 25
+    minutes a month and puts Tavus's name on the picture.
 
 - **The browser talks to OpenAI directly, over WebRTC.** *Replaced: no call; each answer is a recording sent to `speak`.* Audio both ways through an Edge
   Function would be a long-lived relay the platform is not built for. Instead `speak`'s
@@ -1838,7 +1867,8 @@ role, which exists only inside an Edge Function:
 worked. No policies, same reasoning. `aloud.sql` gives it a `kind`, `read` or `aloud`, so the
 day's spoken tests can be counted apart from words read out; `video-call.sql` adds `line`, a
 line the test wrote for itself, and `face`, a video call begun (`voice` says whose, and starts
-with *Anam* when Anam runs it). `anam-call.sql` adds no kind, only settings.
+with *Anam* or *Tavus* when one of them runs it). `anam-call.sql` and `tavus-call.sql` add no kind, only
+settings.
 
 **Edge functions.** Three, each deployed separately:
 
@@ -1850,7 +1880,7 @@ with *Anam* when Anam runs it). `anam-call.sql` adds no kind, only settings.
 | | `POST /aloud/answer` — one spoken answer, written down and judged against its card | any reader |
 | | `POST /aloud/line` — one line of talk for a spoken test, in its manner; empty when there is none to be had | any reader |
 | | `POST /aloud/face` — a pass for one video call the booklet runs | any reader; an administrator's test call while it is off |
-| | `POST /aloud/call` — a pass for one Anam runs, and what its person is told of each word | administrators, until there is a limit on minutes |
+| | `POST /aloud/call` — a pass for one Anam or Tavus runs, and what its person is told of each word | administrators, until there is a limit on minutes |
 | | `POST /test` — the same as `POST /`, and marks the voice tested | administrators |
 | `delete-account` | the one irreversible thing a reader can do to themselves | the reader |
 

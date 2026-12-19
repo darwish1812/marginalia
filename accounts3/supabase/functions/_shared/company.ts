@@ -24,37 +24,49 @@ export const hasFace = (name: unknown): name is string =>
   typeof name === 'string' && Object.hasOwn(FACES, name);
 export const faceOf = (cfg: any): string => (hasFace(cfg?.video_face) ? cfg.video_face : 'Anna');
 
-// Who runs the call: the booklet, with Simli's face and OpenAI's voice, or Anam's own person
-// (_shared/anam.ts). Before anam-call.sql there is no column, and it is the booklet.
-export const VIDEO_BY = ['booklet', 'anam'] as const;
-export const videoBy = (cfg: any): typeof VIDEO_BY[number] => (cfg?.video_by === 'anam' ? 'anam' : 'booklet');
+// Who runs the call: the booklet, with Simli's face and OpenAI's voice, or a person of Anam's
+// (_shared/anam.ts) or of Tavus's (_shared/tavus.ts). Before anam-call.sql there is no column, and
+// it is the booklet.
+export const VIDEO_BY = ['booklet', 'anam', 'tavus'] as const;
+export type VideoBy = typeof VIDEO_BY[number];
+export const videoBy = (cfg: any): VideoBy => ((VIDEO_BY as readonly string[]).includes(cfg?.video_by) ? cfg.video_by : 'booklet');
+// Each has its own provider, and its own mark that one call has worked.
+export const CALL_FROM: Record<VideoBy, { adapter: string; tested: string; key: string }> = {
+  booklet: { adapter: 'simli', tested: 'video_tested_at', key: 'a Simli key' },
+  anam: { adapter: 'anam', tested: 'anam_tested_at', key: 'an Anam key' },
+  tavus: { adapter: 'tavus', tested: 'tavus_tested_at', key: 'a Tavus key' },
+};
+// Nothing limits the minutes yet, so these are for the administrator alone. The booklet's call could
+// be opened to everyone before they were added; a company added later waits, like them, until
+// somebody says otherwise.
+const adminOnly = (by: VideoBy) => by !== 'booklet';
 
 // Off, only the administrator, or everyone.
 export const VIDEO_FOR = ['off', 'me', 'all'] as const;
 // Whether this person is offered the call. It needs a call that has worked once, for the reason
 // the voice and the words do: turned on untested, every reader is the test. Each way of running
-// it has its own such call, because one working says nothing about the other. And Anam's is for
-// the administrator alone, whatever the row says, until there is a limit on minutes.
+// it has its own such call, because one working says nothing about the others. And Anam's
+// and Tavus's are for the administrator alone, whatever the row says, until minutes are limited.
 export const videoFor = (cfg: any, admin: boolean): boolean => {
-  const anam = videoBy(cfg) === 'anam';
-  if (!(anam ? cfg?.anam_tested_at : cfg?.video_tested_at)) return false;
-  return cfg.video_for === 'all' ? admin || !anam : cfg.video_for === 'me' && admin;
+  const by = videoBy(cfg);
+  if (!cfg?.[CALL_FROM[by].tested]) return false;
+  return cfg.video_for === 'all' ? admin || !adminOnly(by) : cfg.video_for === 'me' && admin;
 };
 
 // What a change to who runs the call, or who may make one, comes to: refused, or allowed with a
 // key still to be looked for, and perhaps with fewer people let in. Asked of the settings as they
 // will be, because the two can change in one request or in two.
 export function videoChange(cfg: any, patch: Record<string, unknown>):
-  { refuse: { error: string; message: string } } | { key: typeof VIDEO_BY[number] | null; onlyMe: boolean } {
+  { refuse: { error: string; message: string } } | { key: VideoBy | null; onlyMe: boolean } {
   const next: any = { ...cfg, ...patch }, by = videoBy(next), live = (next.video_for ?? 'off') !== 'off';
   if (!patch.video_by && !live) return { key: null, onlyMe: false };
   // A video call is the spoken test with a face on it, and untested, every reader is the test.
-  if (!(by === 'anam' ? next.anam_tested_at : next.video_tested_at)) {
+  if (!next[CALL_FROM[by].tested]) {
     return { refuse: { error: 'untested', message: 'Make one call first. Turned on untested, every reader is the test.' } };
   }
-  // Anam is paid for by the minute and nothing limits the minutes yet. Asked for, Everyone is
-  // refused; choosing Anam while it was for everyone keeps the administrator's own calls.
-  const everyone = by === 'anam' && next.video_for === 'all';
+  // Asked for, Everyone is refused where only the administrator may call; choosing such a company
+  // while calls were for everyone keeps the administrator's own.
+  const everyone = adminOnly(by) && next.video_for === 'all';
   if (everyone && patch.video_for) return { refuse: { error: 'unlimited', message: 'Everyone waits for a limit on minutes.' } };
   return { key: by, onlyMe: everyone };
 }

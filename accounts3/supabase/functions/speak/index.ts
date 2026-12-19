@@ -27,9 +27,11 @@ import { audioName, cleanCard, hearForm, judgePrompt, KINDS, MAX_AUDIO, PER_DAY,
 import { LINES_PER_DAY, linePrompt, MANNER } from './lines.ts';
 import { facePass } from './face.ts';
 import { anamPass, notesFor, TRY_SECONDS } from './anam.ts';
+import { tavusPass } from './tavus.ts';
 import { modelCaller } from '../_shared/model.ts';
 import { FACES, faceOf, hasFace, mannerOf, videoBy, videoFor } from '../_shared/company.ts';
 import { anamFaceOf, anamLengthOf, anamVoiceOf, hasAnamFace, hasAnamVoice } from '../_shared/anam.ts';
+import { hasTavusFace, tavusFaceOf, tavusLengthOf } from '../_shared/tavus.ts';
 
 const APP_ID = 'marginalia';
 
@@ -544,30 +546,36 @@ Deno.serve(async (req) => {
   }
 
   // ---- POST /aloud/call -----------------------------------------------
-  // A pass for one video call run by Anam. The booklet sends the cards of the test and gets back,
-  // with the pass, what Anam's person is to be told about each when its turn comes: the wording is
-  // ours and stays here. The console's test call sends one card, the face and voice being looked
-  // at, and is over in a minute whatever happens to the page that made it.
+  // A pass for one video call run by Anam or by Tavus. The booklet sends the cards of the test and
+  // gets back, with the pass, what their person is to be told about each when its turn comes: the
+  // wording is ours and stays here. The console's test call sends one card, the face and voice
+  // being looked at, and is over in a minute whatever happens to the page that made it.
+  //
+  // Which of the two is the page's to say, as the face is: it has that company's script in its
+  // hand, and a pass from the other would be no use to it. One that has been changed since the page
+  // was opened is refused, and the test goes on with a voice. A page from before there were two
+  // says nothing, and means Anam.
   if (route === '/aloud/call' && req.method === 'POST') {
     if ((cfg as any)?.aloud_enabled !== true) return json({ error: 'spoken tests are off' }, 409);
     const body = await req.json().catch(() => null);
     const admin = await isAdmin(userId);
-    const trying = admin && body?.test === true;
-    if (!trying && !(videoBy(cfg) === 'anam' && videoFor(cfg, admin))) return json({ error: 'video calls are off' }, 409);
-    const length = trying ? { seconds: TRY_SECONDS, words: 1 } : anamLengthOf(cfg);
+    const trying = admin && body?.test === true, by = body?.by === 'tavus' ? 'tavus' : 'anam';
+    if (!trying && !(videoBy(cfg) === by && videoFor(cfg, admin))) return json({ error: 'video calls are off' }, 409);
+    const length = trying ? { seconds: TRY_SECONDS, words: 1 } : by === 'tavus' ? tavusLengthOf(cfg) : anamLengthOf(cfg);
     const made = notesFor(body?.cards, length.words);
     if ('error' in made) return json({ error: made.error }, 400);
-    const name = hasAnamFace(body?.face) ? body.face : anamFaceOf(cfg);
+    const name = by === 'tavus' ? (hasTavusFace(body?.face) ? body.face : tavusFaceOf(cfg)) : hasAnamFace(body?.face) ? body.face : anamFaceOf(cfg);
     const voice = trying && hasAnamVoice(body?.voice) ? body.voice : anamVoiceOf(cfg);
     const log = async (error: string | null) => {
       try {
-        await db.from('tts_log').insert({ app_id: APP_ID, subject: userId, chars: 0, voice: `Anam ${name}`, error, kind: 'face' });
+        await db.from('tts_log').insert({ app_id: APP_ID, subject: userId, chars: 0, voice: `${by === 'tavus' ? 'Tavus' : 'Anam'} ${name}`, error, kind: 'face' });
       } catch { /* logging must never fail the request */ }
     };
     try {
-      const anam = await callKey('anam');
-      if (!anam) throw new Error('there is no Anam key');
-      const pass = await anamPass(anam.endpoint, anam.key, { name, voice, manner: mannerOf(cfg), seconds: length.seconds, notes: made.notes });
+      const from = await callKey(by);
+      if (!from) throw new Error(`there is no ${by === 'tavus' ? 'Tavus' : 'Anam'} key`);
+      const who = { name, voice, manner: mannerOf(cfg), seconds: length.seconds, notes: made.notes };
+      const pass = await (by === 'tavus' ? tavusPass : anamPass)(from.endpoint, from.key, who);
       await log(null);
       return json({ pass, name, seconds: length.seconds, notes: made.notes });
     } catch (e) {
@@ -581,7 +589,7 @@ Deno.serve(async (req) => {
 });
 
 // The key of a company a video call is bought from, or null.
-async function callKey(adapter: 'simli' | 'anam'): Promise<{ endpoint: string; key: string } | null> {
+async function callKey(adapter: 'simli' | 'anam' | 'tavus'): Promise<{ endpoint: string; key: string } | null> {
   const { data: p } = await db.from('providers').select('id, endpoint').eq('adapter', adapter).order('id').limit(1).maybeSingle();
   if (!p) return null;
   const { data: s } = await db.from('provider_secrets').select('api_key').eq('provider_id', p.id).is('user_id', null).maybeSingle();

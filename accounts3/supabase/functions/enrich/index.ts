@@ -23,8 +23,9 @@ import {
 } from './pictures.ts';
 import { cleanLoose, MAX_FIELDS, MAX_LOOSE, parseSuggestion, shelve, suggestPrompt } from './suggest.ts';
 import { modelCaller } from '../_shared/model.ts';
-import { faceOf, hasFace, MANNERS, mannerOf, VIDEO_BY, VIDEO_FOR, videoBy, videoChange, videoFor } from '../_shared/company.ts';
+import { CALL_FROM, faceOf, hasFace, MANNERS, mannerOf, VIDEO_BY, VIDEO_FOR, videoBy, videoChange, videoFor } from '../_shared/company.ts';
 import { anamFaceOf, anamLengthOf, hasAnamFace, hasAnamLength, hasAnamVoice } from '../_shared/anam.ts';
+import { hasTavusFace, hasTavusLength, tavusFaceOf, tavusLengthOf } from '../_shared/tavus.ts';
 import { VOICES } from '../_shared/voices.ts';
 import { ELEVEN_VOICES, elevenVoiceFor, hasElevenVoice, testsProvider } from '../_shared/eleven.ts';
 
@@ -130,19 +131,17 @@ async function config() {
   return data;
 }
 
-// The company each way of running a video call is bought from.
-const CALL_FROM = { booklet: 'simli', anam: 'anam' } as const;
-// Whether there is a key for it. The key itself stays where it is; its last four say it exists.
+// Whether there is a key for a way of running a video call. The key itself stays where it is; its last four say it exists.
 async function callReady(by: keyof typeof CALL_FROM) {
-  const { data } = await db.from('providers').select('key_last4').eq('adapter', CALL_FROM[by]).order('id').limit(1).maybeSingle();
+  const { data } = await db.from('providers').select('key_last4').eq('adapter', CALL_FROM[by].adapter).order('id').limit(1).maybeSingle();
   return !!data?.key_last4;
 }
 // A key that has gone takes its own way of calling with it, untested again when it comes back, and
-// video calls go off if that was the way in use. The other way is left as it was.
+// video calls go off if that was the way in use. The others are left as they were.
 async function callGone(adapter: unknown) {
-  const by = adapter === 'simli' ? 'booklet' : adapter === 'anam' ? 'anam' : null;
+  const by = VIDEO_BY.find((b) => CALL_FROM[b].adapter === adapter);
   if (!by) return;
-  const patch: Record<string, unknown> = { [by === 'anam' ? 'anam_tested_at' : 'video_tested_at']: null };
+  const patch: Record<string, unknown> = { [CALL_FROM[by].tested]: null };
   if (videoBy(await config()) === by) patch.video_for = 'off';
   await db.from('app_config').update(patch).eq('app_id', APP_ID);
 }
@@ -340,13 +339,13 @@ Deno.serve(async (req) => {
       manner: mannerOf(cfg),
       // Whether the test may also be taken as a video call, by whom, and in which voice: the
       // face's, not the reader's, because a voice belongs to a face and does not to a booklet.
-      // Run by Anam it has no voice of ours to name, and how many words fit its minutes instead.
-      video: null as null | { name: string; by: 'booklet'; voice: string } | { name: string; by: 'anam'; words: number },
+      // Run by Anam or Tavus it has no voice of ours to name, and how many words fit its minutes instead.
+      video: null as null | { name: string; by: 'booklet'; voice: string } | { name: string; by: 'anam' | 'tavus'; words: number },
     };
     const by = videoBy(cfg);
     if (tts.aloud && videoFor(cfg, admin) && await callReady(by)) {
-      tts.video = by === 'anam'
-        ? { name: anamFaceOf(cfg), by, words: anamLengthOf(cfg).words }
+      tts.video = by === 'anam' ? { name: anamFaceOf(cfg), by, words: anamLengthOf(cfg).words }
+        : by === 'tavus' ? { name: tavusFaceOf(cfg), by, words: tavusLengthOf(cfg).words }
         : { name: faceOf(cfg), by, voice: VOICES.has((cfg as any).video_voice) ? (cfg as any).video_voice : 'marin' };
     }
     return json({
@@ -684,9 +683,9 @@ Deno.serve(async (req) => {
         const p = body.provider;
         const row = {
           name: String(p.name ?? 'provider'),
-          // 'simli' and 'anam' hold neither job: they are the two ways of making a video call, and
+          // 'simli', 'anam' and 'tavus' hold neither job: they are the ways of making a video call, and
           // are here because a key belongs with the other keys. 'elevenlabs' can hold the voice.
-          adapter: ['anthropic', 'simli', 'anam', 'elevenlabs'].includes(p.adapter) ? p.adapter : 'openai',
+          adapter: ['anthropic', 'simli', 'anam', 'tavus', 'elevenlabs'].includes(p.adapter) ? p.adapter : 'openai',
           endpoint: String(p.endpoint ?? ''),
           // ElevenLabs writes no words, and no model here is what keeps it from being given them.
           model: p.adapter === 'elevenlabs' ? '' : String(p.model ?? ''),
@@ -711,7 +710,7 @@ Deno.serve(async (req) => {
         // default, because most providers cannot do it and a wrong default here is
         // discovered by pressing play.
         const firstTranslate = await capability('translate');
-        if (!firstTranslate?.provider_id && !['simli', 'anam', 'elevenlabs'].includes(row.adapter)) {
+        if (!firstTranslate?.provider_id && !['simli', 'anam', 'tavus', 'elevenlabs'].includes(row.adapter)) {
           await db.from('app_capabilities')
             .update({ provider_id: p.id, updated_at: new Date().toISOString() })
             .eq('app_id', APP_ID).eq('job', 'translate');
@@ -745,6 +744,7 @@ Deno.serve(async (req) => {
           ['aloud_manner', (v: any) => MANNERS.includes(v)], ['video_for', (v: any) => VIDEO_FOR.includes(v)],
           ['eleven_voice', hasElevenVoice], ['video_face', hasFace], ['video_voice', (v: any) => VOICES.has(v)],
           ['video_by', (v: any) => VIDEO_BY.includes(v)], ['anam_face', hasAnamFace], ['anam_voice', hasAnamVoice], ['anam_length', hasAnamLength],
+          ['tavus_face', hasTavusFace], ['tavus_length', hasTavusLength],
         ] as [string, (v: any) => boolean][]) {
           if (!(k in c)) continue;
           if (!ok(c[k])) return json({ error: 'bad request', message: `${k} is not one this gateway knows` }, 400);
@@ -753,7 +753,7 @@ Deno.serve(async (req) => {
         if (patch.video_for || patch.video_by) {
           const now = videoChange(cfg, patch);
           if ('refuse' in now) return json(now.refuse, 400);
-          if (now.key && !(await callReady(now.key))) return json({ error: 'unconfigured', message: `Add ${now.key === 'anam' ? 'an Anam' : 'a Simli'} key under Providers first.` }, 400);
+          if (now.key && !(await callReady(now.key))) return json({ error: 'unconfigured', message: `Add ${CALL_FROM[now.key].key} under Providers first.` }, 400);
           if (now.onlyMe) patch.video_for = 'me';
         }
         // Said out loud when it fails. This write's error was dropped, so a setting whose column
@@ -774,8 +774,9 @@ Deno.serve(async (req) => {
       if (body.tts_tested) await db.from('app_config').update({ tts_tested_at: new Date().toISOString() }).eq('app_id', APP_ID);
 
       // The same for the face: the console has seen it speak.
-      if (body.video_tested || body.anam_tested) {
-        const { error } = await db.from('app_config').update({ [body.anam_tested ? 'anam_tested_at' : 'video_tested_at']: new Date().toISOString() }).eq('app_id', APP_ID);
+      const called = VIDEO_BY.find((b) => body[CALL_FROM[b].tested.replace(/_at$/, '')]);
+      if (called) {
+        const { error } = await db.from('app_config').update({ [CALL_FROM[called].tested]: new Date().toISOString() }).eq('app_id', APP_ID);
         if (error) return json({ error: 'not saved', message: error.message }, 500);
       }
 

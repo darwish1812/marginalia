@@ -112,7 +112,7 @@ test('a whole call: asked, hinted, marked, and over', async ({ page }) => {
   const net = await booklet(page);
   await call(page);
   await up(page);
-  expect(net.calls).toEqual([{ face: 'Mira', cards: CARDS.slice(0, 3).map(({ w, d }, i) => ({ w, d, kind: i % 2 ? 'name' : 'meaning' })) }]);
+  expect(net.calls).toEqual([{ by: 'anam', face: 'Mira', cards: CARDS.slice(0, 3).map(({ w, d }, i) => ({ w, d, kind: i % 2 ? 'name' : 'meaning' })) }]);
   await expect(q(page)).toHaveText('What does “stipulation” mean?');
   await expect(page.locator('.al-hint2')).toHaveText('Mic on · press to mute');
   await expect(page.locator('#fc-count')).toHaveText('1 / 3');

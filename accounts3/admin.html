@@ -247,7 +247,7 @@
   /* The provider comes before the face and the voice, because it decides which there are. */
   .runs{display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:0 0 16px; padding:0 0 16px; border-bottom:1px solid var(--rule)}
   .runs label{margin:0}
-  .runs .seg button{min-width:108px}
+  .runs .seg button{min-width:min(108px, 26vw)}      /* three of them at full width ran off a phone */
   .runs .note{flex-basis:100%; margin:0; max-width:78ch}
   .callset .two{display:grid; grid-template-columns:1fr 1fr; gap:12px}
   .callset .two select{max-width:none}
@@ -383,6 +383,7 @@ on conflict do nothing;</div>
               <option value="elevenlabs">ElevenLabs — the voice</option>
               <option value="simli">Simli — the face</option>
               <option value="anam">Anam — the whole call</option>
+              <option value="tavus">Tavus — the whole call</option>
               <option value="lmstudio">LM Studio (local)</option>
               <option value="custom">Custom…</option>
             </select>
@@ -390,7 +391,7 @@ on conflict do nothing;</div>
           <div><label for="pname">Name</label>
             <input id="pname" readonly tabindex="-1"></div>
           <!-- The body shape is a property of the preset, not a decision: 'openai' covers
-               every provider here except Anthropic, ElevenLabs, Simli and Anam, and choosing wrongly only
+               every provider here except Anthropic, ElevenLabs, Simli, Anam and Tavus, and choosing wrongly only
                produces a reply the page cannot read. Carried, not asked for. -->
           <input type="hidden" id="adapter" value="openai">
         </div>
@@ -521,8 +522,8 @@ on conflict do nothing;</div>
         </div>
 
         <!-- The spoken test with a face on it. Its manner is the test's, on the row above; the
-             face and its voice are its own, and there are two sets of them: Simli's (with
-             OpenAI's voices) and Anam's, which are never in use together. The set-up unfolds under the row like the voice's
+             face and its voice are its own, and there are three sets of them: Simli's (with
+             OpenAI's voices), Anam's, and Tavus's, whose faces bring their voices with them. One is in use at a time. The set-up unfolds under the row like the voice's
              test, and the press that spends money is the one inside it. -->
         <div class="jobrow" id="videorow">
           <div class="jobname">
@@ -547,6 +548,7 @@ on conflict do nothing;</div>
               <div class="seg" id="videoruns" role="radiogroup" aria-labelledby="videobyl">
                 <button role="radio" data-by="booklet">Simli</button>
                 <button role="radio" data-by="anam">Anam</button>
+                <button role="radio" data-by="tavus">Tavus</button>
               </div>
               <p class="note" id="videorunnote"></p>
             </div>
@@ -558,7 +560,7 @@ on conflict do nothing;</div>
                 <label id="videofl">Face</label>
                 <div class="faces" id="videofaces" role="radiogroup" aria-labelledby="videofl"></div>
                 <div class="two">
-                  <div><label for="videovoice">Voice</label>
+                  <div id="videovoicebox"><label for="videovoice">Voice</label>
                     <select id="videovoice"></select></div>
                   <div id="videolenbox"><label for="videolen">Longest call</label>
                     <select id="videolen"></select></div>
@@ -749,6 +751,7 @@ const PRESETS = {
   elevenlabs: {adapter:'elevenlabs', endpoint:'https://api.elevenlabs.io',                   model:'', voice_model:'eleven_v4'},
   simli:      {adapter:'simli',     endpoint:'https://api.simli.ai',                         model:''},
   anam:       {adapter:'anam',      endpoint:'https://api.anam.ai',                          model:''},
+  tavus:      {adapter:'tavus',     endpoint:'https://tavusapi.com',                         model:''},
   lmstudio:   {adapter:'openai',    endpoint:'http://localhost:11434/v1/chat/completions',  model:''}
 };
 
@@ -961,7 +964,8 @@ function paintProviders(d){
     /* the voice can be its to hold and the words cannot, so it is offered the one dot */
     const eleven = p.adapter === 'elevenlabs';
     /* neither job is its to hold, so it is offered neither dot */
-    const face   = {simli:['Simli', 'Face', 'for video calls'], anam:['Anam', 'Call', 'face, voice and listening']}[p.adapter];
+    const face   = {simli:['Simli', 'Face', 'for video calls'], anam:['Anam', 'Call', 'face, voice and listening'],
+                    tavus:['Tavus', 'Call', 'face, voice and listening']}[p.adapter];
     if(face) return '<tr class="using"><td class="job"></td><td class="job"></td>'
       + '<td><div class="pname">'+esc(p.name||face[0])+'</div><div class="pend">'+esc(p.endpoint||'')+'</div></td>'
       + '<td><div class="mdl"><span class="lbl">'+face[1]+'</span><span class="live">'+face[2]+'</span></div></td>'
@@ -1017,10 +1021,10 @@ function syncName(){
   $('pname').value = (v && PRESETS[v]) ? presetLabel(v) : (hostOf($('endpoint').value) || 'custom');
 }
 
-/* Simli draws a face, and Anam holds a call. Neither has a model for words and none for the voice, and two empty boxes
+/* Simli draws a face, and Anam and Tavus hold a call. None has a model for words or for the voice, and two empty boxes
    asking for one would read as something left undone. */
 function syncFaceBox(){
-  const face = ['simli','anam'].includes($('adapter').value);
+  const face = ['simli','anam','tavus'].includes($('adapter').value);
   $('modelbox').hidden = $('voicebox').hidden = face;
   if(face) $('model').value = $('voicemodel').value = '';
   /* ElevenLabs reads and does not write, so it has the one box, and the box is a choice of two. */
@@ -1543,13 +1547,13 @@ $('aloudtoggle').addEventListener('click', async ()=>{
 });
 
 /* ---------- the video call ----------
-   Two ways of making it, and each keeps its own face, voice and test call: choosing one does not
-   lose what the other was set to, and one that works says nothing about the other. The gateway
-   holds the same lists (_shared/company.ts, _shared/anam.ts) and takes a name.
+   Three ways of making it, and each keeps its own face, voice and test call: choosing one does not
+   lose what the others were set to, and one that works says nothing about the others. The gateway
+   holds the same lists (_shared/company.ts, anam.ts and tavus.ts) and takes a name.
 
    Every face has a voice that suits it: a man does not speak as Anna because Anna was there first.
-   Simli's pictures are its own; Anam's are ours (faces/), because the addresses it gives for them
-   stop working. If one does not load its name is still under it. */
+   Simli's pictures are its own; the others' are ours (faces/), because the addresses Anam gives for
+   them stop working. If one does not load its name is still under it. */
 const FACES = [
   ['Anna','14c60d62-6ebf-424d-b626-1f4f91c33b04','uAjaxIJYpO4Yh4L-','3a61ea8ac6e34969aae492929d05c712','marin'],
   ['Sara','f735e62c-dce7-4c0b-8e85-1c7e21774c45','C8pXSe7OQG-XmRnX','14631b8af04fe35a21b03d9dc0793bf2','sage'],
@@ -1567,6 +1571,10 @@ const ANAM_FACES = [['Mira','Dana'],['Layla','Amanda'],['Evelyn','Lucy'],['Anne'
 const ANAM_VOICES = [['Dana','calm, American'],['Amanda','warm, American'],['Skylar','friendly, American'],['Lucy','reassuring, British'],
   ['Evie','formal, British'],['Corey','cheerful, American'],['Archie','easy-going, British'],['George','steady, British']];
 const ANAM_LENGTHS = [[3,'3 minutes, 3 words — free plan'],[5,'5 minutes, 5 words — $12 plan'],[10,'10 minutes, 8 words — $49 plan']];
+/* A voice comes with each of Tavus's faces, so there is none to choose. Its minutes are counted up
+   over the month and do not end a call, so no plan is named beside them. */
+const TAVUS_FACES = ['Brooke','Lucy','Audrey','Maya','Deborah','Shane','Thomas','Jamie'].map(name=>({name, pic: `faces/${name.toLowerCase()}.jpg`}));
+const TAVUS_LENGTHS = [[3,'3 minutes, 3 words'],[5,'5 minutes, 5 words'],[10,'10 minutes, 8 words']];
 /* Named by the company, as under Providers. It said The booklet or Anam, and the booklet is not
    something anybody can choose instead of a company. The setting itself still says 'booklet'. */
 const WAYS = {
@@ -1575,8 +1583,13 @@ const WAYS = {
     about:'Simli draws the face and OpenAI speaks. The booklet decides every line, so no word is skipped. Simli does not get the reader’s voice.'},
   anam:{name:'Anam', key:'an Anam key, under Providers', adapter:'anam', tested:'anam_tested_at', mark:'anam_tested',
     faces:ANAM_FACES, voices:ANAM_VOICES.map(([v, t])=>[v, v + ' — ' + t]), lengths:ANAM_LENGTHS, col:{face:'anam_face', voice:'anam_voice', length:'anam_length'},
-    about:'Anam’s person listens, thinks and speaks, with our instructions and your words. More natural, and less exact. Anam gets the reader’s voice, and readers are told.'}};
-const wayNow = ()=> STATE.config.video_by === 'anam' ? 'anam' : 'booklet';
+    about:'Anam’s person listens, thinks and speaks, with our instructions and your words. More natural, and less exact. Anam gets the reader’s voice, and readers are told.'},
+  tavus:{name:'Tavus', key:'a Tavus key, under Providers', adapter:'tavus', tested:'tavus_tested_at', mark:'tavus_tested',
+    faces:TAVUS_FACES, voices:[], lengths:TAVUS_LENGTHS, col:{face:'tavus_face', length:'tavus_length'},
+    about:'Tavus’s person listens, thinks and speaks, with our instructions and your words. Each face has its own voice. Tavus gets the reader’s voice and keeps what is said in writing, and readers are told.'}};
+const wayNow = ()=> Object.hasOwn(WAYS, STATE.config.video_by) ? STATE.config.video_by : 'booklet';
+/* Anam and Tavus are paid for by the minute, and nothing limits the minutes yet. */
+const onlyMe = by => by !== 'booklet';
 const faceIn = (by, n)=> WAYS[by].faces.find(f=>f.name === n) || WAYS[by].faces[0];
 /* Would taking this provider away end the video calls there are? */
 const videoUses = adapter => WAYS[wayNow()].adapter === adapter;
@@ -1587,7 +1600,8 @@ let videoCall = null;      /* the test call under way */
 let videoDrawn = '';       /* whose faces and voices are in the panel */
 function videoKept(by = wayNow()){
   const c = STATE.config, W = WAYS[by], f = faceIn(by, c[W.col.face]), v = c[W.col.voice], n = Number(c[W.col.length]);
-  const k = {by, face: f.name, voice: W.voices.some(x=>x[0] === v) ? v : f.voice};
+  const k = {by, face: f.name};
+  if(W.voices.length) k.voice = W.voices.some(x=>x[0] === v) ? v : f.voice;
   if(W.lengths.length) k.length = W.lengths.some(x=>x[0] === n) ? n : W.lengths[0][0];
   return k;
 }
@@ -1604,16 +1618,16 @@ function paintVideo(c, prov){
   const by = wayNow(), m = videoNeeds[by], who = c.video_for || 'off', on = who !== 'off' && !m.length, k = videoKept();
   $('videostate').textContent = on ? 'On' : 'Off';
   $('videostate').className = 'state ' + (on ? 'on' : 'off');
-  $('videoby').innerHTML = `Asked by <b>${esc(k.face)}</b> · ${voiceName(k.voice)} · on <b>${WAYS[by].name}</b>`;
+  $('videoby').innerHTML = `Asked by <b>${esc(k.face)}</b>${k.voice ? ' · ' + voiceName(k.voice) : ''} · on <b>${WAYS[by].name}</b>`;
   say('videonote', m.length ? (who !== 'off' ? 'Nobody can call now. ' : '') + 'Still needed: ' + m.join(', ')
     : who === 'all' ? 'Every reader can make a video call from Study. There is no limit on minutes yet.'
-    : who === 'me' ? 'Only you see it in Study. ' + (by === 'anam' ? 'Everyone waits for a limit on minutes.' : 'Readers do not.')
+    : who === 'me' ? 'Only you see it in Study. ' + (onlyMe(by) ? 'Everyone waits for a limit on minutes.' : 'Readers do not.')
     : videoTested(by) ? 'Off — Study does not offer a video call.'
     : 'Off, and never tested — make one test call first.', m.length ? 'warn' : '');
   $('videofor').querySelectorAll('[data-for]').forEach(b=>{
     const me = b.dataset.for === who;
     b.setAttribute('aria-checked', me); b.tabIndex = me ? 0 : -1; b.classList.toggle('on', me && on);
-    b.disabled = !me && (m.length > 0 && b.dataset.for !== 'off' || by === 'anam' && b.dataset.for === 'all');
+    b.disabled = !me && (m.length > 0 && b.dataset.for !== 'off' || onlyMe(by) && b.dataset.for === 'all');
   });
   if(!videoPick || $('videopanel').hidden) videoPick = k;
   paintVideoPick();
@@ -1628,11 +1642,11 @@ function paintVideoPick(){
     $('videofaces').innerHTML = W.faces.map(f=>`<button role="radio" data-face="${f.name}"><img src="${f.pic}" alt="" referrerpolicy="no-referrer"><span>${f.name}</span></button>`).join('');
     $('videovoice').innerHTML = W.voices.map(([v, t])=>`<option value="${v}">${t}</option>`).join('');
     $('videolen').innerHTML = W.lengths.map(([n, t])=>`<option value="${n}">${t}</option>`).join('');
-    $('videolenbox').hidden = !W.lengths.length;
+    $('videolenbox').hidden = !W.lengths.length; $('videovoicebox').hidden = !W.voices.length;
   }
   if(img.getAttribute('src') !== f.pic) img.src = f.pic;
   img.alt = f.name;
-  $('videovoice').value = videoPick.voice;
+  if(W.voices.length) $('videovoice').value = videoPick.voice;
   if(W.lengths.length) $('videolen').value = videoPick.length;
   $('videofaces').querySelectorAll('[data-face]').forEach(b=>{
     const on = b.dataset.face === videoPick.face; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
@@ -1648,7 +1662,7 @@ function paintVideoPick(){
   say('videosetnote', needs.length ? 'To call, still needed: ' + needs.join(', ')
     : other && !tested ? `Make one test call, and then you can use ${W.name}. ${cost}`
     : other ? 'Not in use. ' + (who === 'off' ? 'Using it does not turn video calls on.'
-        : who === 'all' && by === 'anam' ? 'Using it makes video calls for only you, until there is a limit on minutes.'
+        : who === 'all' && onlyMe(by) ? 'Using it makes video calls for only you, until there is a limit on minutes.'
         : 'Using it changes the next call.')
     : videoChanged() ? 'Not kept yet. Make a call to hear the difference, then keep these or close.'
     : cost, needs.length ? 'warn' : '');
@@ -1671,8 +1685,8 @@ addEventListener('pagehide', videoHangUp);
 
 /* One call, the whole path a reader's goes down, but for their microphone. It is marked as having
    worked only once somebody on the screen has said something to the end, because that is the thing
-   nobody has seen until now. Simli is given our words to say; Anam's person is asked to say hello
-   and put one question, and how that is worded is theirs. */
+   nobody has seen until now. Simli is given our words to say; Anam's person, or Tavus's, is asked to say
+   hello and put one question, and how that is worded is theirs. */
 const TRY = {w:'fealty', d:'Loyalty that a person has sworn to keep.', kind:'meaning', question:'What does “fealty” mean?', hint:'It is a noun.'};
 const CALLS = {
   async booklet(p, me, past, ask, speaks){
@@ -1688,14 +1702,14 @@ const CALLS = {
     speaks(words);
     await Promise.race([call.say(r.body.getReader()), gone]);
   },
-  async anam(p, me, past, ask, speaks){
+  async theirs(p, me, past, ask, speaks){
     const {w, d, kind} = TRY;
-    const [anam, got] = await Promise.all([import('./anam.js'), ask('/aloud/call', {test:true, face:p.face, voice:p.voice, cards:[{w, d, kind}]}).then(r=>r.json())]);
+    const [anam, got] = await Promise.all([import('./anam.js'), ask('/aloud/call', {test:true, by:p.by, face:p.face, voice:p.voice, cards:[{w, d, kind}]}).then(r=>r.json())]);
     if(past()) return;
     $('videopic').style.setProperty('--y', '50%');
     let done, lost; const said = new Promise((y, n)=>{ done = y; lost = n; }); said.catch(()=>{});
     let spoke = false, rest = null;
-    const call = await anam.joinCall({pass: got.pass, seconds: got.seconds, notes: got.notes, cards:[TRY], mic: null, video: $('videolive'), see: {
+    const call = await anam.joinCall({by: p.by, pass: got.pass, seconds: got.seconds, notes: got.notes, cards:[TRY], mic: null, video: $('videolive'), see: {
       word(){}, hint(){}, mark(){}, heard(){},
       over: (why, more)=> lost(new Error(more || 'the call ended before anything was said')),
       /* A breath between two sentences is not the end of them. */
@@ -1720,7 +1734,7 @@ $('videocall').addEventListener('click', async ()=>{
     say('videosetnote', p.face + ' is speaking.');
   };
   try{
-    await CALLS[p.by](p, me, past, ask, speaks);
+    await CALLS[p.by === 'booklet' ? 'booklet' : 'theirs'](p, me, past, ask, speaks);
     if(past()) return;
     const first = !videoTested(p.by);
     videoHangUp();
@@ -1737,7 +1751,7 @@ $('videocall').addEventListener('click', async ()=>{
 
 /* A call in progress belongs to the face it began with, so changing anything ends it. */
 function videoChoose(o){ videoHangUp(); Object.assign(videoPick, o); paintVideoPick(); }
-const videoFace = n =>{ if(n !== videoPick.face) videoChoose({face:n, voice: faceIn(videoPick.by, n).voice}); };
+const videoFace = n =>{ if(n === videoPick.face) return; const {voice} = faceIn(videoPick.by, n); videoChoose(voice ? {face:n, voice} : {face:n}); };
 const videoWay = by =>{ if(by !== videoPick.by){ videoHangUp(); videoPick = videoKept(by); paintVideoPick(); } };
 $('videoruns').addEventListener('click', e=>{ const b = e.target.closest('[data-by]'); if(b) videoWay(b.dataset.by); });
 $('videofaces').addEventListener('click', e=>{ const b = e.target.closest('[data-face]'); if(b) videoFace(b.dataset.face); });

@@ -1,4 +1,6 @@
-/* A video call run by Anam: their person asks, listens and answers, and this keeps it a test.
+/* A video call run by Anam, or by Tavus: their person asks, listens and answers, and this keeps it
+ * a test. It was written for Anam and speaks to it directly; tavus.js makes the other one answer to
+ * the same names, so that there is one set of rules about the place and the marks and not two.
  *
  * The other way round from face.js, where the booklet decides every line and the face only says
  * it. Here the talk is hers, and what is ours is the place and the record: which word it is, the
@@ -9,7 +11,10 @@
  * Two pages call: the booklet, and the console's test call. It is paid for by the minute until it
  * is hung up, so every way out of a page has to reach hangUp().
  */
-import { createClient, AnamEvent as E } from 'https://esm.sh/@anam-ai/js-sdk@4.31.0';
+/* Asked for when a call is: whichever is not in use can be down without harm. Exported so that a
+   page can have it in hand before it asks for a pass, since a pass is a call being paid for. */
+const FROM = {anam: ['Anam', 'https://esm.sh/@anam-ai/js-sdk@4.31.0'], tavus: ['Tavus', './tavus.js']};
+export const sdk = by => import(FROM[by][1]);
 
 const JOIN_MS = 25000;          /* a call that has not begun by now is not going to */
 const GOODBYE_S = 22;           /* what is left when she is told to say goodbye */
@@ -19,7 +24,8 @@ const NO_BYE = 12000;           /* and after how long a silence without one. She
 const BYE = /\b(?:good-?\s?bye|bye|farewell|see you)\b/i;
 export const RESULTS = { got_it: 'got', with_a_hint: 'hint', missed: 'missed' };
 
-/* cards: {w, d, kind, question, hint}, one for each note the gateway wrote.
+/* by: who runs it, anam or tavus, whose pass it is.
+   cards: {w, d, kind, question, hint}, one for each note the gateway wrote.
    see: what the page is told —
      word(i)      its question is being asked
      hint(i)      its hint has been given
@@ -28,7 +34,8 @@ export const RESULTS = { got_it: 'got', with_a_hint: 'hint', missed: 'missed' };
                   answered; listening, it is the reader's turn; or waiting, before her first word
      heard(text)  what she took the reader to have said
      over(why)    it ended by itself: done, time, or lost. Once, and never after hangUp(). */
-export async function joinCall({pass, seconds, notes, cards, mic, video, ctx, see}){
+export async function joinCall({by = 'anam', pass, seconds, notes, cards, mic, video, ctx, see}){
+  const {createClient, AnamEvent: E} = await sdk(by), name = FROM[by][0];
   let at = 0, shown = -1, due = 0, after = '', over = null, gone = false, live = 0;
   let talking = false, user = false, muted = false, reacted = false, nudged = false, loud = 0, spoke = 0, quiet = 0, state = '';
   let tick = null, ears = null, ok, no;
@@ -53,7 +60,7 @@ export async function joinCall({pass, seconds, notes, cards, mic, video, ctx, se
   };
   const ended = (why, more)=>{
     if(gone) return;
-    if(!live) no(new Error(more || 'Anam refused the call'));
+    if(!live) no(new Error(more || name + ' refused the call'));
     const up = live; hangUp();
     if(up) see.over(why, more);
   };
@@ -139,7 +146,7 @@ export async function joinCall({pass, seconds, notes, cards, mic, video, ctx, se
   const THINKS_MS = 5000, HELLO_MS = 8000;
   const turn = ()=>{ const now = performance.now(), t = talking ? 'speaking' : user && !muted ? 'hearing'
       : quiet > loud && now - quiet < THINKS_MS ? 'thinking' : !loud && now - live < HELLO_MS ? 'waiting' : 'listening'; if(t !== state && live && !gone){ state = t; see.turn(t); } };
-  /* Anam says when the reader starts and stops, and not when she does, so her sound is listened to. */
+  /* We are told when the reader starts and stops, and not by Anam when she does, so her sound is listened to. */
   function listen(stream){
     ears = ctx || new AudioContext();
     const a = ears.createAnalyser(), b = new Float32Array(a.fftSize = 1024);
@@ -174,7 +181,7 @@ export async function joinCall({pass, seconds, notes, cards, mic, video, ctx, se
   for(const t of ['give_hint', 'mark_word'])
     client.registerToolCallHandler(t, {onStart: async p=> gone ? '' : tool(t, p.arguments || {})});
 
-  client.streamToVideoElement(video.id, mic ? new MediaStream(tracks) : undefined).catch(e=>fail(worded(e)));
+  client.streamToVideoElement(video.id, mic ? new MediaStream(tracks) : undefined).catch(e=>fail(worded(e, name)));
   await begun;
 
   return {
@@ -187,12 +194,12 @@ export async function joinCall({pass, seconds, notes, cards, mic, video, ctx, se
   };
 }
 
-/* Anam's refusals, in words the administrator can act on. The raw one is kept for anything else. */
-function worded(e){
+/* Their refusals, in words the administrator can act on. The raw one is kept for anything else. */
+function worded(e, name){
   const m = String(e && (e.details && e.details.cause || e.message) || e || '');
   if(/concurren/i.test(m)) return 'another call is still open. Wait a minute, then try again';
-  if(/usage|quota|spend|minutes/i.test(`${e && e.code} ${m}`)) return 'the minutes may be used up. Anam said: ' + m;
-  return m || 'Anam refused the call';
+  if(/usage|quota|spend|minutes/i.test(`${e && e.code} ${m}`)) return 'the minutes may be used up. ' + name + ' said: ' + m;
+  return m || name + ' refused the call';
 }
 
 /* Has she come to the next question? By its own word, or by the words that open the other kind. */

@@ -420,11 +420,12 @@ export function createClient(pass, options) {
     } };
   (window.__anam ||= []).push(c); return c;
 }`;
+const TAVUS = { id: 13, name: 'Tavus', adapter: 'tavus', endpoint: 'https://tavusapi.com', model: '', voice_model: '', key_last4: 'tavu' };
 const ANAM = { id: 12, name: 'Anam', adapter: 'anam', endpoint: 'https://api.anam.ai', model: '', voice_model: '', key_last4: 'anam' };
-/* A console with both keys, calls working with the booklet, and Anam never called. */
+/* A console with all three keys, calls working with the booklet, and the other two never called. */
 const both = (change = () => {}) => s => {
-  s.providers.push({ ...ANAM }); s.keys.push({ provider_id: 12 });
-  Object.assign(s.config, { video_tested_at: '2026-12-16T09:20:00Z', video_for: 'me', video_by: 'booklet', anam_face: 'Mira', anam_voice: 'Dana', anam_length: 3, anam_tested_at: null });
+  s.providers.push({ ...ANAM }, { ...TAVUS }); s.keys.push({ provider_id: 12 }, { provider_id: 13 });
+  Object.assign(s.config, { video_tested_at: '2026-12-16T09:20:00Z', video_for: 'me', video_by: 'booklet', anam_face: 'Mira', anam_voice: 'Dana', anam_length: 3, anam_tested_at: null, tavus_face: 'Brooke', tavus_length: 3, tavus_tested_at: null });
   change(s);
 };
 const SIMLI = { id: 9, name: 'Simli', adapter: 'simli', endpoint: 'https://api.simli.ai', model: '', voice_model: '', key_last4: 'face' };
@@ -438,6 +439,8 @@ async function videoConsole(page, change = () => {}, speak = {}) {
   const asked = [];
   await page.route('https://cdn.jsdelivr.net/npm/simli-client**', r => r.fulfill({ contentType: 'text/javascript', body: FAKE_SIMLI }));
   await page.route('https://esm.sh/@anam-ai/**', r => r.fulfill({ contentType: 'text/javascript', body: FAKE_ANAM, headers: { 'Access-Control-Allow-Origin': '*' } }));
+  /* tavus.js itself is tested in tavus.spec.js: here it is a company like the other */
+  await page.route('**/tavus.js', r => r.fulfill({ contentType: 'text/javascript', body: FAKE_ANAM }));
   await page.route('https://mintcdn.com/**', r => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="50"/>' }));
   await page.route('**/functions/v1/speak**', r => {
     const path = new URL(r.request().url()).pathname.replace(/^.*\/speak/, '') || '/', b = JSON.parse(r.request().postData());
@@ -456,7 +459,7 @@ async function videoConsole(page, change = () => {}, speak = {}) {
     api = async (path, o) => {
       const b = o && o.body ? JSON.parse(o.body) : null;
       if (b) { window.__posts.push(b); if (window.__refuse) throw new Error(window.__refuse);
-        if (b.config) Object.assign(st.config, b.config); for (const k of ['video', 'anam']) if (b[k + '_tested']) st.config[k + '_tested_at'] = '2026-12-18T10:00:00Z'; }
+        if (b.config) Object.assign(st.config, b.config); for (const k of ['video', 'anam', 'tavus']) if (b[k + '_tested']) st.config[k + '_tested_at'] = '2026-12-18T10:00:00Z'; }
       return JSON.parse(JSON.stringify(st));
     };
     refresh = async () => paint(await api('/admin/config'));
@@ -586,7 +589,7 @@ test('Anam can run the call once a test call has worked, and the booklet\'s choi
   await page.locator('#videoset').click();
   await expect(page.locator('#videolen')).toBeHidden();
   /* Fault: the choice was between The booklet and Anam, and only one of those is a company */
-  await expect(page.getByRole('radiogroup', { name: 'Provider' }).getByRole('radio')).toHaveText(['Simli', 'Anam']);
+  await expect(page.getByRole('radiogroup', { name: 'Provider' }).getByRole('radio')).toHaveText(['Simli', 'Anam', 'Tavus']);
   await page.locator('[data-by="anam"]').click();
   await expect(page.locator('#videofaces [data-face]')).toHaveText(['Mira', 'Layla', 'Evelyn', 'Anne', 'Hana', 'Gabriel', 'Simon', 'Finn']);
   await expect(page.locator('#videorunnote')).toContainText('Anam gets the reader’s voice, and readers are told.');
@@ -598,7 +601,7 @@ test('Anam can run the call once a test call has worked, and the booklet\'s choi
 
   await page.locator('#videocall').click();
   await expect.poll(() => page.evaluate(() => !!window.__speak)).toBe(true);
-  expect(asked).toEqual([{ path: '/aloud/call', test: true, face: 'Finn', voice: 'Corey', cards: [{ w: 'fealty', d: expect.any(String), kind: 'meaning' }] }]);
+  expect(asked).toEqual([{ path: '/aloud/call', test: true, by: 'anam', face: 'Finn', voice: 'Corey', cards: [{ w: 'fealty', d: expect.any(String), kind: 'meaning' }] }]);
   expect(await page.evaluate(() => [window.__anam[0].mic === undefined, window.__anam[0].options.disableInputAudio])).toEqual([true, true]);
   await page.evaluate(() => window.__speak(true));
   await expect(page.locator('#videosetnote')).toHaveText('Finn is speaking.');
@@ -619,6 +622,41 @@ test('Anam can run the call once a test call has worked, and the booklet\'s choi
   await expect(page.locator('#videokeep')).toHaveText('Use Simli');
 });
 
+/* Faults: Tavus's test call counted for Anam, or made to Anam; a voice asked for where every face
+   has its own; and what the other two were set to lost by trying a third. */
+test('Tavus can run the call once a test call has worked, and is told apart from Anam', async ({ page }) => {
+  const asked = await videoConsole(page, both(s => { Object.assign(s.config, { video_by: 'anam', anam_tested_at: '2026-12-18T10:00:00Z' }); }));
+  await page.locator('#videoset').click();
+  await page.locator('[data-by="tavus"]').click();
+  await expect(page.locator('#videofaces [data-face]')).toHaveText(['Brooke', 'Lucy', 'Audrey', 'Maya', 'Deborah', 'Shane', 'Thomas', 'Jamie']);
+  await expect(page.locator('#videorunnote')).toContainText('keeps what is said in writing, and readers are told.');
+  await expect(page.locator('#videovoice')).toBeHidden();
+  await expect(page.locator('#videolen')).toHaveValue('3');
+  await expect(page.locator('#videosetnote')).toContainText('Make one test call, and then you can use Tavus.');
+  await page.locator('[data-face="Lucy"]').click();
+  await expect(page.locator('#videokeep')).toBeHidden();
+  await page.locator('#videocall').click();
+  await expect.poll(() => page.evaluate(() => !!window.__speak)).toBe(true);
+  expect(asked).toEqual([{ path: '/aloud/call', test: true, by: 'tavus', face: 'Lucy', cards: [{ w: 'fealty', d: expect.any(String), kind: 'meaning' }] }]);
+  await page.evaluate(() => window.__speak(true));
+  await expect(page.locator('#videosetnote')).toHaveText('Lucy is speaking.');
+  await page.evaluate(() => window.__speak(false));
+  await expect(page.locator('#videosetnote')).toHaveText('Lucy answered. You can use Tavus now.');
+  expect(await posts(page)).toEqual([{ tavus_tested: true }]);
+  await page.locator('#videolen').selectOption('10');
+  await page.locator('#videokeep').click();
+  await expect(page.locator('#videosetnote')).toHaveText('Video calls use Tavus now. The next call is with Lucy.');
+  expect((await posts(page)).at(-1)).toEqual({ config: { video_by: 'tavus', tavus_face: 'Lucy', tavus_length: 10 } });
+  await expect(page.locator('#videoby')).toHaveText('Asked by Lucy · on Tavus');
+  await expect(page.locator('#videonote')).toHaveText('Only you see it in Study. Everyone waits for a limit on minutes.');
+  await expect(page.locator('[data-for="all"]')).toBeDisabled();
+  await expect(page.locator('#videokeep'), 'asked to keep what is kept').toBeHidden();
+  await page.locator('[data-by="anam"]').click();
+  await expect(page.locator('#videovoice')).toBeVisible();
+  await expect(page.locator('#videovoice')).toHaveValue('Dana');
+  await expect(page.locator('#videocall')).toHaveText('Call Mira');
+});
+
 /* Faults: minutes that nobody has limited opened to every reader; and Anam working said to need
    Simli's key, or the Realtime voice that only moves Simli's face. */
 test('Everyone waits while Anam runs the call, and it needs only its own key', async ({ page }) => {
@@ -637,6 +675,13 @@ test('Everyone waits while Anam runs the call, and it needs only its own key', a
   await page.locator('#videoset').click();
   await page.locator('[data-by="anam"]').click();
   await expect(page.locator('#videosetnote')).toContainText('Using it makes video calls for only you');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  /* before tavus-call.sql Tavus is its first face, and says what it waits for */
+  await videoConsole(page, both(s => { for (const k of Object.keys(s.config)) if (/^tavus_/.test(k)) delete s.config[k]; s.keys = s.keys.filter(k => k.provider_id !== 13); }));
+  await page.locator('#videoset').click();
+  await page.locator('[data-by="tavus"]').click();
+  await expect(page.locator('#videocall')).toHaveText('Call Brooke');
+  await expect(page.locator('#videosetnote')).toContainText('To call, still needed: a Tavus key');
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   /* before anam-call.sql there are none of its settings: the booklet runs it, as it did */
   await videoConsole(page, both(s => { for (const k of Object.keys(s.config)) if (/^anam_|^video_by$/.test(k)) delete s.config[k]; }));
@@ -704,13 +749,22 @@ test('Simli is a provider with a key and no jobs', async ({ page }) => {
   await page.locator('#saveprov').click();
   await expect.poll(async () => (await posts(page)).length).toBe(2);
   expect((await posts(page))[1].provider).toMatchObject({ name: 'Anam', adapter: 'anam', endpoint: 'https://api.anam.ai', model: '', voice_model: '' });
+  /* and Tavus */
+  await page.locator('#addprov').click();
+  await page.locator('#preset').selectOption('tavus');
+  await expect(page.locator('#pname')).toHaveValue('Tavus');
+  await expect(page.locator('#model')).toBeHidden();
+  await page.locator('#apikey').fill('a-third-for-the-test');
+  await page.locator('#saveprov').click();
+  await expect.poll(async () => (await posts(page)).length).toBe(3);
+  expect((await posts(page))[2].provider).toMatchObject({ name: 'Tavus', adapter: 'tavus', endpoint: 'https://tavusapi.com', model: '', voice_model: '' });
 });
 
 /* Fault: told that deleting a key ends the video calls when it is the other one that makes them,
    or not told when it does. */
 test('deleting a provider says whether the video calls go with it', async ({ page }) => {
   await videoConsole(page, both(s => { Object.assign(s.config, { video_by: 'anam', anam_tested_at: '2026-12-18T10:00:00Z' }); }));
-  for (const [id, goes] of [[9, false], [12, true]]) {
+  for (const [id, goes] of [[9, false], [12, true], [13, false]]) {
     const said = new Promise(ok => page.once('dialog', d => { ok(d.message()); d.dismiss(); }));
     await page.locator(`[data-del="${id}"]`).click();
     expect((await said).includes('Video calls will be switched off.'), String(id)).toBe(goes);
@@ -856,7 +910,7 @@ test('ElevenLabs fits a phone, a tablet and a laptop', async ({ page }) => {
 test('the video call fits a phone, a tablet and a laptop', async ({ page }) => {
   await videoConsole(page, both());
   await page.locator('#videoset').click();
-  for (const by of ['booklet', 'anam']) for (const [width, across] of [[375, 4], [768, 4], [1280, 8]]) {
+  for (const by of ['booklet', 'anam', 'tavus']) for (const [width, across] of [[375, 4], [768, 4], [1280, 8]]) {
     await page.locator(`[data-by="${by}"]`).click();
     await page.setViewportSize({ width, height: 800 });
     const r = await page.evaluate(() => {
@@ -894,4 +948,11 @@ test('the console and the gateway know the same faces, manners and voices', asyn
   expect(anam.suits.filter(v => !anam.voices.includes(v))).toEqual([]);
   expect(anam.lengths).toEqual([...theirs.matchAll(/^  (\d+): \{ seconds: \d+, words: (\d+) \}/gm)].map(m => [m[1], Number(m[2])]));
   expect(anam.pics).toEqual(Array(8).fill('320×400'));
+  /* Tavus's, the same */
+  const its = read('tavus.ts');
+  const tavus = await page.evaluate(async () => ({ faces: TAVUS_FACES.map(f => f.name), lengths: TAVUS_LENGTHS.map(([n, t]) => [String(n), Number(/(\d+) words/.exec(t)[1])]),
+    pics: await Promise.all(TAVUS_FACES.map(f => fetch(f.pic).then(r => r.blob()).then(createImageBitmap).then(b => `${b.width}×${b.height}`))) }));
+  expect(tavus.faces).toEqual([...its.matchAll(/^  (\w+): 'r/gm)].map(m => m[1]));
+  expect(tavus.lengths).toEqual([...its.matchAll(/^  (\d+): \{ seconds: \d+, words: (\d+) \}/gm)].map(m => [m[1], Number(m[2])]));
+  expect(tavus.pics).toEqual(Array(8).fill('320×400'));
 });
