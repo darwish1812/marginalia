@@ -472,6 +472,9 @@ test.describe('before a word is kept', () => {
     await menu.getByText('Leave it unfiled').click();
     await expect(page.locator('.pv-unfiled')).toHaveText('2 unfiled');
     for (const w of ['tankard', 'quiddity']) {
+      /* Filing the first wraps its tag and sends the second behind the Keep bar. The harness
+         would scroll to it as it pressed, and a menu closes on any scroll: scrolled to first. */
+      await row(page, w).evaluate(r => { r.scrollIntoView({ block: 'center' }); return new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok))); });
       await row(page, w).locator('.pv-f').click();
       await menu.locator(`[data-file="${two.id}"]`).click();
     }
@@ -523,7 +526,7 @@ test.describe('before a word is kept', () => {
       await expect(row(page, 'tankard').locator('.pv-slot')).toBeHidden();
       await expect(page.locator('.pv-pics')).toBeHidden();
       const [top, r] = [await at('tankard', '.pv-top'), await row(page, 'tankard').boundingBox()];
-      expect(top.width, 'the words have the whole row').toBeGreaterThan(r.width - 40);
+      expect(top.width, 'the words have the whole row but for the cross').toBeGreaterThan(r.width - 66);
       await page.evaluate(() => document.body.classList.remove('nopics'));
     }
     await page.evaluate((arr) => { testPicture = null; clearPreview(); showPreview(arr, 0); }, [back('tankard')]);

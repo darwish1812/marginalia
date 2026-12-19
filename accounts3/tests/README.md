@@ -57,6 +57,9 @@ screen. Whether Anam's person follows our instructions can only be heard in a re
 The line that finds a home for unfiled words (`tests/home.spec.js`) is lent its answers, so
 whether a model groups words sensibly is not tested.
 
+The press on Enrich (`tests/enrich.spec.js`) is lent its reply too, which comes when the test says.
+How long a real one takes, and so whether the time promised is still right, is not tested.
+
 `npm run test:speak` covers the gateway's side with Deno, but only its
 pure parts; **the routes themselves have no automated test.**
 

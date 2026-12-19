@@ -132,15 +132,32 @@ to the manual loop with a class flip rather than a re-render.
 
 ## 3. The one press — `#enrich`
 
-Posts `{items: fresh, fields: FIELDS}` to the gateway. **Structured data only, never the
+Posts `{items, fields: FIELDS}` to the gateway, where `items` is a copy of `fresh` taken as it is
+pressed: what is typed while waiting is the next list, and is offered once this one is done. **Structured data only, never the
 assembled prompt** — a shared key that forwards whatever text a browser sends is an open
 proxy, so the function builds the prompt itself from a template it holds.
 
 What comes back goes to `parseReply` and then either straight into `mergeArray`
 (`auto_merge` on) or into a preview: the words as words, split into what is ready to keep
-and what came back wrong, with `Keep` counting only the former. A batch already answered for
-cannot be sent again until it is kept or discarded — without that guard, pressing twice
-charged the allowance twice for one list.
+and what came back wrong, with `Keep` counting only the former.
+
+**A list is sent once.** `SENT` holds it from the press to the answer, and `PENDING` from the
+answer until it is kept or discarded; while either is set there is no button. Only `PENDING` was
+guarded until December 2026, and this page said that was enough. It was not. The button was
+merely disabled for the wait, and `paintEnrich()` enabled it again whenever the settings were read
+(on every return to the window) or a key was typed. With fifteen words taking 45 seconds and
+nothing on the screen to say so, one list went four times and was charged as sixty words.
+
+**The wait is drawn.** `showWaiting()` opens Step 2 at once with the words that were sent, each
+with its place kept, and `usualWait()` says how long that usually takes, from the times in the
+live log. It is a guess made from a handful of runs and one model: change the model and measure
+again. `#mergemsg` stands outside Step 3 for the same reason: Step 3 is hidden in automatic mode,
+so "Enriching 15 words…" and "Merged 15 words" had both been written where nobody could read them.
+
+**One word can be left out.** `addLeave()` puts a cross on each row. The word leaves
+`PENDING.arr`, so everything that counts, files or keeps the list goes without it, and
+`PENDING.all` remembers its place for "Put it back". It has still been paid for, since it was
+written before it could be refused.
 
 While the preview is up, `lookAhead()` asks the gateway for photographs and each row says how
 that stands. The icon on a picture shows another, searched for on Commons without the gateway;

@@ -1383,6 +1383,34 @@
   body.nopics .pv-row.has-slot > .pv-b{display:block}
   body.nopics :is(.pv-cell,.pv-big,.pv-pics){display:none}
 
+  /* The wait after Enrich. It was one faded button and a sentence nobody could see, for as long as
+     45 seconds, and a list was sent four times by a reader who took it for nothing happening. The
+     words that were sent are there at once, each with its place kept for what is coming. */
+  .wt{display:flex; align-items:center; gap:12px; margin:12px 0 0; font:600 15px/1.4 "Archivo",sans-serif; color:var(--paper); scroll-margin:12px 0 70px}
+  .wt i{flex:none; width:18px; height:18px; border:2px solid var(--ink-1); border-right-color:transparent; border-radius:50%; animation:sug-r .8s linear infinite}
+  .wt small{display:block; font:400 13px/1.4 "Archivo",sans-serif; color:var(--dim)}
+  .pv-row.coming{cursor:default; display:grid; grid-template-columns:56px minmax(0,1fr); column-gap:14px}
+  .pv-row.coming:hover{background:none}
+  .wt-b{display:block; height:11px; border-radius:4px; animation:pv-look 1.5s ease-in-out infinite alternate}
+  .coming .pv-top .wt-b{width:min(26%,150px); margin-left:auto}
+  .coming .pv-d .wt-b{width:var(--l); margin-top:8px}
+  #s2b.coming > .row{display:none}                /* nothing to keep yet */
+  @media (prefers-reduced-motion:reduce){
+    .wt i{animation:none; opacity:.6}
+    .wt-b{animation:none; background:rgba(241,239,233,.1)}
+  }
+  /* Leaving one word out of a list. A line stays where the row was, so it can be put back. */
+  .pv-row.can-go{position:relative; padding-right:50px}
+  .pv-x{position:absolute; top:2px; right:2px; width:44px; height:44px; padding:0; border:0; border-radius:8px; background:none; color:var(--dim); cursor:pointer; display:flex; align-items:center; justify-content:center}
+  .pv-x svg{width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round}
+  @media(hover:hover){ .pv-x:hover{color:var(--paper); background:rgba(241,239,233,.08)} }
+  .pv-x:focus-visible{outline:2px solid var(--ink-1); outline-offset:-3px}
+  .pv-gone-row{display:flex; align-items:center; justify-content:space-between; gap:14px; padding:0 14px; border-bottom:1px solid var(--rule); background:rgba(0,0,0,.16); font:13px/1.4 "Archivo",sans-serif; color:var(--dim)}
+  .pv-gone-row:last-child{border-bottom:0}
+  .pv-gone-row button{min-height:44px; padding:0; background:none; border:0; font:inherit; color:var(--paper); text-decoration:underline; text-underline-offset:3px; white-space:nowrap; cursor:pointer}
+  .pv-gone-row button:focus-visible{outline:2px solid var(--ink-1); outline-offset:2px}
+  #mergemsg:not(:empty){margin-top:16px; scroll-margin-bottom:70px}
+
   /* The tag already says where the word is filed, so it is what you press to change it. */
   button.pv-f{background:none; cursor:pointer; position:relative; display:inline-flex; align-items:center; gap:6px; line-height:1.55}
   button.pv-f::before{content:""; position:absolute; inset:-11px -6px}   /* a finger's worth of target */
@@ -2180,8 +2208,10 @@
           <span class="stepno">Step 3 — paste the reply</span>
           <textarea id="incoming" disabled></textarea>
           <div class="row"><button class="btn" id="merge" disabled>Validate &amp; merge</button></div>
-          <div id="mergemsg"></div>
         </div>
+        <!-- Outside Step 3, which automatic mode hides. It stood in there, and everything it said in
+             that mode was said to nobody: that the words were being written, and that they were kept. -->
+        <div id="mergemsg" role="status"></div>
 
       </section>
 
@@ -6708,6 +6738,11 @@ let fresh=[];
    the whole of this panel's state and belong together anyway: what is about to be sent,
    and what has come back and is waiting to be kept or discarded. */
 let PENDING = null;
+/* The list that has been sent and not answered yet, or null. The button was made dead for the
+   wait, and paintEnrich() brought it back to life: the gateway's settings are read again when
+   the reader returns to the window, and the list at every key typed. So it looked as if nothing
+   had been sent, and pressing again sent the whole list again and paid for it again. */
+let SENT = null;
 
 /* Steps 2 and 3 are always on screen; this is what turns them from a preview of what is
    coming into something you can actually use. */
@@ -6735,7 +6770,7 @@ function paintEnrich(){
      no stated relationship between them. The guard used to live on Check list; with that
      button gone it lives here, where it takes the button away rather than refusing a press
      after the fact. */
-  btn.hidden = !auto || !n || !!PENDING;
+  btn.hidden = !auto || !n || !!PENDING || !!SENT;
   btn.disabled = false;
   btn.textContent = `Enrich ${n} word${n===1?'':'s'}`;
 }
@@ -7215,7 +7250,41 @@ function previewRow(x, forceOpen, withSlot){
     body.appendChild(m);
   }
   if(withSlot){ row.classList.add('has-slot'); paintSlot(x); }
+  if(!forceOpen) addLeave(x, row);                 // what came back wrong is left out already
   return row;
+}
+
+/* One word of the list not wanted after all. The only choices were all of them or none, and the
+   word had then to be found in the book and removed there. Taken out of PENDING.arr, so that
+   everything that counts, files or keeps the list goes without it; PENDING.all knows its place. */
+function addLeave(x, row){
+  const P = PENDING, b = document.createElement('button');
+  b.type = 'button'; b.className = 'pv-x';
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  b.setAttribute('aria-label', 'Leave out ' + x.w); b.title = 'Leave this word out';
+  b.addEventListener('click', ()=>{
+    if(P.saving) return;
+    closeCardMenu();
+    P.arr = P.arr.filter(o=>o!==x); row.hidden = true;
+    const line = document.createElement('div'), say = document.createElement('span'), back = document.createElement('button');
+    line.className = 'pv-gone-row'; say.textContent = x.w + ' is left out';
+    back.type = 'button'; back.textContent = 'Put it back'; back.setAttribute('aria-label', 'Put back ' + x.w);
+    back.addEventListener('click', ()=>{
+      if(P.saving) return;
+      P.arr = P.all.filter(o=>o===x || P.arr.includes(o));
+      line.remove(); row.hidden = false; paintCount(); b.focus({preventScroll:true});
+    });
+    line.append(say, back); row.after(line); paintCount(); back.focus({preventScroll:true});
+  });
+  row.classList.add('can-go'); row.appendChild(b);
+}
+/* The line above the list, and the button that keeps it. */
+function paintCount(){
+  const P = PENDING, n = P.arr.filter(x=>!previewProblems(x).length).length, gone = P.all.length - P.arr.length;
+  const b = document.createElement('b'); b.textContent = String(n);
+  document.querySelector('#preview .pv-ready').replaceChildren(b, n===1 ? ' word ready to keep' : ' words ready to keep');
+  const g = document.querySelector('#preview .pv-gone'); g.textContent = gone + ' left out'; g.hidden = !gone;
+  paintUnfiled(); paintPics(); paintKeep();
 }
 
 /* ---------- where a word that came back is filed ----------
@@ -7343,7 +7412,7 @@ function paintHome(show){
       el('div', 'sug-d', icon('M5 12.5l4.5 4.5L19 7.5'), el('p', '', `${H.made.name} is made when you keep these, with ${count(n)}.`)),
       btn('linkish', 'Undo', ()=>{
         const id = H.made.id; H.made = null; H.taken = [];
-        P.arr.forEach(x=>{ if(x.f===id){ x.f = null; paintTag(x); } });
+        P.all.forEach(x=>{ if(x.f===id){ x.f = null; paintTag(x); } });      // one left out may be put back
         paintUnfiled();
       })), ...fits));
     return;
@@ -7640,17 +7709,14 @@ function renderPreview(arr){
 
   const head = document.createElement('div');
   head.className = 'pv-head';
-  const n = document.createElement('span');
-  const b = document.createElement('b'); b.textContent = String(good.length);
-  n.append(b, document.createTextNode(good.length===1 ? ' word ready to keep' : ' words ready to keep'));
-  head.appendChild(n);
+  for(const c of ['pv-ready', 'pv-gone']){ const n = document.createElement('span'); n.className = c; head.appendChild(n); }
   const u = document.createElement('span'); u.className = 'pv-unfiled'; head.appendChild(u);
   /* No column where nothing could fill it: a model on this machine, say, with no gateway
      to look for photographs and no drawing in its reply. */
   const slots = photosOn() || good.some(previewPic);
   if(slots){ const ps=document.createElement('span'); ps.className='pv-pics'; ps.setAttribute('role','status'); head.appendChild(ps); }
   box.appendChild(head);
-  paintUnfiled(); paintPics();
+  paintCount();
 
   if(good.length){
     const wrap = document.createElement('div');
@@ -7726,7 +7792,7 @@ function paintKeep(){
 function showPreview(arr, madeFields){
   /* Beside the words rather than on them, so nothing here can reach the book: where each
      row is, whose picture is enlarged, left out or chosen, and how the search for each stands. */
-  PENDING = {arr, madeFields, takeBad:false, rows:new Map(), art:new Map(), big:new Set(), out:new Set(),
+  PENDING = {arr, all:arr.slice(), madeFields, takeBad:false, rows:new Map(), art:new Map(), big:new Set(), out:new Set(),
              looking:new Set(), asked:new Set(), missed:new Set(), bare:new Set(), saving:null, kept:false,
              chosen:new Map(), pools:new Map(), phrase:new Map(), says:new Map(), busy:new Set(),
              home:homeFresh()};
@@ -7735,7 +7801,8 @@ function showPreview(arr, madeFields){
      work already done, contradicted by the cards under it. */
   document.getElementById('report').textContent = '';
   renderPreview(arr);
-  paintKeep();
+  paintKeep(); paintEnrich();
+  document.getElementById('s2b').classList.remove('coming');
   document.getElementById('s2b').hidden = false;
   document.getElementById('previewmsg').textContent = '';
   document.getElementById('s2b').scrollIntoView({behavior:'smooth', block:'nearest'});
@@ -7754,8 +7821,10 @@ function clearPreview(){
   closeCardMenu();
   PENDING = null;
   document.getElementById('s2b').hidden = true;
+  document.getElementById('s2b').classList.remove('coming');
   document.getElementById('preview').textContent = '';
   document.getElementById('home').textContent = '';
+  paintEnrich();
 }
 
 document.getElementById('discard').addEventListener('click', ()=>{
@@ -7778,10 +7847,11 @@ document.getElementById('keep').addEventListener('click', async ()=>{
   });
   if(!take.length) return;
   btn.disabled=true; msg.className='note'; msg.textContent='Saving…';
-  P.bare = new Set([...P.out].map(x=>norm(x.w)));
+  P.bare = new Set([...P.out, ...P.all.filter(x=>!P.arr.includes(x))].map(x=>norm(x.w)));
   const looked = new Set([...P.asked, ...P.looking, ...P.bare]), late = P.looking.size > 0;
   let res, saved;
-  const H = P.home, home = H.made;
+  /* not a field whose every word was then left out */
+  const H = P.home, home = H.made && (H.taken.length || take.some(x=>x.f===H.made.id)) ? H.made : null;
   P.saving = new Promise(ok=>{ saved = ok; });
   try{
     if(home) await addField(home);                      // first: a word cannot go into a field there is not
@@ -7813,8 +7883,15 @@ document.getElementById('keep').addEventListener('click', async ()=>{
   /* The summary goes, because that batch is spent. The box does not: a reader waiting for
      a preview very often types the next list while they wait, and emptying it would throw
      away work they did with their own hands to tidy up after work they did not. */
-  document.getElementById('report').innerHTML=''; fresh=[]; setReady(false);
+  listSpent(P.box);
 });
+/* The batch is spent. A next list typed while this one was written or read is offered: it sat in
+   the box with no button under it until another key was pressed. */
+function listSpent(box){
+  document.getElementById('report').textContent = '';
+  if(box!=null && document.getElementById('raw').value!==box) return examineList();
+  fresh = []; setReady(false);
+}
 
 /* A field made with the list it is for, and taken back if the list could not be kept: "Nothing
    kept" over an empty new field in the index would not be true. Taken back as far as it can
@@ -7851,102 +7928,114 @@ async function fileWaiting(H){
    Sends the word list and the field list as data. Never the assembled prompt: the function
    builds that from a template it holds itself, because a shared key that forwards whatever
    text a browser sends is an open proxy. */
+let testEnrich = null;        // a test lends the gateway's reply here
+async function askWords(items){
+  if(testEnrich) return {body: await testEnrich(items)};
+  const {data:{session}} = await sb.auth.getSession();
+  if(!session) throw Object.assign(new Error('signed out'), {soft:'You are signed out.'});
+  const direct = await localTarget();
+  if(direct) return {direct, body: await askLocal(direct, promptText())};
+  const r = await fetch(FN + '/run', {
+    method:'POST',
+    headers:{Authorization:'Bearer '+session.access_token, 'Content-Type':'application/json'},
+    body: JSON.stringify({items, fields: FIELDS.map(({id,name,note})=>({id,name,note}))})
+  });
+  const body = await r.json().catch(()=>null);
+  /* Every one of these is a fall back to the manual loop with the reason said in
+     place. None of them requires visiting settings to recover from. */
+  if(!r.ok) throw Object.assign(new Error((body && (body.message||body.error)) || ('HTTP '+r.status)),
+                                {soft:(body && body.message) || 'That did not go through.'});
+  return {body};
+}
+
+/* How long it usually takes, from the live log of December 2026: one word 5 to 12 seconds, three
+   about 14, five 20 to 32, fifteen 44 to 47. Said because a wait with no length is taken for a
+   fault. */
+function usualWait(n){ return Math.max(10, Math.round((5 + 2.7 * n) / 5) * 5); }
+function showWaiting(items){
+  const el = (tag, cls, ...kids)=>{ const e = document.createElement(tag); if(cls) e.className = cls; e.append(...kids); return e; };
+  const secs = usualWait(items.length), n = items.length;
+  const long = el('small', '', `This usually takes about ${secs>90 ? Math.round(secs/30)/2 + ' minutes' : secs + ' seconds'}`);
+  const say = el('div', 'wt', el('i'), el('span', '', n===1 ? 'Writing your word' : `Writing your ${n} words`, long));
+  say.setAttribute('role','status');
+  const rows = el('div', 'pv', ...items.map((w, i)=>{
+    const d = el('span', 'wt-b'); d.style.setProperty('--l', [62, 48, 70, 55][i % 4] + '%');
+    return el('div', 'pv-row coming', el('div', 'pv-slot looking'),
+      el('div', 'pv-b', el('div', 'pv-top', el('span', 'pv-w', w), el('span', 'wt-b')), el('div', 'pv-d', d)));
+  }));
+  rows.setAttribute('aria-hidden','true');          // the line above has said it
+  document.getElementById('preview').replaceChildren(say, rows);
+  const box = document.getElementById('s2b');
+  box.classList.add('coming'); box.hidden = false;
+  say.scrollIntoView({behavior:'smooth', block:'nearest'});
+  return setTimeout(()=>{ long.textContent = 'Taking longer than usual. Still working on it.'; }, secs * 1400);
+}
+
 document.getElementById('enrich').addEventListener('click', async ()=>{
-  const btn = document.getElementById('enrich');
-  const msg = document.getElementById('mergemsg');
-  const label = btn.textContent;
-  const fall = (why)=>{
-    setEnrichMode('manual');
-    clearPreview();
-    buildPrompt();
-    msg.className='note warn';
-    msg.textContent = why + ' The prompt above still works — copy it, and paste the reply below.';
-  };
-
-  /* A batch already answered for is not asked for again. Without this, pressing the button
-     a second time while the first reply sat waiting sent the same words back and charged
-     the allowance twice for one list. */
-  if(PENDING){
-    msg.className='note warn';
-    msg.textContent='Those words have already come back — keep them or throw them away first.';
-    document.getElementById('s2b').scrollIntoView({behavior:'smooth', block:'nearest'});
-    return;
-  }
-
-  btn.disabled = true; btn.textContent = 'Asking…';
-  msg.className='note'; msg.textContent = `Enriching ${fresh.length} word${fresh.length===1?'':'s'}…`;
+  /* Once. The button is gone while a list is being written or read; this is for a press that was
+     already on its way. Asked again, the same words would be charged again. */
+  if(PENDING || SENT || !fresh.length) return;
+  const msg = document.getElementById('mergemsg'), raw = document.getElementById('raw'), box = raw.value;
+  const tell = (cls, text)=>{ msg.className = 'note ' + cls; msg.textContent = text; msg.scrollIntoView({behavior:'smooth', block:'nearest'}); };
+  /* a copy: what is typed while waiting is the next list, not this one */
+  const items = SENT = fresh.slice();
+  msg.textContent = ''; document.getElementById('report').textContent = ''; document.getElementById('previewmsg').textContent = '';
+  paintEnrich();
+  const late = showWaiting(items);
+  /* Said once the waiting is off the screen, so that it is said where it will stay. */
+  let after = null;
   try{
-    const {data:{session}} = await sb.auth.getSession();
-    if(!session) throw Object.assign(new Error('signed out'), {soft:'You are signed out.'});
-
-    const direct = await localTarget();
-    let body;
-    if(direct){
-      body = await askLocal(direct, promptText());
-    } else {
-      const r = await fetch(FN + '/run', {
-        method:'POST',
-        headers:{Authorization:'Bearer '+session.access_token, 'Content-Type':'application/json'},
-        body: JSON.stringify({
-          items: fresh,
-          fields: FIELDS.map(({id,name,note})=>({id,name,note}))
-        })
-      });
-      body = await r.json().catch(()=>null);
-      if(!r.ok){
-        /* Every one of these is a fall back to the manual loop with the reason said in
-           place. None of them requires visiting settings to recover from. */
-        throw Object.assign(new Error((body && (body.message||body.error)) || ('HTTP '+r.status)),
-                            {soft:(body && body.message) || 'That did not go through.'});
-      }
-    }
+    const {body, direct} = await askWords(items);
     if(!body || typeof body.text !== 'string')
       throw Object.assign(new Error('no text'), {soft:'The reply came back empty.'});
     const p = await parseReply(body.text);
     if(!p.ok){
       /* It answered, but not with something mergeable. Put the raw reply where a reply
          goes, so it can be read, corrected and merged by hand rather than lost. */
-      setEnrichMode('manual');
-      document.getElementById('incoming').value = body.text || '';
-      setReady(true);
-      msg.className='note bad';
-      msg.textContent = p.why + ' The reply is in the box below.';
+      after = ()=>{
+        setEnrichMode('manual');
+        document.getElementById('incoming').value = body.text || '';
+        setReady(true);
+        tell('bad', p.why + ' The reply is in the box in Step 3.');
+      };
       return;
     }
-    /* Counted before either branch, and before fresh is emptied: what was spent was spent
-       whether or not the words are kept. A direct call spent nothing — it never reached the
-       gateway, so there is no run to bill and nothing to count. */
-    if(!direct){ GATEWAY.quota_used += fresh.length; showQuota(); }
+    /* What was spent was spent whether or not the words are kept. A direct call spent
+       nothing — it never reached the gateway, so there is no run to bill and nothing to
+       count. */
+    if(!direct){ GATEWAY.quota_used += items.length; showQuota(); }
 
     if(GATEWAY.auto_merge){
       let res;
       try{ res = await mergeArray(p.arr); }
-      catch(e){ msg.className='note bad'; msg.textContent='Nothing merged — '+errText(e); return; }
-      if(!res.ok){
-        msg.className='note bad';
-        msg.textContent='No words merged — '+res.errors.slice(0,3).join('; ');
-        return;
-      }
-      msg.className='note good';
-      msg.textContent = (p.madeFields?`${p.madeFields} field${p.madeFields===1?'':'s'} made. `:'') + mergeMsg(res);
-      document.getElementById('report').innerHTML=''; fresh=[]; setReady(false);
-      document.getElementById('raw').value='';
+      catch(e){ after = ()=> tell('bad', 'Nothing merged — '+errText(e)); return; }
+      if(!res.ok){ after = ()=> tell('bad', 'No words merged — '+res.errors.slice(0,3).join('; ')); return; }
+      after = ()=>{
+        const same = raw.value===box;              // if not, it is the next list, typed meanwhile
+        listSpent(box);
+        if(same) raw.value = '';
+        tell('good', (p.madeFields?`${p.madeFields} field${p.madeFields===1?'':'s'} made. `:'') + mergeMsg(res));
+      };
     }else{
       /* The default, and the reason the preview exists: it is your booklet and these are
          your words, so look at them as words before they go in. */
-      msg.className='note';
-      msg.textContent = direct ? 'Answered by the model on this machine — no quota used.' : '';
       showPreview(p.arr, p.madeFields);
+      PENDING.box = box;
+      if(direct){ msg.className='note'; msg.textContent='Answered by the model on this machine — no quota used.'; }
     }
   }catch(e){
     /* errText() speaks about the database, because everything that used to fail was the
        database. What failed here is the enrichment service, and telling somebody their
        project is paused when it is not sends them to the wrong dashboard. */
-    fall(e.soft || (!navigator.onLine
-      ? 'You appear to be offline.'
-      : 'The enrichment service could not be reached.'));
+    const why = e.soft || (!navigator.onLine ? 'You appear to be offline.' : 'The enrichment service could not be reached.');
+    after = ()=>{
+      setEnrichMode('manual'); examineList();
+      tell('warn', why + ' The prompt above still works — copy it, and paste the reply in Step 3.');
+    };
   }finally{
-    btn.disabled = false; btn.textContent = label;
+    clearTimeout(late); SENT = null;
+    if(!PENDING) clearPreview(); else paintEnrich();
+    if(after) after();
   }
 });
 
