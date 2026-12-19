@@ -442,6 +442,10 @@ on conflict do nothing;</div>
           <div class="row" style="margin-top:10px"><button id="devtest">Test against local endpoint</button></div>
         </div>
       </div>
+      <!-- What came of the form above, beside its buttons while it is open and under the table
+           once it has closed. It was said in the line at the foot of What is on, a section away,
+           and pressing Save looked like pressing nothing. -->
+      <p class="msg" id="provmsg" role="status"></p>
     </section>
 
     <!-- what is on: directly under the providers table, because choosing who does a job
@@ -577,10 +581,10 @@ on conflict do nothing;</div>
         </div>
       </div>
 
-      <!-- The page's one status line lives here now. Four of its five writers are this
-           block and the providers table immediately above it; the template test used to
-           report from here too, 1,300px from the button that caused it, and now has its
-           own line beside its own button. -->
+      <!-- The status line for this block and for the dots and Delete in the providers table
+           above it. The template test used to report from here too, 1,300px from the button
+           that caused it, and the provider's form did after it; each now has its own line
+           beside its own button. -->
       <p class="msg" id="msg"></p>
       <div class="out" id="out" hidden></div>
     </section>
@@ -1260,6 +1264,7 @@ function openEditor(prov){
   $('fetchvoices').textContent = 'Fetch';
   say('modelnote','');
   say('voicenote','');
+  say('provmsg','');
   syncKeyField();
   syncFetchButton();
   syncFaceBox();
@@ -1267,6 +1272,22 @@ function openEditor(prov){
   $('editor').hidden = false;
   $('endpoint').focus();
 }
+
+/* A button that has been pressed and is waiting says so itself, and cannot be pressed again. It keeps
+   its width, or the shorter word would slide the buttons beside it along under the cursor. */
+async function working(btn, word, job){
+  const label = btn.textContent;
+  btn.style.minWidth = btn.getBoundingClientRect().width + 'px';
+  btn.disabled = true; btn.classList.add('loading'); btn.setAttribute('aria-busy','true');
+  btn.textContent = word;
+  try{ return await job(); }
+  finally{
+    btn.disabled = false; btn.classList.remove('loading'); btn.removeAttribute('aria-busy');
+    btn.textContent = label; btn.style.minWidth = '';
+  }
+}
+/* The form is tall on a phone and closes when it has saved, which leaves the line above the screen. */
+function sayProv(text, kind){ say('provmsg', text, kind); if(text) $('provmsg').scrollIntoView({block:'nearest'}); }
 
 function shutEditor(){ EDITING = null; $('editor').hidden = true; $('apikey').value = ''; }
 
@@ -1325,7 +1346,7 @@ $('provrows').addEventListener('click', async e=>{
 });
 
 $('addprov').addEventListener('click', ()=>{ openEditor(null); say('msg',''); });
-$('cancelprov').addEventListener('click', ()=>{ shutEditor(); say('msg',''); });
+$('cancelprov').addEventListener('click', ()=>{ shutEditor(); say('msg',''); say('provmsg',''); });
 
 $('saveprov').addEventListener('click', async ()=>{
   const prov = {
@@ -1335,17 +1356,21 @@ $('saveprov').addEventListener('click', async ()=>{
     model: $('model').value.trim(),
     voice_model: $('voicemodel').value.trim()
   };
-  if(!prov.endpoint) return say('msg','A provider needs an endpoint.','bad');
-  if(EDITING !== 'new') prov.id = EDITING;
+  if(!prov.endpoint) return sayProv('A provider needs an endpoint.','bad');
+  const form = EDITING;
+  if(form !== 'new') prov.id = form;
   const k = $('apikey').value.trim(); if(k) prov.api_key = k;
 
-  say('msg','Saving the provider…');
+  say('provmsg','');
   try{
-    await api('/admin/config', {method:'POST', body: JSON.stringify({provider: prov})});
-    shutEditor();
-    await refresh();
-    say('msg','Saved.','ok');
-  }catch(e){ say('msg','Could not save — '+e.message,'bad'); }
+    await working($('saveprov'), 'Saving…', async ()=>{
+      await api('/admin/config', {method:'POST', body: JSON.stringify({provider: prov})});
+      await refresh();
+    });
+    /* closed once the table shows it, and not if another row was opened meanwhile */
+    if(EDITING === form) shutEditor();
+    sayProv(prov.name + ' is saved.','ok');
+  }catch(e){ sayProv('Could not save — '+e.message,'bad'); }
 });
 
 $('forgetkey').addEventListener('click', async ()=>{
@@ -1353,13 +1378,15 @@ $('forgetkey').addEventListener('click', async ()=>{
   if(!confirm('Forget this key? The provider stays; the key is gone and cannot be recovered.'
              + (videoUses($('adapter').value) ? ' Video calls will be switched off.' : ''))) return;
   const keep = EDITING;
-  say('msg','Forgetting…');
+  say('provmsg','');
   try{
-    await api('/admin/provider/forget-key', {method:'POST', body: JSON.stringify({id: keep})});
-    await refresh();
-    openEditor((STATE.providers||[]).find(p=>p.id===keep));
-    say('msg','That key is gone.','ok');
-  }catch(e){ say('msg','Could not forget it — '+e.message,'bad'); }
+    await working($('forgetkey'), 'Forgetting…', async ()=>{
+      await api('/admin/provider/forget-key', {method:'POST', body: JSON.stringify({id: keep})});
+      await refresh();
+    });
+    if(EDITING === keep) openEditor((STATE.providers||[]).find(p=>p.id===keep));
+    sayProv('That key is gone.','ok');
+  }catch(e){ sayProv('Could not forget it — '+e.message,'bad'); }
 });
 
 $('preset').addEventListener('change', ()=>{

@@ -760,6 +760,67 @@ test('Simli is a provider with a key and no jobs', async ({ page }) => {
   expect((await posts(page))[2].provider).toMatchObject({ name: 'Tavus', adapter: 'tavus', endpoint: 'https://tavusapi.com', model: '', voice_model: '' });
 });
 
+/* Faults: Save pressed and nothing seen to happen, because the line that said so was a section away;
+   pressed again, and a second provider saved; the form gone before it was known whether it worked;
+   and a refusal said where nobody was looking, with the key just typed taken away. */
+for (const [size, width] of [['phone', 375], ['tablet', 768], ['laptop', 1280]])
+  test(`saving a provider shows that it is, and then that it has, on a ${size}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await videoConsole(page, both());
+    await page.evaluate(() => { const was = api; api = async (p, o) => { if (o && o.body) await new Promise(r => { window.__answer = r; }); return was(p, o); }; });
+    const save = page.locator('#saveprov'), cancel = page.locator('#cancelprov'), said = page.locator('#provmsg');
+    await page.locator('#provrows tr', { hasText: 'tavusapi.com' }).getByRole('button', { name: 'Edit' }).click();
+    await page.locator('#apikey').fill('a-key-for-the-test');
+    /* at the foot of the screen a refusal would be said below it, and at the top, with the form closed, above */
+    const put = block => save.evaluate((b, block) => b.scrollIntoView({ block }), block);
+    await put('end');
+    const [was, beside] = [await save.boundingBox(), await cancel.boundingBox()];
+    await save.click();
+    await expect(save).toHaveText('Saving…');
+    await expect(save).toBeDisabled();
+    expect(await save.evaluate(b => getComputedStyle(b).animationName), 'it does not move').toBe('pulse');
+    const [now, next] = [await save.boundingBox(), await cancel.boundingBox()];
+    expect([now?.width, (next?.x ?? 0) - (now?.x ?? 0)], 'the buttons moved').toEqual([was?.width, (beside?.x ?? 0) - (was?.x ?? 0)]);
+    await save.click({ force: true });
+
+    /* refused: said on the screen, and the form is as it was */
+    await page.evaluate(() => { window.__refuse = 'the line is down'; window.__answer(); });
+    await expect(said).toHaveText('Could not save — the line is down');
+    await expect(said).toBeInViewport();
+    await expect(save).toHaveText('Save provider');
+    await expect(save).toBeEnabled();
+    await expect(page.locator('#apikey')).toHaveValue('a-key-for-the-test');
+    expect(await posts(page), 'saved twice').toHaveLength(1);
+
+    await page.evaluate(() => { window.__refuse = ''; });
+    await put('start');
+    await save.click();
+    await expect(said, 'the old refusal still there').toBeEmpty();
+    await expect(page.locator('#editor')).toBeVisible();
+    await page.evaluate(() => window.__answer());
+    await expect(said).toHaveText('Tavus is saved.');
+    await expect(said).toBeInViewport();
+    await expect(page.locator('#editor')).toBeHidden();
+  });
+
+/* Faults: Forget key, beside it, the same; and the button left there for a key already gone. */
+test('forgetting a key shows that it is being done, and that it was', async ({ page }) => {
+  await videoConsole(page, both());
+  page.on('dialog', d => d.accept());
+  await page.evaluate(() => { const was = api; api = async (p, o) => { if (p.endsWith('/forget-key')) await new Promise(r => { window.__answer = r; }); const s = await was(p, o); s.keys = s.keys.filter(k => !window.__answer || k.provider_id !== 13); return s; }; });
+  await page.locator('#provrows tr', { hasText: 'tavusapi.com' }).getByRole('button', { name: 'Edit' }).click();
+  const forget = page.locator('#forgetkey');
+  await forget.click();
+  await expect(forget).toHaveText('Forgetting…');
+  await expect(forget).toBeDisabled();
+  await page.evaluate(() => window.__answer());
+  await expect(page.locator('#provmsg')).toHaveText('That key is gone.');
+  await expect(page.locator('#provmsg')).toBeInViewport();
+  await expect(forget).toHaveText('Forget key');
+  await expect(forget).toBeDisabled();
+  await expect(page.locator('#keyhas')).toHaveText('— none set');
+});
+
 /* Fault: told that deleting a key ends the video calls when it is the other one that makes them,
    or not told when it does. */
 test('deleting a provider says whether the video calls go with it', async ({ page }) => {
