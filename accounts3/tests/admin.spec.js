@@ -27,7 +27,7 @@ const STATE = {
                  {job:'speech', provider_id:4, enabled:false, tested_at:'2026-11-14T08:52:00Z'}],
   config: {app_id:'marginalia', temperature:0.2, max_tokens:4000, batch_size:20,
            monthly_per_user:500, max_per_run:60, app_budget:8000, template:'x',
-           tts_enabled:false, tts_voice:'nova', tts_instructions:'', tts_tested_at:null},
+           tts_enabled:false, tts_voice:'nova', tts_instructions:'', tts_tested_at:null, aloud_tested_at:null},
   usage: {words:25, runs:14, failed:2, readers:3, budget:8000, resets:'2026-12-01'},
   errors: [],
 };
@@ -302,7 +302,7 @@ test('a default voice that no longer exists shows as Cedar', async ({ page }) =>
    button that cannot work; and Save settings writing it as a side effect. */
 test('spoken tests switch on by themselves, with the voice off, and only when they can work', async ({ page }) => {
   const s = JSON.parse(JSON.stringify(STATE));
-  s.config.tts_tested_at = '2026-12-08T08:52:00Z';
+  s.config.tts_tested_at = s.config.aloud_tested_at = '2026-12-08T08:52:00Z';
   await page.goto('/admin.html');
   await page.waitForFunction(() => typeof paint === 'function');
   await page.evaluate((st) => {
@@ -331,13 +331,13 @@ test('spoken tests switch on by themselves, with the voice off, and only when th
    or a voice provider that cannot write speech down. */
 test('spoken tests refuse to switch on until an answer can be written down and judged', async ({ page }) => {
   for (const [why, change, needs] of [
-    ['a voice never tested', s => { s.config.tts_tested_at = null; }, 'voice test passed'],
+    ['a voice never tested', s => { s.config.aloud_tested_at = null; }, 'voice test passed'],
     ['the words off', s => { s.capabilities[0].enabled = false; }, 'the words on and tested'],
     ['the words never tested', s => { s.capabilities[0].tested_at = null; }, 'the words on and tested'],
     ['a voice that cannot write speech down', s => { s.providers[2].adapter = 'anthropic'; }, 'write down speech'],
   ]) {
     const s = JSON.parse(JSON.stringify(STATE));
-    s.config.tts_tested_at = '2026-12-08T08:52:00Z';
+    s.config.tts_tested_at = s.config.aloud_tested_at = '2026-12-08T08:52:00Z';
     change(s);
     await page.goto('/admin.html');
     await page.waitForFunction(() => typeof paint === 'function');
@@ -432,7 +432,7 @@ async function videoConsole(page, change = () => {}, speak = {}) {
   const s = JSON.parse(JSON.stringify(STATE));
   s.providers[2].voice_model = 'gpt-realtime-2.1-mini';
   s.providers.push({ ...SIMLI }); s.keys.push({ provider_id: 9 });
-  Object.assign(s.config, { tts_tested_at: '2026-12-08T08:52:00Z', aloud_enabled: true, aloud_manner: 'warm',
+  Object.assign(s.config, { tts_tested_at: '2026-12-08T08:52:00Z', aloud_tested_at: '2026-12-08T08:52:00Z', aloud_enabled: true, aloud_manner: 'warm',
     video_for: 'off', video_face: 'Anna', video_voice: 'marin', video_tested_at: null });
   change(s);
   const asked = [];
@@ -717,6 +717,141 @@ test('deleting a provider says whether the video calls go with it', async ({ pag
   }
 });
 
+/* ---- ElevenLabs, as a voice for the cards ----
+   `reads` is the console once the cards have been given to it: their mark went with the move, the
+   tests' did not, and the gateway says OpenAI runs them. */
+const ELEVEN = { id: 15, name: 'ElevenLabs', adapter: 'elevenlabs', endpoint: 'https://api.elevenlabs.io', model: '', voice_model: 'eleven_v4', key_last4: 'labs' };
+const eleven = (change = () => {}) => s => {
+  s.providers.push({ ...ELEVEN }); s.keys.push({ provider_id: 15 }); s.tests_provider_id = 4;
+  Object.assign(s.config, { tts_enabled: true, eleven_voice: 'George' }); change(s);
+};
+const reads = (change = () => {}) => eleven(s => {
+  s.capabilities[1].provider_id = 15; s.capabilities[1].tested_at = null;
+  Object.assign(s.config, { tts_enabled: false, tts_tested_at: null, video_tested_at: '2026-12-16T09:20:00Z', video_for: 'me' }); change(s);
+});
+
+/* Faults: ElevenLabs offered the words, which it cannot write; a model that costs twice the other
+   with no price beside it; and its model left in the box for the next provider, or the next
+   provider's own model wiped because ElevenLabs had been open before it. */
+test('ElevenLabs is a provider of the voice and not of the words, and is not the default', async ({ page }) => {
+  await videoConsole(page, eleven());
+  const row = page.locator('#provrows tr', { hasText: 'api.elevenlabs.io' });
+  await expect(row.locator('[data-use]')).toHaveCount(0);
+  await expect(row.locator('[data-voice]')).not.toBeChecked();
+  await expect(page.locator('[data-voice="4"]'), 'OpenAI lost the voice').toBeChecked();
+  await expect(page.locator('#ttsstate')).toHaveText('On');
+  await expect(page.locator('#alsotests')).toBeEmpty();
+  await page.locator('#addprov').click();
+  await page.locator('#preset').selectOption('elevenlabs');
+  await expect(page.locator('#pname')).toHaveValue('ElevenLabs');
+  await expect(page.locator('#model')).toBeHidden();
+  await expect(page.locator('#voicemodel')).toBeHidden();
+  await expect(page.locator('#keyneeds')).toContainText('Text to Speech');
+  await expect(page.locator('#voicenote')).toHaveText('$0.08 per 1,000 characters.');
+  await page.locator('#elevenmodel').selectOption('eleven_flash_v2_5');
+  await expect(page.locator('#voicenote')).toHaveText('$0.04 per 1,000 characters.');
+  await page.locator('#apikey').fill('a-key-for-the-test');
+  await page.locator('#saveprov').click();
+  await expect.poll(async () => (await posts(page)).length).toBe(1);
+  expect((await posts(page))[0].provider).toEqual({ name: 'ElevenLabs', adapter: 'elevenlabs', endpoint: 'https://api.elevenlabs.io', model: '', voice_model: 'eleven_flash_v2_5', api_key: 'a-key-for-the-test' });
+  await row.locator('[data-edit]').click();
+  await expect(page.locator('#elevenmodel')).toHaveValue('eleven_v4');
+  await page.locator('#preset').selectOption('openai');
+  await expect(page.locator('#voicemodel'), 'its model was left for OpenAI').toHaveValue('');
+  await expect(page.locator('#keyneeds')).toBeHidden();
+  await expect(page.locator('#voicenote')).toBeEmpty();
+  await row.locator('[data-edit]').click();
+  await page.locator('[data-edit="4"]').click();
+  await expect(page.locator('#voicemodel'), 'OpenAI lost the model it was saved with').toHaveValue('gpt-realtime-2.1-mini');
+  await expect(page.locator('#voicemodel')).toBeVisible();
+  await expect(page.locator('#model')).toBeVisible();
+});
+
+/* Faults: the tests and the video call taken from every reader because the cards moved; tests said
+   to need what only the cards are waiting for; and a box of directions that nobody follows. */
+test('while ElevenLabs reads the cards, OpenAI goes on running the tests', async ({ page }) => {
+  await videoConsole(page, reads());
+  await expect(page.locator('#ttsby')).toContainText('ElevenLabs');
+  await expect(page.locator('#ttsnote')).toContainText('never tested');
+  await page.locator('#ttstoggle').click();
+  await expect(page.locator('#ttsstate'), 'on without ever having spoken').toHaveText('Off');
+  await expect(page.locator('#aloudstate')).toHaveText('On');
+  await expect(page.locator('#aloudby')).toContainText('OpenAI');
+  await expect(page.locator('#aloudnote')).toContainText('OpenAI still runs it');
+  await expect(page.locator('#videostate')).toHaveText('On');
+  await expect(page.locator('#alsotests')).toContainText('OpenAI also runs the spoken tests.');
+  await expect(page.locator('#ttsvoicel')).toHaveText('Voice for spoken tests');
+  await expect(page.locator('#elevenvoice')).toHaveValue('George');
+  await expect(page.locator('#ttsinstructions')).toBeHidden();
+  /* the cards waiting for a key is no business of the tests' */
+  await page.evaluate(() => { const s = structuredClone(STATE); s.keys = s.keys.filter(k => k.provider_id !== 15); paint(s); });
+  await expect(page.locator('#ttsnote')).toContainText('Still needed: a key');
+  await expect(page.locator('#aloudnote')).toContainText('OpenAI still runs it');
+  /* and with nobody to run them, they say so instead */
+  for (const [change, needs] of [[s => { s.tests_provider_id = null; }, 'write down speech'], [s => { s.config.aloud_tested_at = null; }, 'OpenAI tested']]) {
+    const s = JSON.parse(JSON.stringify(STATE));
+    Object.assign(s.config, { aloud_enabled: true, aloud_tested_at: 'x' }); reads(change)(s);
+    await page.evaluate(st => paint(st), s);
+    await expect(page.locator('#aloudnote')).toContainText(needs);
+    await expect(page.locator('#videonote')).toContainText('Nobody can call now');
+  }
+});
+
+/* Faults: Test voice sending Cedar to a company that has no such voice, so the one chosen was never
+   the one heard; and Save settings writing a voice that is not on the page. */
+test('the voice tested and the voice saved are the ones on the page', async ({ page }) => {
+  const asked = await videoConsole(page, reads());
+  await page.evaluate(() => { window.Audio = function () { return { play: async () => {} }; }; });
+  await page.locator('#elevenvoice').selectOption('Lily');
+  await page.locator('#ttstest').click();
+  await page.locator('#ttssay').click();
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0]).toMatchObject({ path: '/test', voice: 'Lily' });
+  await page.locator('#elevenvoice').selectOption('Alice');
+  expect(await page.evaluate(() => configFromForm())).toMatchObject({ eleven_voice: 'Alice', tts_voice: 'cedar' });
+  await page.evaluate(() => { STATE.capabilities[1].provider_id = 4; });
+  expect(await page.evaluate(() => 'eleven_voice' in configFromForm())).toBe(false);
+});
+
+/* Faults: deleting the voice's provider announced as the end of enrichment, which went on; and
+   OpenAI deleted, its dot empty, with no word that the spoken tests go too. */
+test('deleting a provider says which of its jobs stop', async ({ page }) => {
+  await videoConsole(page, reads());
+  for (const [id, has, hasNot] of [[1, 'enrichment', 'read'], [15, 'device voices', 'enrichment'], [4, 'spoken tests', 'enrichment'], [3, 'cannot be recovered', 'tests']]) {
+    const said = new Promise(ok => page.once('dialog', d => { ok(d.message()); d.dismiss(); }));
+    await page.locator(`[data-del="${id}"]`).click();
+    const m = await said;
+    expect(m, String(id)).toContain(has); expect(m, String(id)).not.toContain(hasNot);
+  }
+});
+
+/* Faults: the voice moved and left to be found silent; a dot already filled saying the same. */
+test('moving the voice says it has to be tested', async ({ page }) => {
+  await videoConsole(page, eleven());
+  await page.evaluate(() => { const s = structuredClone(STATE); s.capabilities[1].provider_id = 15; s.config.tts_tested_at = null; refresh = async () => paint(s); });
+  await page.locator('[data-voice="15"]').click();
+  await expect(page.locator('#msg')).toHaveText('The voice now uses ElevenLabs. Test it, then enable it.');
+  await page.evaluate(() => { const s = structuredClone(STATE); s.config.tts_tested_at = 'x'; refresh = async () => paint(s); });
+  await page.locator('[data-voice="15"]').click();
+  await expect(page.locator('#msg')).toHaveText('The voice now uses ElevenLabs.');
+});
+
+/* Fault: a longer name in the model box, or a second voice beside the first, off the side of a phone. */
+test('ElevenLabs fits a phone, a tablet and a laptop', async ({ page }) => {
+  await videoConsole(page, reads());
+  await page.locator('[data-edit="15"]').click();
+  for (const width of [375, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const r = await page.evaluate(() => {
+      const cut = ['elevenmodel', 'elevenvoice', 'ttsvoice'].filter(id => { const s = document.getElementById(id), c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(s).font;
+        return Math.max(...[...s.options].map(o => c.measureText(o.text).width)) > s.clientWidth - 34; });
+      return { cut, side: document.documentElement.scrollWidth - innerWidth };
+    });
+    expect(r.cut, `${width}px`).toEqual([]);
+    expect(r.side, `${width}px`).toBeLessThanOrEqual(0);
+  }
+});
+
 /* Faults: eight faces left with one alone on a line; the row or its panel off the side. */
 test('the video call fits a phone, a tablet and a laptop', async ({ page }) => {
   await videoConsole(page, both());
@@ -748,6 +883,8 @@ test('the console and the gateway know the same faces, manners and voices', asyn
   expect(here.manners).toEqual([.../MANNERS = \[(.*?)\]/.exec(company)[1].matchAll(/'(\w+)'/g)].map(m => m[1]));
   expect([...here.all].sort()).toEqual([.../new Set\(\[([\s\S]*?)\]\)/.exec(read('voices.ts'))[1].matchAll(/'(\w+)'/g)].map(m => m[1]).sort());
   expect(here.voices.filter(v => !here.all.includes(v))).toEqual([]);
+  /* ElevenLabs': the name is what is sent, and what it is like is said in both places */
+  expect(await page.evaluate(() => ELEVEN_VOICES)).toEqual([...read('eleven.ts').matchAll(/^  (\w+): \{ id: '\w+', about: '(.*?)' \}/gm)].map(m => [m[1], m[2]]));
   /* Anam's, and that each of its faces has a picture here */
   const theirs = read('anam.ts'), list = n => [...new RegExp(n + '[^{]*\\{([\\s\\S]*?)\\n\\};').exec(theirs)[1].matchAll(/^  (\w+):/gm)].map(m => m[1]);
   const anam = await page.evaluate(async () => ({ faces: ANAM_FACES.map(f => f.name), voices: ANAM_VOICES.map(v => v[0]), suits: ANAM_FACES.map(f => f.voice),

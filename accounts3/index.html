@@ -2639,6 +2639,14 @@ const AI_VOICES=['alloy','ash','ballad','coral','echo','sage','shimmer','verse',
 let aiVoice = null;
 try{ aiVoice = localStorage.getItem(AIKEY) || null; }catch(e){}
 if(aiVoice && !AI_VOICES.includes(aiVoice)) aiVoice = null;
+/* Another company can read the cards (ElevenLabs, December 2026), and the gateway then sends its
+   voices: [name, what it is like]. A choice of one company's is kept apart from a choice of the
+   other's, so a reader who had chosen Coral has Coral again if the voice moves back. The booklet
+   does not name the company: which one it is, is the administrator's business. */
+const AIKEY2='vocab-voice-ai-2';
+const cloudOther = ()=> GATEWAY && GATEWAY.tts && GATEWAY.tts.voices || null;
+const cloudVoices = ()=> cloudOther() || AI_VOICES.map(v=>[v]);
+const cloudKnows = v => cloudVoices().some(x=>x[0] === v);
 let aiAudio = null;
 /* A word being streamed: its sources, and how to stop them. See aiStream() below. */
 let aiPlaying = null;
@@ -2715,7 +2723,7 @@ function fillVoices(en){
     vSel.appendChild(o);
   });
   /* one voice is not a choice: hide the whole settings row, label and all —
-     unless the cloud list is on, which is always a choice of ten */
+     unless the cloud list is on, which is always a choice of several */
   showVoiceRow(en.length>1 || cloudOn());
 }
 function showVoiceRow(on){
@@ -2726,9 +2734,9 @@ function showVoiceRow(on){
 if(vSel) vSel.addEventListener('change',()=>{
   if(cloudOn()){
     const v = vSel.value;
-    if(!AI_VOICES.includes(v)) return;
+    if(!cloudKnows(v)) return;
     aiVoice = v;
-    try{ localStorage.setItem(AIKEY, v); }catch(e){}
+    try{ localStorage.setItem(cloudOther() ? AIKEY2 : AIKEY, v); }catch(e){}
     stopSpeech(); current = null;
     /* The select is the preview's button: it pulses while fetching. */
     speakCloud('marginalia', vSel);   // hear it, don't guess from the name
@@ -2799,7 +2807,7 @@ function speakOS(text, btn, done){
   speechSynthesis.speak(u);
 }
 
-/* ---------- cloud voice (OpenAI through the gateway) ----------
+/* ---------- cloud voice (OpenAI or ElevenLabs, through the gateway) ----------
    The administrator's Voice switch decides the engine; the reader decides the
    voice. Everything below is additive: with the switch off, or with no account,
    speak() above is exactly what it always was. State lives beside the
@@ -3064,9 +3072,9 @@ function stopAudioOnly(){
 function fillAiVoices(){
   if(!vSel) return;
   vSel.textContent = '';
-  AI_VOICES.forEach(v=>{
+  cloudVoices().forEach(([v, like])=>{
     const o = document.createElement('option');
-    o.value = v; o.textContent = v[0].toUpperCase() + v.slice(1);
+    o.value = v; o.textContent = v[0].toUpperCase() + v.slice(1) + (like ? ' — ' + like : '');
     if(v === aiVoice) o.selected = true;
     vSel.appendChild(o);
   });
@@ -3083,9 +3091,12 @@ function applyCloudVoice(){
     else showVoiceRow(false);
     return;
   }
-  if(!aiVoice || !AI_VOICES.includes(aiVoice)){
+  if(!aiVoice || !cloudKnows(aiVoice)){
+    /* The choice is read again here, because the one read as the page loaded was for whichever
+       company had the voice then. */
+    let saved = null; try{ saved = localStorage.getItem(cloudOther() ? AIKEY2 : AIKEY); }catch(e){}
     const d = GATEWAY.tts && GATEWAY.tts.voice;
-    aiVoice = (d && AI_VOICES.includes(d)) ? d : 'cedar';
+    aiVoice = [saved, d, 'cedar'].find(v=>v && cloudKnows(v)) || cloudVoices()[0][0];
   }
   fillAiVoices();
   showVoiceRow(true);
@@ -4425,7 +4436,10 @@ function aloudPick(k){
 /* Who says a line: the voice (the face's own on a call, picture or no picture), the manner, and whether it is worth keeping. */
 function aloudVoice(a, once, live){
   const t = GATEWAY && GATEWAY.tts || {};
-  return {voice: a.face ? a.face.voice : aiVoice || t.voice || 'cedar', manner: t.manner || '', once: !!once, live: live || (()=>true)};
+  /* The test is OpenAI's whoever reads the cards. While that is somebody else the reader's choice
+     is not a voice it has, so the gateway names the one to use. */
+  const own = AI_VOICES.includes(aiVoice) ? aiVoice : '';
+  return {voice: a.face ? a.face.voice : t.test_voice || own || t.voice || 'cedar', manner: t.manner || '', once: !!once, live: live || (()=>true)};
 }
 /* the screen draws the gap; the voice says it */
 const aloudSpoken = t => t.split(AL_GAP).join('blank');

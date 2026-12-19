@@ -187,6 +187,43 @@ test('a voice that no longer exists is forgotten, not sent', async ({ page }) =>
   expect(r.voice, 'the retired voice survived the page load').toBe(null);
 });
 
+/* Faults: ElevenLabs reading the cards while the list still offered OpenAI's ten, none of which it
+   has; a reader's choice of one company's voice lost, or sent to the other, when the voice moves and
+   moves back; and the spoken test asked for in a voice OpenAI does not have. */
+test('the voices offered are those of whoever reads the cards', async ({ page }) => {
+  /* The build under test has no account and so never offers a cloud voice. That one guard is
+     lifted, and the list, the choice and what is sent are the app's own. */
+  await page.route('**/index.local.html', async r => {
+    const body = await (await r.fetch()).text(), guard = 'const cloudOn = ()=> !!(ACCOUNTS &&';
+    expect(body.split(guard).length, 'the guard this test lifts has moved').toBe(2);
+    await r.fulfill({ contentType: 'text/html', body: body.replace(guard, 'const cloudOn = ()=> !!(window.__account &&') });
+  });
+  await page.addInitScript(() => { try { localStorage.setItem('vocab-voice-ai', 'coral'); } catch (e) {} });
+  await withStubs(page);
+  const sent = [];
+  page.on('request', r => { if (r.url().endsWith('/functions/v1/speak')) sent.push(JSON.parse(r.postData())); });
+  await stock(page);
+  await page.evaluate(() => { window.__account = true; testSession = async () => ({ access_token: 'test' }); });
+  const now = more => page.evaluate(m => {
+    GATEWAY = { ...GATEWAY, tts: { enabled: true, voice: 'ash', aloud: true, ...m } }; applyCloudVoice();
+    return { at: vSel.value, offered: [...vSel.options].map(o => o.textContent), test: aloudVoice({}).voice };
+  }, more);
+  const other = { voice: 'George', test_voice: 'sage', voices: [['Bella', 'bright, American'], ['George', 'warm, British']] };
+  expect(await now({})).toMatchObject({ at: 'coral', test: 'coral' });
+  expect(await now(other)).toEqual({ at: 'George', offered: ['Bella — bright, American', 'George — warm, British'], test: 'sage' });
+  await page.evaluate(() => { vSel.value = 'Bella'; vSel.dispatchEvent(new Event('change')); });
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({ voice: 'Bella' });
+  expect((await now(other)).test, 'the test was asked for in a voice OpenAI does not have').toBe('sage');
+  const back = await now({});
+  expect(back.at, 'the choice made before the voice moved was lost').toBe('coral');
+  expect(back.offered).toHaveLength(10);
+  expect((await now(other)).at, 'and the choice made since').toBe('Bella');
+  /* a voice with no choice of its own yet: the administrator's */
+  await page.evaluate(() => { localStorage.clear(); aiVoice = 'coral'; });
+  expect((await now(other)).at).toBe('George');
+});
+
 /* The fault: audio kept under the old model would keep playing the old voice for every
    word a reader had already heard, beside the new voice on the rest. The old store goes. */
 test('audio kept for the retired voice is cleared', async ({ page }) => {

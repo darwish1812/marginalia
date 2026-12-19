@@ -1,4 +1,4 @@
-// Which voice a request may use. Apart from index.ts so it can be tested without starting
+// Which of OpenAI's voices a request may use; ElevenLabs' are in eleven.ts. Apart from index.ts so it can be tested without starting
 // the server that index.ts starts on import.
 
 // The voices OpenAI sells. Anything else is either a typo or a different

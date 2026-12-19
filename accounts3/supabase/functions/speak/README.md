@@ -1,8 +1,8 @@
-# speak — OpenAI text-to-speech through the gateway
+# speak — text-to-speech through the gateway, by OpenAI or ElevenLabs
 
 `POST /speak` with `{text, voice}` and a reader Bearer token; audio back, with its type:
 `audio/wav` from a Realtime model (`gpt-realtime-2.1-mini`), `audio/mpeg` from any model
-served on `/audio/speech`.
+served on `/audio/speech` and from ElevenLabs.
 `GET` nothing; anything else is 404.
 
 ## Deploy
@@ -18,7 +18,8 @@ and `gateway.sql` for `app_capabilities` and `providers.voice_model`.
 
 `gateway.sql` also retires two of the columns `tts-voice.sql` created —
 `tts_provider_id` and `tts_model` — so run them in that order on a fresh
-project. The four that remain (`tts_enabled`, `tts_voice`, `tts_instructions`,
+project. **Run `eleven-voice.sql` before deploying this function or `enrich`**: without its
+`aloud_tested_at` the spoken tests count as never tested, and stop. The four that remain (`tts_enabled`, `tts_voice`, `tts_instructions`,
 `tts_tested_at`) are this function's own and are read on every call.
 
 ## Prove it
@@ -162,16 +163,21 @@ provider was doing the words, which walked a key towards Anthropic (no
 `/audio/speech` to call) and meant nobody could tell by looking which provider
 was about to be charged. The model is that provider's `voice_model`.
 
+It may be ElevenLabs (`eleven.ts`), for the cards only. The spoken tests and Simli's calls then go
+to the first OpenAI-shaped provider with a voice model and a key: `testsProvider` in
+`_shared/eleven.ts`. The mark goes the same two ways, `tts_tested_at` for the cards and
+`aloud_tested_at` for the tests. An ElevenLabs key needs *Text to Speech* set to *Access*.
+
 ## Refusals worth checking
 
 - Unsigned in → 401. Voice switch off, or never tested → 409.
-- No provider holds the voice, the one that does is not an OpenAI shape, has no
+- No provider holds the voice, the one that does is neither an OpenAI shape nor ElevenLabs, has no
   `voice_model`, or has no key → 502 naming which of the four it was.
 - Text outside 1–2000 characters, or outside letters, marks, digits and
   sentence punctuation → 400. A 2000-character ceiling is generosity and a
   spending cap in one number.
 - Voice outside the ten names in `_shared/voices.ts` → the administrator's default voice, or
-  Cedar. Not a 400: `fable`, `onyx` and `nova` left the list with the old models, and a
+  Cedar; under ElevenLabs, outside the seven in `_shared/eleven.ts` → `eleven_voice`, or Bella. Not a 400: `fable`, `onyx` and `nova` left the list with the old models, and a
   booklet loaded before that still sends them. Only a listed name ever reaches the key.
   On `/test` the same. A missing voice field is still a 400.
 - Upstream failure → 502 with the reason, and the reader's app falls back to

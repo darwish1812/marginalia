@@ -366,7 +366,7 @@ on conflict do nothing;</div>
         </table>
       </div>
       <div class="row" style="margin-top:12px"><button id="addprov">+ Add provider</button></div>
-      <p class="note">The filled dot is the one in use. Deleting a row deletes its key too.</p>
+      <p class="note">The filled dot is the one in use.<span id="alsotests"></span> Deleting a row deletes its key too.</p>
 
       <div class="editor" id="editor" hidden>
         <h3 id="editortitle">New provider</h3>
@@ -380,6 +380,7 @@ on conflict do nothing;</div>
               <option value="groq">Groq</option>
               <option value="deepseek">DeepSeek</option>
               <option value="openrouter">OpenRouter</option>
+              <option value="elevenlabs">ElevenLabs — the voice</option>
               <option value="simli">Simli — the face</option>
               <option value="anam">Anam — the whole call</option>
               <option value="lmstudio">LM Studio (local)</option>
@@ -389,7 +390,7 @@ on conflict do nothing;</div>
           <div><label for="pname">Name</label>
             <input id="pname" readonly tabindex="-1"></div>
           <!-- The body shape is a property of the preset, not a decision: 'openai' covers
-               every provider here except Anthropic, Simli and Anam, and choosing wrongly only
+               every provider here except Anthropic, ElevenLabs, Simli and Anam, and choosing wrongly only
                produces a reply the page cannot read. Carried, not asked for. -->
           <input type="hidden" id="adapter" value="openai">
         </div>
@@ -406,11 +407,17 @@ on conflict do nothing;</div>
           <!-- Blank is meaningful: it is how the table knows not to offer this provider the
                voice. The same catalogue fills both lists; which half of it counts as usable
                is the only difference between them. -->
-          <div id="voicebox"><label for="voicemodel">Voice model <span style="color:var(--dimmer)">— blank if it cannot speak</span></label>
+          <div id="voicebox"><label for="voicemodel">Voice model <span id="voiceblank" style="color:var(--dimmer)">— blank if it cannot speak</span></label>
             <div class="modelfield">
               <input id="voicemodel" autocomplete="off" placeholder="none">
               <button id="fetchvoices">Fetch</button>
             </div>
+            <!-- ElevenLabs' two, chosen rather than typed: it lists a dozen more, for music,
+                 sound effects and listening, and its names say nothing of what they cost. -->
+            <select id="elevenmodel" aria-label="Voice model" hidden>
+              <option value="eleven_v4">Eleven v4 — most natural</option>
+              <option value="eleven_flash_v2_5">Flash v2.5 — half the price</option>
+            </select>
             <div class="suggest" id="voicelist" hidden></div>
             <span class="modelnote" id="voicenote"></span>
           </div>
@@ -422,6 +429,8 @@ on conflict do nothing;</div>
           <button id="cancelprov">Cancel</button>
           <button class="danger" id="forgetkey">Forget key</button>
         </div>
+        <p class="note" id="keyneeds" hidden>On the ElevenLabs key, set <b>Text to Speech</b> to
+          <b>Access</b>. It needs nothing else.</p>
         <p class="note" id="keynote">Written once, never read back — only its last four
           characters are ever shown.</p>
 
@@ -595,17 +604,19 @@ on conflict do nothing;</div>
            switch in disguise; it, the test and the switch have all gone up to What is on,
            where the same question is asked about the words. -->
       <div class="grid">
-        <div><label for="ttsvoice">Default voice</label>
+        <div id="elevenbox" hidden><label for="elevenvoice">Default voice for the cards</label>
+          <select id="elevenvoice"></select></div>
+        <div><label for="ttsvoice" id="ttsvoicel">Default voice</label>
           <select id="ttsvoice"></select></div>
       </div>
-      <div style="margin-top:12px"><label for="ttsinstructions">Voice instructions <span id="ttscount" style="color:var(--dimmer)"></span></label>
+      <div id="voicehow" style="margin-top:12px"><label for="ttsinstructions">Voice instructions <span id="ttscount" style="color:var(--dimmer)"></span></label>
         <textarea id="ttsinstructions" spellcheck="false" rows="5" maxlength="1000"
           placeholder="How the voice delivers — e.g. clear and unhurried, British, warm but not theatrical…"></textarea></div>
       <!-- This used to say only gpt-4o-mini-tts followed the instructions. That model shuts
            off on 6 January 2027, and on the Realtime model that replaces it the gateway puts a
            fixed reading rule ahead of this text, so it can shape how a card sounds but never
            what is said. The note says that, in the reader's terms. -->
-      <p class="note">Shapes how the voice sounds. Cards are always read exactly as written —
+      <p class="note" id="ttshow">Shapes how the voice sounds. Cards are always read exactly as written —
         nothing here can change the words or make the voice reply to a card.</p>
       <p class="note">Readers choose their own voice; this is the one a new reader hears
         first. Whether readers get it at all is settled under <b>What is on</b>.</p>
@@ -735,6 +746,7 @@ const PRESETS = {
   groq:       {adapter:'openai',    endpoint:'https://api.groq.com/openai/v1/chat/completions', model:'llama-3.3-70b-versatile'},
   deepseek:   {adapter:'openai',    endpoint:'https://api.deepseek.com/chat/completions',    model:'deepseek-chat'},
   openrouter: {adapter:'openai',    endpoint:'https://openrouter.ai/api/v1/chat/completions', model:''},
+  elevenlabs: {adapter:'elevenlabs', endpoint:'https://api.elevenlabs.io',                   model:'', voice_model:'eleven_v4'},
   simli:      {adapter:'simli',     endpoint:'https://api.simli.ai',                         model:''},
   anam:       {adapter:'anam',      endpoint:'https://api.anam.ai',                          model:''},
   lmstudio:   {adapter:'openai',    endpoint:'http://localhost:11434/v1/chat/completions',  model:''}
@@ -946,6 +958,8 @@ function paintProviders(d){
     const isVoice = scap.provider_id === p.id;
     const inUse   = isText || isVoice;
     const local  = isLocal(p.endpoint);
+    /* the voice can be its to hold and the words cannot, so it is offered the one dot */
+    const eleven = p.adapter === 'elevenlabs';
     /* neither job is its to hold, so it is offered neither dot */
     const face   = {simli:['Simli', 'Face', 'for video calls'], anam:['Anam', 'Call', 'face, voice and listening']}[p.adapter];
     if(face) return '<tr class="using"><td class="job"></td><td class="job"></td>'
@@ -956,8 +970,8 @@ function paintProviders(d){
       /* A provider with no voice model cannot be given the voice, so the dot is not offered
          rather than offered and refused — the function turns the choice down anyway, and a
          control that exists only to produce an error message is worse than none. */
-      + '<td class="job"><input class="radio" type="radio" name="use" data-use="'+p.id+'"'
-        + (isText?' checked':'') + ' aria-label="Use '+esc(p.name||'provider')+' for the words"></td>'
+      + (eleven ? '<td class="job"></td>' : '<td class="job"><input class="radio" type="radio" name="use" data-use="'+p.id+'"'
+        + (isText?' checked':'') + ' aria-label="Use '+esc(p.name||'provider')+' for the words"></td>')
       + '<td class="job">' + (p.voice_model
           ? '<input class="radio" type="radio" name="voice" data-voice="'+p.id+'"'
             + (isVoice?' checked':'') + ' aria-label="Use '+esc(p.name||'provider')+' for the voice">'
@@ -965,10 +979,10 @@ function paintProviders(d){
             + ' title="this provider has no voice model set"'
             + ' aria-label="'+esc(p.name||'provider')+' has no voice model">') + '</td>'
       + '<td><div class="pname">'+esc(p.name||'provider')
-        + ' <span class="shape">'+esc(p.adapter||'openai')+'</span></div>'
+        + (eleven ? '' : ' <span class="shape">'+esc(p.adapter||'openai')+'</span>')+'</div>'
         + '<div class="pend">'+esc(p.endpoint||'')+'</div></td>'
-      + '<td><div class="mdl"><span class="lbl">Text</span><span class="'
-        + (isText?'live':'idle')+'">'+esc(p.model||'—')+'</span></div>'
+      + '<td>' + (eleven ? '' : '<div class="mdl"><span class="lbl">Text</span><span class="'
+        + (isText?'live':'idle')+'">'+esc(p.model||'—')+'</span></div>')
         + '<div class="mdl"><span class="lbl">Voice</span>'
         + (p.voice_model ? '<span class="'+(isVoice?'live':'idle')+'">'+esc(p.voice_model)+'</span>'
                          : '<span class="none">none</span>')+'</div></td>'
@@ -1009,7 +1023,26 @@ function syncFaceBox(){
   const face = ['simli','anam'].includes($('adapter').value);
   $('modelbox').hidden = $('voicebox').hidden = face;
   if(face) $('model').value = $('voicemodel').value = '';
+  /* ElevenLabs reads and does not write, so it has the one box, and the box is a choice of two. */
+  const eleven = $('adapter').value === 'elevenlabs', pick = $('elevenmodel');
+  const known = [...pick.options].some(o=>o.value === $('voicemodel').value);
+  if(eleven){
+    $('modelbox').hidden = true; $('model').value = '';
+    pick.value = $('voicemodel').value = known ? $('voicemodel').value : PRESETS.elevenlabs.voice_model;
+    elevenPrice();
+  }else if(known){
+    /* Its own two names only. Cleared whenever the box had last been ElevenLabs', opening
+       OpenAI next would empty the voice model it was saved with, and Save would keep that. */
+    $('voicemodel').value = ''; say('voicenote','');
+  }
+  pick.hidden = !eleven;
+  $('voicebox').querySelector('.modelfield').hidden = $('voiceblank').hidden = eleven;
+  $('keyneeds').hidden = !eleven;
 }
+function elevenPrice(){
+  say('voicenote', ($('elevenmodel').value === 'eleven_v4' ? '$0.08' : '$0.04') + ' per 1,000 characters.');
+}
+$('elevenmodel').addEventListener('change', ()=>{ $('voicemodel').value = $('elevenmodel').value; elevenPrice(); });
 
 /* Only ever useful against a model on this machine. On a remote provider the button cannot
    do anything except refuse, so it is not offered. */
@@ -1252,18 +1285,25 @@ $('provrows').addEventListener('click', async e=>{
     try{
       await api('/admin/capability', {method:'POST', body: JSON.stringify({job, provider_id:id})});
       await refresh();
-      say('msg', (job==='speech' ? 'The voice now uses ' : 'The words now use ') + name + '.', 'ok');
+      say('msg', (job==='speech' ? 'The voice now uses ' : 'The words now use ') + name + '.'
+        + (job==='speech' && !STATE.config.tts_tested_at ? ' Test it, then enable it.' : ''), 'ok');
     }catch(err){ await refresh(); say('msg','Could not change that — '+err.message,'bad'); }
     return;
   }
 
   if(t.dataset.del){
     const id = Number(t.dataset.del), prov = byId(id) || {};
-    const inUse = (STATE.capabilities||[]).some(x=>x.provider_id === id);
+    const held = job => capOf(STATE, job).provider_id === id, inUse = held('translate');
+    const tests = testsProv(voiceProv());
     if(!confirm('Delete ' + (prov.name || 'this provider')
               + '? Its API key is deleted with it and cannot be recovered.'
               + (inUse ? '\n\nIt is the one in use, so enrichment will be switched off '
                        + 'until you choose another.' : '')
+              /* Said as "enrichment" for whichever job it held, so deleting the voice's provider
+                 announced the end of something that was going on as before. */
+              + (held('speech') ? '\n\nIt reads the cards, so readers will hear their device voices '
+                       + 'until you choose another.' : '')
+              + (STATE.config.aloud_enabled && tests && tests.id === id ? '\n\nIt runs the spoken tests, so they will stop.' : '')
               + (videoUses(prov.adapter) ? '\n\nVideo calls will be switched off.' : ''))) return;
     say('msg','Deleting…');
     try{
@@ -1362,6 +1402,18 @@ $('endpoint').addEventListener('input', ()=>{
 const TTS_VOICES = ['alloy','ash','ballad','coral','echo',
                     'sage','shimmer','verse','marin','cedar'];
 
+/* ElevenLabs', held in _shared/eleven.ts as well, which is where a name is turned into a voice. */
+const ELEVEN_VOICES = [['Bella','bright, American'],['Sarah','reassuring, American'],['Matilda','clear, American'],
+  ['Alice','engaging, British'],['Lily','velvety, British'],['George','warm, British'],['Daniel','steady, British']];
+const voiceProv = ()=> STATE ? (STATE.providers||[]).find(p=>p.id === capOf(STATE,'speech').provider_id) || null : null;
+const elevenReads = ()=> (voiceProv()||{}).adapter === 'elevenlabs';
+/* Who runs the spoken tests: the provider holding the voice, or, when that is ElevenLabs, the
+   OpenAI one the gateway names. A test needs each answer written down as well as a line said. */
+function testsProv(held){
+  if(held && held.adapter === 'openai') return held;
+  return (STATE.providers||[]).find(p=>p.id === STATE.tests_provider_id) || null;
+}
+
 function paintVoice(c){
   const sel = $('ttsvoice');
   if(!sel.options.length){
@@ -1378,7 +1430,7 @@ function paintVoice(c){
   /* The settings stay editable while the voice is off. They used to grey out with it, which
      made setting it up a loop: you could not choose a voice until it was on, and turning it
      on before it had answered once is exactly what the test is for. */
-  const prov = STATE ? (STATE.providers||[]).find(p => p.id === capOf(STATE,'speech').provider_id) : null;
+  const prov = voiceProv();
   const missing = [];
   if(!prov) missing.push('a provider holding the voice');
   else{
@@ -1396,8 +1448,19 @@ function paintVoice(c){
   $('ttssay').disabled = missing.length > 0;
   if(missing.length) showTester(false);
 
-  paintAloud(c, prov, missing);
-  paintVideo(c, prov);
+  /* Two companies, two voices: the cards' is one of ElevenLabs', and the select that was the
+     only one goes on choosing OpenAI's, which the tests are said in. The instructions are
+     OpenAI's to follow and no other's. */
+  const eleven = elevenReads(), tests = testsProv(prov), ev = $('elevenvoice');
+  if(!ev.options.length) ev.innerHTML = ELEVEN_VOICES.map(([v, t])=>'<option value="'+v+'">'+v+' — '+t+'</option>').join('');
+  ev.value = ELEVEN_VOICES.some(v=>v[0] === c.eleven_voice) ? c.eleven_voice : 'Bella';
+  $('elevenbox').hidden = !eleven;
+  $('ttsvoicel').textContent = eleven ? 'Voice for spoken tests' : 'Default voice';
+  $('voicehow').hidden = $('ttshow').hidden = eleven;
+  $('alsotests').textContent = eleven && tests && c.aloud_enabled ? ' ' + tests.name + ' also runs the spoken tests.' : '';
+
+  paintAloud(c, tests, prov, missing);
+  paintVideo(c, tests);
 
   paintJob('tts', {
     on: !!c.tts_enabled,
@@ -1418,20 +1481,25 @@ function paintVoice(c){
    reading voice, so a model that can hold a conversation is no longer one of them. Each answer
    needs two providers instead: the voice's, to write it down, which only the OpenAI shape can;
    and the words', on and tested, to judge it. And the voice's test passed, as before. Turning
-   tests on before that would offer readers a button that cannot work. */
-function aloudMissing(c, prov, voiceMissing){
-  const m = voiceMissing.slice();
-  if(prov && prov.adapter !== 'openai') m.push('a voice provider that can write down speech (OpenAI)');
+   tests on before that would offer readers a button that cannot work.
+
+   `prov` runs the tests and `held` has the voice, and they are two while ElevenLabs reads the
+   cards. Then what the cards still need is not the tests' concern, and the mark is their own:
+   the cards' is cleared by the move, and a test that had been working would have stopped. */
+function aloudMissing(c, prov, held, voiceMissing){
+  const m = prov && prov !== held ? [] : voiceMissing.slice();
+  if(!prov && held) m.push('a provider that can write down speech (OpenAI, with a voice model and a key)');
   const t = STATE ? capOf(STATE, 'translate') : {};
   if(!(t.enabled && t.tested_at)) m.push('the words on and tested, to check answers');
-  if(!m.length && !c.tts_tested_at) m.push('the voice test passed');
+  if(!m.length && !c.aloud_tested_at) m.push(prov === held ? 'the voice test passed'
+    : prov.name + ' tested: give it the voice, test it, then move the voice back');
   return m;
 }
 /* What the switch is waiting for, as last painted: the switch reads this rather than working
    it out a second time, so the row's note and its refusal cannot disagree. */
 let aloudNeeds = [];
-function paintAloud(c, prov, voiceMissing){
-  const m = aloudNeeds = aloudMissing(c, prov, voiceMissing);
+function paintAloud(c, prov, held, voiceMissing){
+  const m = aloudNeeds = aloudMissing(c, prov, held, voiceMissing);
   const on = c.aloud_enabled === true;
   paintJob('aloud', {
     on,
@@ -1439,6 +1507,7 @@ function paintAloud(c, prov, voiceMissing){
     missing: m.length > 0,
     note: m.length ? 'Still needed: ' + m.join(', ')
       : on ? 'Readers can take a spoken test from Study.'
+        + (prov !== held ? ' ' + prov.name + ' still runs it, because it also writes down the answers.' : '')
       : 'Off — Study does not offer a spoken test.',
   });
   $('aloudmanner').value = c.aloud_manner || 'warm';
@@ -1748,7 +1817,7 @@ $('ttsclose').addEventListener('click', ()=> showTester(false));
 $('ttssay').addEventListener('click', async ()=>{
   const btn = $('ttssay');
   if(btn.disabled) return;
-  const label = btn.textContent, voice = $('ttsvoice').value;
+  const label = btn.textContent, voice = $(elevenReads() ? 'elevenvoice' : 'ttsvoice').value;
   /* The word under test, typed here — blank falls back to fealty. */
   const text = $('ttsword').value.trim() || 'fealty';
   btn.disabled = true; btn.classList.add('loading'); btn.setAttribute('aria-busy','true');
@@ -1795,7 +1864,7 @@ $('ttssay').addEventListener('click', async ()=>{
     await refresh();
     /* refresh() repaints the Voice note with the new "Last tested" stamp; the timing goes
        after it. Server-Timing splits the wait: ours (who is asking, settings, key) and the
-       voice's (from asking OpenAI to its first piece of sound). */
+       voice's (from asking its provider to the first piece of sound). */
     const st = {};
     (r.headers.get('Server-Timing') || '').split(',').forEach(x=>{
       const m = /^\s*(\w+);dur=([\d.]+)/.exec(x); if(m) st[m[1]] = +m[2]; });
@@ -1855,6 +1924,8 @@ function configFromForm(){
     /* tts_enabled is not here. It is a switch, written on its own click like enrichment's,
        so that Save settings cannot turn the voice on as a side effect of changing a word. */
     tts_voice: $('ttsvoice').value || 'cedar',
+    /* only while it is on the page to be seen */
+    ...(elevenReads() ? {eleven_voice: $('elevenvoice').value} : {}),
     tts_instructions: $('ttsinstructions').value.trim().slice(0, 1000),
   };
 }

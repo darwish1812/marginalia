@@ -1,7 +1,7 @@
-// Marginalia — spoken words (OpenAI text-to-speech through the gateway).
+// Marginalia — spoken words (text-to-speech through the gateway, by OpenAI or ElevenLabs).
 //
-// One function, two routes. It exists for one reason: the administrator's key must
-// never reach a reader's browser, so the browser asks here and this asks OpenAI.
+// It exists for one reason: the administrator's key must never reach a reader's browser,
+// so the browser asks here and this asks the company holding the voice.
 //
 // Two properties carry over from the enrichment gateway beside it:
 //
@@ -20,6 +20,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { firstSound, isRealtime, linePool, RATE, realtimeUrl, speedFor, wantsStream } from './readAloud.ts';
 import { voiceFor } from '../_shared/voices.ts';
+import { elevenVoiceFor, testsProvider } from '../_shared/eleven.ts';
+import { elevenSpeech } from './eleven.ts';
 import { keepFor } from './keep.ts';
 import { audioName, cleanCard, hearForm, judgePrompt, KINDS, MAX_AUDIO, PER_DAY, readVerdict, type Kind } from './aloud.ts';
 import { LINES_PER_DAY, linePrompt, MANNER } from './lines.ts';
@@ -90,10 +92,6 @@ function speechBase(endpoint: string): string {
     .replace(/\/(chat\/completions|v1\/messages)$/, '');
 }
 
-// The TTS provider: the one the administrator named, falling back to the
-// provider in use when that one speaks OpenAI. Anything else — Anthropic,
-// local — has no /audio/speech to call, and saying so plainly beats sending
-// the key somewhere it does not belong.
 // Which provider speaks, from the speech row of app_capabilities.
 //
 // This used to be `[tts_provider_id, provider_id]` — the one named for speech, falling back
@@ -108,16 +106,25 @@ function speechBase(endpoint: string): string {
 // The model comes from the provider, as `voice_model`, beside the `model` it uses for
 // words: a model name only means anything to whoever serves it, and one provider can hold
 // both jobs on one key.
-async function ttsKey(_cfg: unknown): Promise<{ key: string; endpoint: string; model: string } | { error: string }> {
-  const { data: cap } = await db.from('app_capabilities')
-    .select('provider_id').eq('app_id', APP_ID).eq('job', 'speech').maybeSingle();
-  if (!cap?.provider_id) {
+//
+// Two jobs since ElevenLabs (December 2026): 'cards' is the provider holding the voice, and
+// 'tests' the one that runs the spoken tests, which is the same one unless that is ElevenLabs.
+// See testsProvider.
+type Voice = { key: string; endpoint: string; model: string; adapter: string };
+async function ttsKey(job: 'cards' | 'tests'): Promise<Voice | { error: string }> {
+  const [{ data: cap }, { data: rows }] = await Promise.all([
+    db.from('app_capabilities').select('provider_id').eq('app_id', APP_ID).eq('job', 'speech').maybeSingle(),
+    db.from('providers').select('*').order('id'),
+  ]);
+  const all: any[] = rows ?? [], held = all.find((p) => p.id === cap?.provider_id) ?? null;
+  const p = job === 'tests' ? testsProvider(held, all) : held;
+  if (!p && job === 'tests') return { error: 'spoken tests need OpenAI as a provider, with a voice model and a key' };
+  if (!cap?.provider_id && job === 'cards') {
     return { error: 'no provider holds the voice — give one the Voice column in the console' };
   }
-  const { data: p } = await db.from('providers').select('*').eq('id', cap.provider_id).maybeSingle();
   if (!p) return { error: 'the provider holding the voice no longer exists' };
-  if (p.adapter !== 'openai') {
-    return { error: 'that provider does not speak the OpenAI shape, so it has no voice to call' };
+  if (p.adapter !== 'openai' && p.adapter !== 'elevenlabs') {
+    return { error: 'that provider has no voice this can call' };
   }
   if (!p.voice_model) {
     return { error: 'that provider has no voice model set — edit it and choose one' };
@@ -130,6 +137,7 @@ async function ttsKey(_cfg: unknown): Promise<{ key: string; endpoint: string; m
     key: s.api_key as string,
     endpoint: speechBase(p.endpoint),
     model: String(p.voice_model),
+    adapter: p.adapter,
   };
 }
 
@@ -160,8 +168,9 @@ const KEEP_MS = 60_000;
 const lines = linePool(KEEP_MS);
 const keptConfig = keepFor(KEEP_MS, async () =>
   (await db.from('app_config').select('*').eq('app_id', APP_ID).maybeSingle()).data, (v) => !!v);
-const keptKey = keepFor(KEEP_MS, () => ttsKey(null).catch((e) => ({ error: String(e) })),
+const keepKey = (job: 'cards' | 'tests') => keepFor(KEEP_MS, () => ttsKey(job).catch((e) => ({ error: String(e) })),
   (v) => !('error' in v));
+const keptKey = { cards: keepKey('cards'), tests: keepKey('tests') };
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -176,6 +185,10 @@ Deno.serve(async (req) => {
   // fetched before the caller is known, but nothing is done with it until they are.
   const t0 = Date.now();
   const speaking = (route === '/' || route === '/test' || route === '/aloud/answer' || route === '/aloud/face') && req.method === 'POST';
+  // Read before the lookups, because it says which key to look up: a line of a spoken test may
+  // be another company's to say than a card is.
+  const line = route === '/' && req.method === 'POST' ? await req.json().catch(() => null) : null;
+  const forTest = line?.for === 'aloud' || route.startsWith('/aloud');
   // Each lookup's own time, for Server-Timing. One test showed 3.2 s of ours before OpenAI was
   // asked anything, and nothing said which lookup it was.
   const took: Record<string, number> = {};
@@ -186,14 +199,14 @@ Deno.serve(async (req) => {
     Promise.resolve(p).finally(() => { took[name] = Date.now() - t0; });
   // The console's voice test always reads afresh: it is how the administrator checks a change
   // they have just made, and a minute-old key would test the wrong thing.
-  if (route === '/test') { keptConfig.forget(); keptKey.forget(); }
+  if (route === '/test') { keptConfig.forget(); keptKey.cards.forget(); }
   // A call is let in on the switch as it stands. A minute-old answer would turn away the test
   // call made straight after spoken tests were turned on, and let in one after they were off.
   if (route === '/aloud/face' || route === '/aloud/call') keptConfig.forget();
   const [user, cfg, early] = await Promise.all([
     timed('auth', caller(req)),
     timed('config', keptConfig()),
-    speaking ? timed('key', keptKey()) : Promise.resolve(null),
+    speaking ? timed('key', keptKey[forTest ? 'tests' : 'cards']()) : Promise.resolve(null),
   ]);
   const tReady = Date.now();
   if (!user) return json({ error: 'not signed in' }, 401);
@@ -215,12 +228,16 @@ Deno.serve(async (req) => {
   //
   // Server-Timing says where the wait went: `gateway` is ours (who is asking, settings, key),
   // `voice` is OpenAI's, from asking to the first piece of sound.
-  async function answer(text: string, voice: string, speed: number, stream: boolean, done?: () => Promise<void>, style = instructions): Promise<Response> {
+  //
+  // The voice is named here and not by the routes, because which names there are depends on who
+  // is speaking: a list of one company's would turn every other name into its own default.
+  async function answer(text: string, asked: string, speed: number, stream: boolean, done?: (by: Voice) => Promise<void>, style = instructions): Promise<Response> {
     const chars = [...text].length;
-    let streamed = false;
+    let streamed = false, voice = asked.slice(0, 40);
     try {
-      const resolved = early ?? await ttsKey(cfg);
+      const resolved = early ?? await ttsKey(forTest ? 'tests' : 'cards');
       if ('error' in resolved) throw new Error(resolved.error);
+      voice = resolved.adapter === 'elevenlabs' ? elevenVoiceFor(asked, cfg) : voiceFor(asked.toLowerCase(), cfg);
       if (isRealtime(resolved.model) && !stream) {
         // A page that did not ask for a stream: the whole word, as one WAV, still down a held
         // line. A booklet that never asked also never sent a speed, so this is ordinary speed.
@@ -229,7 +246,7 @@ Deno.serve(async (req) => {
           key: resolved.key, voice, text, style, speed,
         });
         await logSpeech(chars, voice, null);
-        await done?.();
+        await done?.(resolved);
         return new Response(spoken.audio.buffer as ArrayBuffer, {
           status: 200,
           headers: { ...CORS, 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' },
@@ -246,7 +263,7 @@ Deno.serve(async (req) => {
             onOpen: () => { tOpen = Date.now(); },
             onAudio: (pcm) => { if (!tFirst) tFirst = Date.now(); onAudio(pcm); },
           }),
-          async () => { await logSpeech(chars, voice, null); await done?.(); },
+          async () => { await logSpeech(chars, voice, null); await done?.(resolved); },
           async (e) => { await logSpeech(chars, voice, e.message); },
         );
         return new Response(stream, {
@@ -263,10 +280,12 @@ Deno.serve(async (req) => {
           },
         });
       }
-      // Any other model is read whole, at ordinary speed; the booklet slows it itself.
-      const audio = await callSpeech(resolved, text, voice, style);
+      // Any other model is read whole, at ordinary speed; the booklet slows it itself. The style
+      // is OpenAI's to follow: ElevenLabs takes no directions, only a voice.
+      const audio = resolved.adapter === 'elevenlabs'
+        ? await elevenSpeech(resolved, text, voice) : await callSpeech(resolved, text, voice, style);
       await logSpeech(chars, voice, null);
-      await done?.();
+      await done?.(resolved);
       return new Response(audio.bytes, {
         status: 200,
         headers: { ...CORS, 'Content-Type': audio.type, 'Cache-Control': 'no-store' },
@@ -331,39 +350,41 @@ Deno.serve(async (req) => {
     if (!(await isAdmin(userId))) return json({ error: 'not an administrator' }, 403);
     const body = await req.json().catch(() => null);
     const text = typeof body?.text === 'string' && body.text.trim() ? body.text.trim() : 'fealty';
-    const voice = voiceFor(typeof body?.voice === 'string' ? body.voice.toLowerCase() : '', cfg);
+    const voice = typeof body?.voice === 'string' ? body.voice : '';
     if (!text || !TEXT.test(text)) return json({ error: 'bad request' }, 400);
-    // Ordinary speed: the test is of the voice, not of a reader's setting.
-    return answer(text, voice, 1, wantsStream(body), async () => {
-      await db.from('app_config').update({ tts_tested_at: new Date().toISOString() }).eq('app_id', APP_ID);
+    // Ordinary speed: the test is of the voice, not of a reader's setting. It earns the mark of
+    // the cards, and of the spoken tests too when it was the tests' own provider that answered.
+    return answer(text, voice, 1, wantsStream(body), async (by) => {
+      const at = new Date().toISOString();
+      await db.from('app_config').update({ tts_tested_at: at, ...(by.adapter === 'openai' ? { aloud_tested_at: at } : {}) }).eq('app_id', APP_ID);
       keptConfig.forget();
     });
   }
 
-  // Both routes below need the provider to have answered the voice test once. Whether each
+  // Everything below needs its provider to have answered the voice test once. Whether each
   // is on is its own switch: reading is tts_enabled, spoken tests aloud_enabled. One gate
-  // used to cover both, so a voice turned off to save on reading refused every test too.
-  if (!cfg?.tts_tested_at) return json({ error: 'spoken words were never tested' }, 409);
+  // used to cover both, so a voice turned off to save on reading refused every test too. The
+  // marks are two as well (eleven-voice.sql): the cards can move to a company that has never
+  // answered while the tests stay with one that has.
+  if (!(forTest ? (cfg as any)?.aloud_tested_at : cfg?.tts_tested_at)) return json({ error: 'spoken words were never tested' }, 409);
 
   // ---- POST / ---------------------------------------------------------
   if (route === '/' && req.method === 'POST') {
-    const body = await req.json().catch(() => null);
+    const body = line;
     // A line of a spoken test goes on the tests' switch, not the natural voice's. The test
     // spoke in the reading voice when it was rebuilt (December 2026), so with the natural
     // voice off — which is meant to govern only a card's word and sentence — the test fell
     // back to the device's voice and sounded like a machine reading a form. The test is the
     // OpenAI voice whenever tests are on; the lines are capped like any other text here.
-    const forTest = body?.for === 'aloud';
     if (forTest ? (cfg as any)?.aloud_enabled !== true : !cfg?.tts_enabled) {
       return json({ error: forTest ? 'spoken tests are off' : 'spoken words are off' }, 409);
     }
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
     if (typeof body?.voice !== 'string') return json({ error: 'bad request' }, 400);
-    const voice = voiceFor(body.voice.toLowerCase(), cfg);
     if (!text || !TEXT.test(text)) return json({ error: 'bad request' }, 400);
     // A test speaks in its own manner, not in the direction written for reading a card: that one
     // asks for a word said clearly, and a conversation said clearly is a machine reading a form.
-    return answer(text, voice, speedFor(body?.rate), wantsStream(body), undefined,
+    return answer(text, body.voice, speedFor(body?.rate), wantsStream(body), undefined,
       forTest ? MANNER[mannerOf(cfg)].voice : instructions);
   }
 
@@ -376,7 +397,7 @@ Deno.serve(async (req) => {
 
   // ---- POST /aloud/answer ---------------------------------------------
   // One spoken answer: the recording and the card it answers, as a form. Written down by the
-  // voice's provider, judged by the provider that writes the words, and both handed back. See
+  // tests' provider, judged by the provider that writes the words, and both handed back. See
   // aloud.ts for why this is all the AI a spoken test has. Its own switch, as before.
   if (route === '/aloud/answer' && req.method === 'POST') {
     if ((cfg as any)?.aloud_enabled !== true) return json({ error: 'spoken tests are off' }, 409);
@@ -409,7 +430,7 @@ Deno.serve(async (req) => {
     const tAsk = Date.now();
     let tHeard = 0, heard = '';
     try {
-      const ear = early ?? await ttsKey(cfg);
+      const ear = early ?? await ttsKey('tests');
       if ('error' in ear) throw new Error(ear.error);
       const judge = await judgeKey(userId);
       if ('error' in judge) throw new Error(judge.error);
@@ -507,7 +528,7 @@ Deno.serve(async (req) => {
     try {
       // The face is moved by raw sound, which only the Realtime voice gives. A voice that comes
       // as a finished file would leave a face on the screen with its mouth shut.
-      const voice = early ?? await ttsKey(cfg);
+      const voice = early ?? await ttsKey('tests');
       if ('error' in voice) throw new Error(voice.error);
       if (!isRealtime(voice.model)) throw new Error('the voice in use cannot be given a face — it needs a Realtime voice model');
       const simli = await callKey('simli');

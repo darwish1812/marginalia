@@ -54,6 +54,9 @@ and that a face which fails never takes the test with it. How a face looks or so
 tested and cannot be. A call that Anam runs has the same arrangement (`tests/anam.spec.js`): the
 stand-in is made to speak, mark and go, and what is checked is the place, the record and the
 screen. Whether Anam's person follows our instructions can only be heard in a real call.
+ElevenLabs is a stand-in too (`tests/eleven.test.ts`): what is asked of it, in whose voice, and who
+runs the spoken tests meanwhile. What it sounds like, and whether it accepts a key, is the Test
+voice button's job.
 The line that finds a home for unfiled words (`tests/home.spec.js`) is lent its answers, so
 whether a model groups words sensibly is not tested.
 

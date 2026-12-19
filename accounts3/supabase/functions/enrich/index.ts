@@ -26,6 +26,7 @@ import { modelCaller } from '../_shared/model.ts';
 import { faceOf, hasFace, MANNERS, mannerOf, VIDEO_BY, VIDEO_FOR, videoBy, videoChange, videoFor } from '../_shared/company.ts';
 import { anamFaceOf, anamLengthOf, hasAnamFace, hasAnamLength, hasAnamVoice } from '../_shared/anam.ts';
 import { VOICES } from '../_shared/voices.ts';
+import { ELEVEN_VOICES, elevenVoiceFor, hasElevenVoice, testsProvider } from '../_shared/eleven.ts';
 
 const APP_ID = 'marginalia';
 
@@ -197,6 +198,23 @@ async function capability(job: 'translate' | 'speech'): Promise<Capability | nul
   return { ...cap, provider, model } as Capability;
 }
 
+// Who runs the spoken tests as things stand: see testsProvider. Asked before and after the voice
+// moves, because their mark belongs to whoever runs them and goes only when that changes.
+async function testsHeld(): Promise<any | null> {
+  const [cap, { data }] = await Promise.all([capability('speech'), db.from('providers').select('*').order('id')]);
+  return testsProvider(cap?.provider, data ?? []);
+}
+// The cards' mark goes with the provider that earned it, and the switch with it. The console has
+// always said so; only the capability row was ever cleared, which nothing a reader reaches looks
+// at, so a voice moved to a provider that had never spoken went straight to every reader.
+async function voiceMoved(testsWere: any | null) {
+  const now = await testsHeld();
+  await db.from('app_config').update({
+    tts_tested_at: null, tts_enabled: false,
+    ...(now?.id === testsWere?.id ? {} : { aloud_tested_at: null }),
+  }).eq('app_id', APP_ID);
+}
+
 // Own key first, shared key second. Lifted out of /run because speech needs exactly the
 // same answer, and a second copy of this is a second place for the precedence to be wrong.
 async function keyFor(providerId: number, userId: string): Promise<string> {
@@ -302,16 +320,21 @@ Deno.serve(async (req) => {
     //
     // Spoken tests have their own switch (aloud-switch.sql). They used to need the voice on
     // as well, so turning the natural voice off to let the device read the cards took the
-    // tests away with it. Both still need the provider to have answered the voice test once:
-    // a test is that same voice, holding a conversation.
-    const tested = !!cfg.tts_tested_at;
-    const on = !!cfg.tts_enabled && tested;
-    const testsOn = (cfg as any).aloud_enabled === true && tested;
-    const scap = (on || testsOn) ? await capability('speech') : null;
+    // tests away with it. Each needs its own provider to have answered the voice test once, and
+    // while ElevenLabs reads the cards those are two providers (testsProvider).
+    const on = !!cfg.tts_enabled && !!cfg.tts_tested_at;
+    const testsOn = (cfg as any).aloud_enabled === true && !!(cfg as any).aloud_tested_at;
+    const [scap, ear] = await Promise.all([
+      on || testsOn ? capability('speech') : null, testsOn ? testsHeld() : null]);
+    const eleven = scap?.provider?.adapter === 'elevenlabs', own = String(cfg.tts_voice || 'cedar');
     const tts = {
       enabled: on,
-      voice: String(cfg.tts_voice || 'cedar'),
-      aloud: testsOn && scap?.provider?.adapter === 'openai'
+      voice: eleven ? elevenVoiceFor('', cfg) : own,
+      // Sent only while somebody other than OpenAI reads the cards: the voices there are to choose
+      // from, and the one the spoken test keeps, since the reader's choice is then not one it has.
+      voices: eleven ? Object.entries(ELEVEN_VOICES).map(([name, v]) => [name, v.about]) : null,
+      test_voice: eleven ? own : null,
+      aloud: !!ear
         && !!(tcap?.enabled && tcap.provider_id && tcap.model && tcap.tested_at),
       // How the test is, so the booklet's own opening words are in the same manner.
       manner: mannerOf(cfg),
@@ -634,6 +657,8 @@ Deno.serve(async (req) => {
         config: cfg,
         capabilities: caps.data ?? [],
         providers: provs.data ?? [],
+        // who runs the spoken tests, said from here so the console cannot work it out differently
+        tests_provider_id: testsProvider((provs.data ?? []).find((p: any) => p.id === (caps.data ?? []).find((c: any) => c.job === 'speech')?.provider_id), provs.data ?? [])?.id ?? null,
         // presence only, never the value (F4)
         keys: (secrets.data ?? []).map((s: any) => ({ provider_id: s.provider_id, shared: s.user_id === null })),
         usage: {
@@ -660,10 +685,11 @@ Deno.serve(async (req) => {
         const row = {
           name: String(p.name ?? 'provider'),
           // 'simli' and 'anam' hold neither job: they are the two ways of making a video call, and
-          // are here because a key belongs with the other keys.
-          adapter: ['anthropic', 'simli', 'anam'].includes(p.adapter) ? p.adapter : 'openai',
+          // are here because a key belongs with the other keys. 'elevenlabs' can hold the voice.
+          adapter: ['anthropic', 'simli', 'anam', 'elevenlabs'].includes(p.adapter) ? p.adapter : 'openai',
           endpoint: String(p.endpoint ?? ''),
-          model: String(p.model ?? ''),
+          // ElevenLabs writes no words, and no model here is what keeps it from being given them.
+          model: p.adapter === 'elevenlabs' ? '' : String(p.model ?? ''),
           // Blank is meaningful: it is how the console knows this provider cannot be given
           // the voice, and it is the right answer for Anthropic, which serves no speech.
           voice_model: String(p.voice_model ?? ''),
@@ -685,7 +711,7 @@ Deno.serve(async (req) => {
         // default, because most providers cannot do it and a wrong default here is
         // discovered by pressing play.
         const firstTranslate = await capability('translate');
-        if (!firstTranslate?.provider_id && row.adapter !== 'simli' && row.adapter !== 'anam') {
+        if (!firstTranslate?.provider_id && !['simli', 'anam', 'elevenlabs'].includes(row.adapter)) {
           await db.from('app_capabilities')
             .update({ provider_id: p.id, updated_at: new Date().toISOString() })
             .eq('app_id', APP_ID).eq('job', 'translate');
@@ -717,7 +743,7 @@ Deno.serve(async (req) => {
         // list, and anything else is refused rather than quietly written as the first of them.
         for (const [k, ok] of [
           ['aloud_manner', (v: any) => MANNERS.includes(v)], ['video_for', (v: any) => VIDEO_FOR.includes(v)],
-          ['video_face', hasFace], ['video_voice', (v: any) => VOICES.has(v)],
+          ['eleven_voice', hasElevenVoice], ['video_face', hasFace], ['video_voice', (v: any) => VOICES.has(v)],
           ['video_by', (v: any) => VIDEO_BY.includes(v)], ['anam_face', hasAnamFace], ['anam_voice', hasAnamVoice], ['anam_length', hasAnamLength],
         ] as [string, (v: any) => boolean][]) {
           if (!(k in c)) continue;
@@ -769,6 +795,8 @@ Deno.serve(async (req) => {
       if (!job) return json({ error: 'bad request', message: 'job must be translate or speech' }, 400);
 
       const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      let moved = false;
+      const testsWere = job === 'speech' && 'provider_id' in body ? await testsHeld() : null;
 
       if ('provider_id' in body) {
         const id = body.provider_id === null ? null : Number(body.provider_id);
@@ -802,6 +830,7 @@ Deno.serve(async (req) => {
         if (current?.provider_id !== id) {
           patch.tested_at = null;
           patch.enabled = false;
+          moved = job === 'speech';
         }
       }
 
@@ -831,6 +860,7 @@ Deno.serve(async (req) => {
       }
 
       await db.from('app_capabilities').update(patch).eq('app_id', APP_ID).eq('job', job);
+      if (moved) await voiceMoved(testsWere);
       return json({ ok: true, capabilities: await caps() });
     }
 
@@ -974,11 +1004,15 @@ Deno.serve(async (req) => {
       //
       // Every job it held, not just one: a provider can be doing both, and leaving the
       // other row pointing at a deleted id is the same fault with a longer fuse.
+      const testsWere = await testsHeld(), hadVoice = (await capability('speech'))?.provider_id === id;
       await db.from('app_capabilities')
         .update({ provider_id: null, enabled: false, tested_at: null, updated_at: new Date().toISOString() })
         .eq('app_id', APP_ID).eq('provider_id', id);
       const { data: gone } = await db.from('providers').select('adapter').eq('id', id).maybeSingle();
       await db.from('providers').delete().eq('id', id);
+      // Left marked as tested, the voice would come on for readers with whoever was given it next.
+      if (hadVoice) await voiceMoved(testsWere);
+      else if (testsWere?.id === id) await db.from('app_config').update({ aloud_tested_at: null }).eq('app_id', APP_ID);
       // A way of making video calls goes with the only provider of it, and comes back untested.
       await callGone(gone?.adapter);
       return json({ ok: true, config: await config(), capabilities: await caps() });

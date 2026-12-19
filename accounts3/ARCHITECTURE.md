@@ -45,7 +45,7 @@ without being translated on the way, and the only mapping code in the app
 | **Backend** | Supabase — Postgres for data, GoTrue for auth. No server of the project’s own and no Edge Functions; the only server-side code is three Postgres functions, for writes that must happen all at once. |
 | **Storage** | Postgres when signed in; `localStorage` when not, and as an offline mirror when signed in. |
 | **Speech** | The browser's own `speechSynthesis` — and, when the administrator switches
-the voice on, OpenAI voices through the `speak` Edge Function, cached in
+the voice on, OpenAI's or ElevenLabs' voices through the `speak` Edge Function, cached in
 Cache Storage per text, voice and rate, with the device voice as the silent
 fallback. No quota; every synthesis is logged in `tts_log` for the day one is wanted. |
 | **Offline** | A hand-rolled cache in `localStorage` for the words, and `sw.js` for the app itself since 2026-11-14. The two are separate on purpose and the distinction was the fault: the words survived losing signal, the *booklet* did not — with no network the browser could not fetch `index.html`, so a reader met the error page while their vocabulary sat in storage with nothing able to read it. The worker precaches the shell and nothing else: it never answers a POST, and never answers anything on another origin bar the one CDN script the page cannot start without. Supabase auth, rows and functions always go to the network, because a cached session is a lie about an account and a cached 401 is worse. Strategy is stale-while-revalidate rather than a version-named cache — there is no build step and nobody to remember to bump a number, so a version key would have gone stale the first time somebody published without touching it, and stayed stale in silence. The exception, since December 2026, is our own scripts (`anam.js`, `face.js`): the network first, and the copy if it fails or takes four seconds. They are asked for only when a video call starts, so a copy refreshed "for next time" served the call after next, and a fix to the call was live while every device's next call still had the fault. What it costs: on the first open after a publish the page is still the previous one and its scripts are new, so a change to what they ask of each other has to work with the page before it. |
@@ -1149,6 +1149,11 @@ the failure this design is most prone to:
   provider while `/me` reports `unconfigured`.
 - **Moving a job to another provider clears its tick and switches it off.** The previous test
   proved the *old* provider answered. Carrying that across is a claim nobody made.
+  *Corrected in December 2026:* for the voice this was written down and never true. Only the
+  capability row was cleared, and the gate readers pass reads `tts_tested_at`, so a voice given
+  to a provider that had never spoken went straight to every reader. Moving the voice now clears
+  that mark and `tts_enabled` too. It is not known to have happened to anybody; it was found by
+  reading the code, when ElevenLabs made a second provider worth moving the voice to.
 
 **Speech is its own function**, `supabase/functions/speak`, not a route on the gateway: it
 answers with audio rather than JSON, bills in characters rather than words, and keeps an
@@ -1375,6 +1380,34 @@ streams, and closes. What that cost, and what was decided:
   the model's name. That is not a flag kept for the old design: an OpenAI-shaped provider
   other than OpenAI may still serve `/audio/speech`, and the console's Voice column is how one
   would be chosen. If none ever is, that branch is what to delete.
+- **ElevenLabs can read the cards (December 2026).** It was tried first as a video call and lost
+  to Anam, but its voice was worth having. It is a provider like the others, chosen with the
+  Voice dot, and OpenAI keeps the voice until somebody moves it.
+  - *It reads the cards and nothing else.* One provider had done three things: read the cards,
+    run the spoken test, and make the sound that moves Simli's face. Moving the voice would have
+    moved all three, and the last two cannot go: an answer has to be written down, and the face
+    needs a Realtime voice. So when the provider holding the voice is not OpenAI-shaped,
+    `testsProvider` (`_shared/eleven.ts`) gives the tests to the first that is, with a voice
+    model and a key. The gateway works this out and tells the console
+    (`tests_provider_id`) and the booklet, so neither can reach a different answer.
+  - *What that costs:* two voices, one on the cards and another in the test, and two companies to
+    pay. ElevenLabs could speak the test's lines too, with OpenAI only writing down the answers.
+    Not done: the test's manner is directions the OpenAI voice follows, and ElevenLabs takes none;
+    and a test makes many lines, some never said, at two to five times the price.
+  - *Two marks.* `aloud_tested_at` is the tests' own (`eleven-voice.sql`). On one mark, moving
+    the cards would have stopped tests that still worked. It is cleared only when whoever runs the
+    tests changes, and earned by the same Test voice when OpenAI is the one answering.
+  - *The voices are told to the booklet* (`tts.voices`) rather than listed in it, and a reader's
+    choice of one company's is kept apart from a choice of the other's. A booklet opened before
+    the move still sends an OpenAI name and gets the administrator's choice.
+  - *Two addresses.* Eleven v4 is documented for Text to Dialogue, with one voice in it; Flash is
+    asked on Text to Speech. The sound comes whole, as MP3, at ordinary speed, and the booklet
+    slows it, so a new word waits for all of itself. Streaming it was left until that wait is heard.
+  - *Voice instructions do nothing for it,* and the test has its manner instead, so the box is
+    hidden while ElevenLabs reads the cards. The mockup had kept it, marked for the tests; that was wrong.
+  - **Not verified:** any sound from ElevenLabs through this code. The key it was built with could
+    not make speech. The requests follow its documentation and are tested against a stand-in, so
+    how it reads one word alone, and how long it takes, are not known.
 - **Billing is in tokens now**, about twenty audio tokens a second at $20 a million, and a
   ceiling of 4,096 output tokens per call bounds a model that starts talking. `tts_log` still
   counts characters; a quota written against it would bill the wrong unit.
@@ -1412,7 +1445,8 @@ call with a voice model, and that design is gone. The entries it made wrong are 
 - **The booklet asks.** Each question, hint and answer is a fixed line built from the card
   (`aloudQuestion`, `aloudHint`, `aloudAnswer`). It is said in the OpenAI voice, in the
   reader's chosen voice or else the console's default, whether or not the natural voice is
-  on. The lines are sent to `speak`'s `POST /` marked `for: 'aloud'`, which checks the tests'
+  on. (While ElevenLabs reads the cards the reader's choice is one of its voices, so the test
+  uses the console's *Voice for spoken tests*.) The lines are sent to `speak`'s `POST /` marked `for: 'aloud'`, which checks the tests'
   switch instead of the natural voice's. The device reads a line only when the gateway cannot
   be reached. So spoken tests no longer need a model that can hold a conversation.
   *Corrected the same day:* the rebuild first used the reading voice: the natural voice if
@@ -1463,8 +1497,9 @@ call with a voice model, and that design is gone. The entries it made wrong are 
 - **A failure marks nothing.** If the writing down or the judging fails, the word stays
   unmarked and the reader is asked to say it again. A word is never marked missed because
   the gateway broke.
-- **What it needs, in the console:** the voice's provider OpenAI-shaped (it writes speech
-  down), the words switched on and tested (they judge), and the voice's test passed. `/me`
+- **What it needs, in the console:** an OpenAI-shaped provider with a voice (it writes speech
+  down; the one holding the voice, or another while ElevenLabs reads the cards), the words
+  switched on and tested (they judge), and that provider's own voice test passed. `/me`
   reports `tts.aloud` on the same rule. The examiner's instructions box and
   `app_config.aloud_instructions` and `aloud_hold` are no longer read. The columns are
   left in place, because dropping them is not undone by a republish.

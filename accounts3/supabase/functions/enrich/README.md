@@ -60,13 +60,14 @@ curl -s "$FN/admin/config" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: a
 ```
 
 `adapter` selects the request shape, not the company: `openai` covers OpenAI, Groq, DeepSeek,
-OpenRouter, vLLM and LM Studio; `anthropic` is the one other shape carried. Omit `api_key` to
+OpenRouter, vLLM and LM Studio; `anthropic` is the one other that writes words. `elevenlabs` can
+hold the voice and nothing else; `simli` and `anam` make video calls. Omit `api_key` to
 keep the key already stored, and omit `id` to create a row rather than edit one.
 
 | Route | Body | What it does |
 |---|---|---|
 | `POST /admin/config` | `{"provider":{…}}` | Creates or edits one provider. `model` is what it uses for the words, `voice_model` for speech; blank means it cannot do that job. |
-| `POST /admin/capability` | `{"job":"translate","provider_id":3}` | Gives a job to a provider. Refused if that provider has no model for the job. Moving a job clears its tick and switches it off — the old test proved the old provider answered. |
+| `POST /admin/capability` | `{"job":"translate","provider_id":3}` | Gives a job to a provider. Refused if that provider has no model for the job. Moving a job clears its tick and switches it off — the old test proved the old provider answered. For `speech` that is `tts_tested_at` and `tts_enabled`, and `aloud_tested_at` only if whoever runs the spoken tests changed. |
 | `POST /admin/capability` | `{"job":"translate","enabled":true}` | The switch readers see. Refused until the job has answered once. |
 | `POST /admin/capability` | `{"job":"speech","voice":"alloy"}` | The provider's own name for a voice. |
 
@@ -77,6 +78,7 @@ reader, both gated on the `speech` row this gateway owns. The console's **Say on
 calls it directly. `index.html` does not call it at all yet; the booklet still uses the
 device's own voice.
 | `POST /admin/config` | `{"config":{"template":"…"}}` | The prompt. Must contain `{{WORDS}}`. |
+| `POST /admin/config` | `{"config":{"eleven_voice":"George"}}` | The voice a new reader hears first while ElevenLabs reads the cards. One of the seven in `_shared/eleven.ts`. |
 | `POST /admin/config` | `{"config":{"aloud_manner":"playful"}}` | `warm`, `playful` or `strict`. |
 | `POST /admin/config` | `{"config":{"video_for":"me"}}` | `off`, `me` or `all`. Refused until a Simli key is saved and one test call has worked. `video_face` and `video_voice` choose who is called. |
 | `POST /admin/config` | `{"video_tested":true}` | Sent by the console when its test call has been said to the end. |
