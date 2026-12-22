@@ -32,6 +32,11 @@ const STATE = {
   errors: [],
 };
 
+/* Rows open one at a time, as a reader of the page opens them: a control in a closed row is not
+   there to press, and a case that pressed it through the DOM would pass against a page whose
+   row never opens. */
+const show = (page, id) => page.evaluate(id => openRow(id), id);
+
 async function console_(page) {
   await page.goto('/admin.html');
   await page.waitForFunction(() => typeof paint === 'function');
@@ -50,32 +55,96 @@ async function console_(page) {
    sections above it was never looked at. */
 test('the providers table is a table, not a grid', async ({ page }) => {
   await console_(page);
+  await show(page, 'provs');
 
-  const rows = page.locator('#provrows tr');
+  const rows = page.locator('#provrows tr[data-id]');
   await expect(rows).toHaveCount(STATE.providers.length);
 
   const shape = await page.evaluate(() => {
     const tr = document.querySelector('#provrows tr');
     const c  = [...tr.children];
-    const th = [...document.querySelectorAll('table.prov thead th')].slice(0, 6);
+    const th = [...document.querySelectorAll('table.pv thead th')];
     return {
       cells: c.length,
       headers: th.map(h => h.textContent.trim()),
       display: getComputedStyle(c[0]).display,
       borderTop: getComputedStyle(c[0]).borderTopWidth,
-      /* The two radio cells sit on one line, as do their headings. If either stacks, some
+      /* The first two cells sit on one line, as do their headings. If either stacks, some
          rule has made a table cell into a block. */
       cellsLevel: Math.abs(c[0].getBoundingClientRect().top - c[1].getBoundingClientRect().top) < 2,
       headersLevel: Math.abs(th[0].getBoundingClientRect().top - th[1].getBoundingClientRect().top) < 2,
     };
   });
 
-  expect(shape.cells, 'a row does not have one cell per column').toBe(6);
-  expect(shape.headers).toEqual(['Text', 'Voice', 'Provider', 'Model', 'Key', '']);
-  expect(shape.display, 'a rule turned the Text cell into something other than a table cell').toBe('table-cell');
-  expect(shape.borderTop, 'a rule gave the Text cell a border it should not have').toBe('0px');
-  expect(shape.cellsLevel, 'the Text and Voice radios are stacked').toBe(true);
-  expect(shape.headersLevel, 'the Text and Voice headings are stacked').toBe(true);
+  expect(shape.cells, 'a row does not have one cell per column').toBe(4);
+  /* Text and Voice dots are gone: who does a job is chosen in the job's own row, and a
+     provider says what it is used by instead. The Key column went too: see the next case. */
+  expect(shape.headers).toEqual(['Provider', 'Model', 'Used by', '']);
+  expect(shape.display, 'a rule turned the first cell into something other than a table cell').toBe('table-cell');
+  expect(shape.borderTop, 'a rule gave the first cell a border it should not have').toBe('0px');
+  expect(shape.cellsLevel, 'the Provider and Model cells are stacked').toBe(true);
+  expect(shape.headersLevel, 'the Provider and Model headings are stacked').toBe(true);
+});
+
+/* Option A of three mocked in December 2026: the table with only what differs in it. Faults:
+   the company's own address under every name, saying again what the name said; "•••• AAAA" in
+   a Key column on every row while the line above said each had its key, and a key missing
+   said no louder than one present; "the face" in the model's code type, read as a model; and
+   "Not used now" written into each unused row, in among the ones doing the work. */
+test('the providers table says only what differs', async ({ page }) => {
+  const s = JSON.parse(JSON.stringify(STATE));
+  s.providers.push({ id: 9, name: 'Simli', adapter: 'simli', endpoint: 'https://api.simli.ai', model: '', voice_model: '', key_last4: 'face' });
+  s.providers.push({ id: 8, name: 'Mine', adapter: 'openai', endpoint: 'https://models.mine.test/v1/chat/completions', model: 'm-1', voice_model: '' });
+  s.keys.push({ provider_id: 9 });
+  await page.goto('/admin.html');
+  await page.waitForFunction(() => typeof paint === 'function');
+  await page.evaluate(st => { document.getElementById('gate').hidden = true; document.getElementById('console').hidden = false; paint(st); openRow('provs'); }, s);
+  const row = id => page.locator(`#provrows tr[data-id="${id}"]`);
+  /* the company's own address is not said, a local one and a typed one are */
+  await expect(row(1)).not.toContainText('api.anthropic.com');
+  await expect(row(3)).toContainText('localhost:11434');
+  await expect(row(8)).toContainText('models.mine.test');
+  /* a key is said only when there is something to say */
+  await expect(row(1)).not.toContainText('••••');
+  await expect(row(3)).toContainText('No key needed: it runs on this computer');
+  await expect(row(8)).toContainText('No key: add it');
+  await expect(row(8).getByRole('button'), 'the arrow does not say a key is what it opens for').toHaveAccessibleName('Add a key for Mine');
+  /* a role is not a model */
+  await expect(row(9).locator('.role')).toHaveText('The face, in video calls');
+  await expect(row(9).locator('.live')).toHaveCount(0);
+  /* what is used first, the rest under one heading, said once */
+  expect(await page.locator('#provrows tr').evaluateAll(rs => rs.map(r => r.dataset.id || r.textContent.trim())))
+    .toEqual(['1', '4', '9', 'Not used now', '3', '8']);
+  /* "used" is who a feature is given to, on or off: Simli runs the calls, which are off here */
+  await expect(row(9).locator('.use')).toHaveText('Used by Video call');
+  expect(await page.locator('#provrows').evaluate(b => b.textContent.split('Not used now').length - 1), 'said in every unused row').toBe(1);
+  /* the whole row opens its form, under it, and pressing again shuts it */
+  await row(3).locator('td').nth(1).click();
+  await expect(page.locator('#editor')).toBeVisible();
+  await expect(page.locator('#pname')).toHaveValue('LM Studio (local)');
+  await row(4).locator('td').first().click();
+  await expect(page.locator('#editor')).toBeVisible();
+  await expect(page.locator('#pname')).toHaveValue('OpenAI');
+  expect(await row(4).evaluate(r => r.nextElementSibling.contains(document.getElementById('editor')))).toBe(true);
+  await row(4).locator('td').first().click();
+  await expect(page.locator('#editor')).toBeHidden();
+
+  /* Edit is an arrow now, as on the rows above, and still a button: a table row cannot be
+     reached by Tab, so taking the button away would have left the form with no way in from
+     the keyboard. It says whose form it opens, and turns when that form is open. */
+  const arrow = row(1).getByRole('button', { name: 'Edit anthropic' });
+  await expect(arrow).toHaveText('');
+  expect(await page.locator('#provrows button').evaluateAll(bs => bs.filter(b => b.textContent.trim()).length), 'a button still says Edit').toBe(0);
+  await arrow.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#editor')).toBeVisible();
+  await expect(page.locator('#pname')).toHaveValue('anthropic');
+  await expect(row(1).getByRole('button')).toHaveAttribute('aria-expanded', 'true');
+  await expect(row(4).getByRole('button')).toHaveAttribute('aria-expanded', 'false');
+  await row(1).getByRole('button').focus();
+  await page.keyboard.press('Space');
+  await expect(page.locator('#editor')).toBeHidden();
+  await expect(row(1).getByRole('button')).toHaveAttribute('aria-expanded', 'false');
 });
 
 /* The cause, pinned at the source so the next person to reach for a short class name is
@@ -83,14 +152,16 @@ test('the providers table is a table, not a grid', async ({ page }) => {
 test('no bare .job rule exists to collide with the table', () => {
   const css = ADMIN.slice(ADMIN.indexOf('<style>'), ADMIN.indexOf('</style>'));
   const bare = css.split('\n').filter(l => /^\s*\.job[\s{:.,]/.test(l));
-  expect(bare, 'a bare .job rule is back; table.prov already owns th.job/td.job').toEqual([]);
+  expect(bare, 'a bare .job rule is back, and this page has had one collide before').toEqual([]);
 });
 
-/* The block the collision broke, still right afterwards. */
-test('what is on shows one row per job, aligned', async ({ page }) => {
+/* What readers get: one row a feature, each naming who runs it and whether it is on, so
+   the page can be read closed. Each header is its own grid, so they line up only because
+   their columns are the same; a change to one header's columns shows here. */
+test('what readers get shows one row per feature, aligned', async ({ page }) => {
   await console_(page);
 
-  await expect(page.locator('.jobrow')).toHaveCount(4);
+  await expect(page.locator('.feats').first().locator('.rw')).toHaveCount(4);
   await expect(page.locator('#aloudstate')).toHaveText('Off');
   await expect(page.locator('#textstate')).toHaveText('On');
   await expect(page.locator('#ttsstate')).toHaveText('Off');
@@ -100,16 +171,12 @@ test('what is on shows one row per job, aligned', async ({ page }) => {
   const aligned = await page.evaluate(() => {
     const L = id => document.getElementById(id).getBoundingClientRect();
     return {
-      badges: Math.abs(L('textstate').left - L('ttsstate').left) < 1
-           && Math.abs(L('textstate').left - L('aloudstate').left) < 1,
-      providers: Math.abs(L('textby').left - L('ttsby').left) < 1,
-      switches: Math.abs(L('texttoggle').right - L('ttstoggle').right) < 1
-             && Math.abs(L('texttoggle').right - L('aloudtoggle').right) < 1,
+      badges: ['ttsstate', 'aloudstate', 'videostate'].every(id => Math.abs(L('textstate').right - L(id).right) < 1),
+      providers: ['ttsby', 'aloudby', 'videoby'].every(id => Math.abs(L('textby').left - L(id).left) < 1),
     };
   });
   expect(aligned.badges, 'the On/Off badges do not line up').toBe(true);
-  expect(aligned.providers, 'the provider lines do not line up').toBe(true);
-  expect(aligned.switches, 'the switches do not line up').toBe(true);
+  expect(aligned.providers, 'the who-runs-it lines do not line up').toBe(true);
 });
 
 /* Readers. The dashboard has said "3 readers" since the gateway existed and could never
@@ -195,12 +262,13 @@ test('the readers table says nothing about what anybody wrote', async ({ page })
 test('the count says how many, and how many of them you are seeing', async ({ page }) => {
   await console_(page);
 
-  /* Before anything is loaded the table says what to do. An empty table with no
-     explanation reads like a list of nobody. */
-  await expect(page.locator('#rdrrows')).toContainText('Press Refresh');
+  /* Before anything is loaded the table says so. An empty table with no explanation reads
+     like a list of nobody. Opening the row is what asks. */
+  await expect(page.locator('#rdrrows')).toContainText('Asking who has signed in');
   await expect(page.locator('#rdrcount')).toHaveText('');
 
   await page.evaluate((d) => paintReaders(d), READERS);
+  await show(page, 'readers');
   await expect(page.locator('#rdrcount')).toHaveText('3 readers');
 
   await page.locator('#rdrq').fill('tester');
@@ -219,6 +287,7 @@ test('the count says how many, and how many of them you are seeing', async ({ pa
 test('the search reaches what the table shows, and nothing else', async ({ page }) => {
   await console_(page);
   await page.evaluate((d) => paintReaders(d), READERS);
+  await show(page, 'readers');
 
   /* How they signed in is a column, so it is searchable. */
   await page.locator('#rdrq').fill('email');
@@ -318,11 +387,12 @@ test('spoken tests switch on by themselves, with the voice off, and only when th
   }, s);
   await expect(page.locator('#ttsstate')).toHaveText('Off');
   await expect(page.locator('#aloudstate')).toHaveText('Off');
-  await page.locator('#aloudtoggle').click();
+  await show(page, 'aloud');
+  await page.locator('#aloudtoggle [data-on="1"]').click();
   await expect(page.locator('#aloudstate')).toHaveText('On');
+  await expect(page.locator('#aloudtoggle [data-on="1"]')).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('#ttsstate'), 'the voice must not come on with it').toHaveText('Off');
   expect(await page.evaluate(() => __posts)).toEqual([{ config: { aloud_enabled: true } }]);
-  expect(await page.evaluate(() => 'aloud_enabled' in configFromForm()), 'Save settings would write it too').toBe(false);
 });
 
 /* Faults (December 2026): the switch still asking for a voice that can hold a conversation,
@@ -350,7 +420,8 @@ test('spoken tests refuse to switch on until an answer can be written down and j
       paint(st);
     }, s);
     await expect(page.locator('#aloudnote'), why).toContainText(needs);
-    await page.locator('#aloudtoggle').click();
+    await show(page, 'aloud');
+    await page.locator('#aloudtoggle [data-on="1"]').click();
     await expect(page.locator('#aloudstate'), why).toHaveText('Off');
     expect(await page.evaluate(() => __posts), why).toEqual([]);
   }
@@ -378,7 +449,7 @@ test('test voice plays a streamed word whole and says how soon a reader would he
           'Content-Type': 'audio/pcm;rate=24000', 'Server-Timing': 'gateway;dur=300, voice;dur=400' } })))
       : _fetch(url, opts);
     paint(st);
-    document.getElementById('ttstest').click();
+    openRow('voice');
     document.getElementById('ttssay').click();
     for (let i = 0; i < 50 && !played; i++) await new Promise((res) => setTimeout(res, 20));
     await new Promise((res) => setTimeout(res, 50));
@@ -473,15 +544,18 @@ const posts = page => page.evaluate(() => window.__posts);
    test is said in it too. It is on the tests' own row, shows what it is, and saves as chosen. */
 test('the spoken tests\' manner is on their row, and a save that failed is put back', async ({ page }) => {
   await videoConsole(page, s => { s.config.aloud_manner = 'playful'; });
-  const m = page.locator('#aloudmanner');
-  await expect(m).toHaveValue('playful');
-  await m.selectOption('strict');
-  await expect(page.locator('#aloudnote')).toHaveText('Strict from the next test.');
+  const m = n => page.locator(`#aloudmanner [data-manner="${n}"]`);
+  await expect(page.locator('#aloudby'), 'the manner is not said with the row closed').toContainText('Playful manner');
+  await show(page, 'aloud');
+  await expect(m('playful')).toHaveAttribute('aria-checked', 'true');
+  await m('strict').click();
+  await expect(page.locator('#mannernote')).toHaveText('Strict, from the next test. The video call has the same manner.');
   expect(await posts(page)).toEqual([{ config: { aloud_manner: 'strict' } }]);
   await page.evaluate(() => { window.__refuse = 'column "aloud_manner" does not exist'; });
-  await m.selectOption('warm');
-  await expect(page.locator('#aloudnote')).toContainText('Could not change that');
-  await expect(m, 'shows a manner that was never saved').toHaveValue('strict');
+  await m('warm').click();
+  await expect(page.locator('#mannernote')).toContainText('Could not change that');
+  await expect(m('strict'), 'shows a manner that was never saved').toHaveAttribute('aria-checked', 'true');
+  await expect(m('warm')).toHaveAttribute('aria-checked', 'false');
 });
 
 /* Faults: a call offered to readers with no key, with spoken tests off, or on a voice that
@@ -496,26 +570,29 @@ test('a video call says what it still needs, and cannot be turned on without it'
   ]) {
     await videoConsole(page, s => { s.config.video_tested_at = '2026-12-18T10:00:00Z'; s.config.video_for = 'all'; change(s); });
     await expect(page.locator('#videonote'), why).toContainText('Nobody can call now. Still needed: ' + needs);
-    await expect(page.locator('#videostate'), why).toHaveText('Off');
+    /* Stopped, not Off: it was given to readers and they are not getting it */
+    await expect(page.locator('#videostate'), why).toHaveText('Stopped');
+    await expect(page.locator('#need'), why).toContainText(/Video call ha(s|ve) stopped/);
+    await show(page, 'video');
     await expect(page.locator('[data-for="me"]'), why).toBeDisabled();
     await expect(page.locator('[data-for="off"]'), why).toBeEnabled();
-    await page.locator('#videoset').click();
     await expect(page.locator('#videocall'), why).toBeDisabled();
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   }
   /* before video-call.sql there are none of its settings at all: off, and nothing broken */
   await videoConsole(page, s => { for (const k of Object.keys(s.config)) if (/^video_|_manner$/.test(k)) delete s.config[k]; });
   await expect(page.locator('#videostate')).toHaveText('Off');
-  await expect(page.locator('#videoby')).toHaveText('Asked by Anna · Marin · on Simli');
-  await expect(page.locator('#aloudmanner')).toHaveValue('warm');
+  await expect(page.locator('#videoby')).toHaveText('Simli, OpenAI and anthropic · Anna');
+  await expect(page.locator('#aloudmanner [data-manner="warm"]')).toHaveAttribute('aria-checked', 'true');
 });
 
 /* Faults: turned on before one call had worked; a call counted as worked because it connected,
    before the face had said anything; and the test call left open, paid for by the minute. */
 test('one call has to work before anyone can be let in', async ({ page }) => {
   const asked = await videoConsole(page);
+  await show(page, 'video');
   await page.locator('[data-for="all"]').click();
-  await expect(page.locator('#videonote')).toHaveText('Make one test call first.');
+  await expect(page.locator('#videonote')).toHaveText('Make one test call first, under Try it.');
   expect(await posts(page)).toEqual([]);
   await expect(page.locator('#videopanel')).toBeVisible();
   await page.evaluate(() => { window.__quiet = 800; });
@@ -528,7 +605,7 @@ test('one call has to work before anyone can be let in', async ({ page }) => {
   expect(await posts(page)).toEqual([{ video_tested: true }]);
   expect(await page.evaluate(() => window.__calls.map(c => [c.pass, c.stopped, c.sent]))).toEqual([['one-call', 1, 1600]]);
   await page.locator('[data-for="me"]').click();
-  await expect(page.locator('#videostate')).toHaveText('On');
+  await expect(page.locator('#videostate')).toHaveText('Only me');
   await expect(page.locator('#videonote')).toHaveText('Only you see it in Study. Readers do not.');
   await expect(page.locator('[data-for="me"]')).toHaveAttribute('aria-checked', 'true');
 });
@@ -536,12 +613,12 @@ test('one call has to work before anyone can be let in', async ({ page }) => {
 /* Faults: a call that failed marked as worked; its reason swallowed; or left open. */
 test('a call that does not work says why and earns nothing', async ({ page }) => {
   await videoConsole(page, undefined, { face: { status: 502, json: { error: 'Simli answered 401 — Invalid API key' } } });
-  await page.locator('#videoset').click();
+  await show(page, 'video');
   await page.locator('#videocall').click();
   await expect(page.locator('#videosetnote')).toHaveText('That call did not work — Simli answered 401 — Invalid API key');
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await videoConsole(page, undefined, { voice: { status: 502, json: { error: 'the voice did not answer' } } });
-  await page.locator('#videoset').click();
+  await show(page, 'video');
   await page.locator('#videocall').click();
   await expect(page.locator('#videosetnote')).toHaveText('That call did not work — the voice did not answer');
   expect(await posts(page)).toEqual([]);
@@ -559,7 +636,7 @@ test('a call that does not work says why and earns nothing', async ({ page }) =>
    and not kept taken as chosen; Keep offered with nothing to keep. */
 test('a face brings its voice, and nothing is kept until it is kept', async ({ page }) => {
   const asked = await videoConsole(page);
-  await page.locator('#videoset').click();
+  await show(page, 'video');
   await expect(page.locator('#videofaces [data-face]')).toHaveCount(8);
   await expect(page.locator('#videokeep')).toBeHidden();
   await page.locator('[data-face="Hank"]').click();
@@ -569,14 +646,15 @@ test('a face brings its voice, and nothing is kept until it is kept', async ({ p
   await page.locator('#videocall').click();
   await expect(page.locator('#videosetnote')).toHaveText('Hank answered. Keep these if you like them.');
   expect(asked.map(a => a.face || a.voice)).toEqual(['Hank', 'ash']);
-  await expect(page.locator('#videoby'), 'a face only looked at was taken as chosen').toHaveText('Asked by Anna · Marin · on Simli');
-  await page.locator('#videoclose').click();
-  await page.locator('#videoset').click();
+  await expect(page.locator('#videoby'), 'a face only looked at was taken as chosen').toHaveText('Simli, OpenAI and anthropic · Anna');
+  await page.locator('#videorow .rh').click();
+  await expect(page.locator('#videopanel')).toBeHidden();
+  await show(page, 'video');
   await expect(page.locator('#videocall'), 'closing did not put it back').toHaveText('Call Anna');
   await page.locator('[data-face="Ethan"]').click();
   await page.locator('#videovoice').selectOption('cedar');
   await page.locator('#videokeep').click();
-  await expect(page.locator('#videoby')).toHaveText('Asked by Ethan · Cedar · on Simli');
+  await expect(page.locator('#videoby')).toHaveText('Simli, OpenAI and anthropic · Ethan');
   expect((await posts(page)).at(-1)).toEqual({ config: { video_face: 'Ethan', video_voice: 'cedar' } });
 });
 
@@ -585,11 +663,11 @@ test('a face brings its voice, and nothing is kept until it is kept', async ({ p
    none; and one set of faces and voices saved over the other. */
 test('Anam can run the call once a test call has worked, and the booklet\'s choices are kept', async ({ page }) => {
   const asked = await videoConsole(page, both());
-  await expect(page.locator('#videoby')).toHaveText('Asked by Anna · Marin · on Simli');
-  await page.locator('#videoset').click();
+  await expect(page.locator('#videoby')).toHaveText('Simli, OpenAI and anthropic · Anna');
+  await show(page, 'video');
   await expect(page.locator('#videolen')).toBeHidden();
   /* Fault: the choice was between The booklet and Anam, and only one of those is a company */
-  await expect(page.getByRole('radiogroup', { name: 'Provider' }).getByRole('radio')).toHaveText(['Simli', 'Anam', 'Tavus']);
+  await expect(page.getByRole('radiogroup', { name: 'Who runs the call' }).getByRole('radio')).toHaveText(['Simli', 'Anam', 'Tavus']);
   await page.locator('[data-by="anam"]').click();
   await expect(page.locator('#videofaces [data-face]')).toHaveText(['Mira', 'Layla', 'Evelyn', 'Anne', 'Hana', 'Gabriel', 'Simon', 'Finn']);
   await expect(page.locator('#videorunnote')).toContainText('Anam gets the reader’s voice, and readers are told.');
@@ -610,13 +688,13 @@ test('Anam can run the call once a test call has worked, and the booklet\'s choi
   await expect(page.locator('#videosetnote')).toHaveText('Finn answered. You can use Anam now.');
   expect(await posts(page)).toEqual([{ anam_tested: true }]);
   expect(await page.evaluate(() => window.__anam[0].stopped), 'left open').toBe(1);
-  await expect(page.locator('#videoby'), 'a face only looked at was taken as chosen').toHaveText('Asked by Anna · Marin · on Simli');
+  await expect(page.locator('#videoby'), 'a face only looked at was taken as chosen').toHaveText('Simli, OpenAI and anthropic · Anna');
 
   await page.locator('#videolen').selectOption('5');
   await page.locator('#videokeep').click();
   await expect(page.locator('#videosetnote')).toHaveText('Video calls use Anam now. The next call is with Finn.');
   expect((await posts(page)).at(-1)).toEqual({ config: { video_by: 'anam', anam_face: 'Finn', anam_voice: 'Corey', anam_length: 5 } });
-  await expect(page.locator('#videoby')).toHaveText('Asked by Finn · Corey · on Anam');
+  await expect(page.locator('#videoby')).toHaveText('Anam · Finn');
   await page.locator('[data-by="booklet"]').click();
   await expect(page.locator('#videocall')).toHaveText('Call Anna');
   await expect(page.locator('#videokeep')).toHaveText('Use Simli');
@@ -626,7 +704,7 @@ test('Anam can run the call once a test call has worked, and the booklet\'s choi
    has its own; and what the other two were set to lost by trying a third. */
 test('Tavus can run the call once a test call has worked, and is told apart from Anam', async ({ page }) => {
   const asked = await videoConsole(page, both(s => { Object.assign(s.config, { video_by: 'anam', anam_tested_at: '2026-12-18T10:00:00Z' }); }));
-  await page.locator('#videoset').click();
+  await show(page, 'video');
   await page.locator('[data-by="tavus"]').click();
   await expect(page.locator('#videofaces [data-face]')).toHaveText(['Brooke', 'Lucy', 'Audrey', 'Maya', 'Deborah', 'Shane', 'Thomas', 'Jamie']);
   await expect(page.locator('#videorunnote')).toContainText('keeps what is said in writing, and readers are told.');
@@ -647,7 +725,7 @@ test('Tavus can run the call once a test call has worked, and is told apart from
   await page.locator('#videokeep').click();
   await expect(page.locator('#videosetnote')).toHaveText('Video calls use Tavus now. The next call is with Lucy.');
   expect((await posts(page)).at(-1)).toEqual({ config: { video_by: 'tavus', tavus_face: 'Lucy', tavus_length: 10 } });
-  await expect(page.locator('#videoby')).toHaveText('Asked by Lucy · on Tavus');
+  await expect(page.locator('#videoby')).toHaveText('Tavus · Lucy');
   await expect(page.locator('#videonote')).toHaveText('Only you see it in Study. Everyone waits for a limit on minutes.');
   await expect(page.locator('[data-for="all"]')).toBeDisabled();
   await expect(page.locator('#videokeep'), 'asked to keep what is kept').toBeHidden();
@@ -661,32 +739,32 @@ test('Tavus can run the call once a test call has worked, and is told apart from
    Simli's key, or the Realtime voice that only moves Simli's face. */
 test('Everyone waits while Anam runs the call, and it needs only its own key', async ({ page }) => {
   await videoConsole(page, both(s => { Object.assign(s.config, { video_by: 'anam', anam_tested_at: '2026-12-18T10:00:00Z' }); s.providers = s.providers.filter(p => p.id !== 9); s.keys = s.keys.filter(k => k.provider_id !== 9); s.providers[2].voice_model = 'gpt-4o-mini-tts'; }));
-  await expect(page.locator('#videostate')).toHaveText('On');
+  await expect(page.locator('#videostate')).toHaveText('Only me');
   await expect(page.locator('#videonote')).toHaveText('Only you see it in Study. Everyone waits for a limit on minutes.');
+  await show(page, 'video');
   await expect(page.locator('[data-for="all"]')).toBeDisabled();
   await expect(page.locator('[data-for="off"]')).toBeEnabled();
-  await page.locator('#videoset').click();
   await page.locator('[data-by="booklet"]').click();
   await expect(page.locator('#videosetnote')).toContainText('To call, still needed: a Simli key');
   await expect(page.locator('#videocall')).toBeDisabled();
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   /* switching from Everyone says what it will do before it does it */
   await videoConsole(page, both(s => { Object.assign(s.config, { video_for: 'all', anam_tested_at: '2026-12-18T10:00:00Z' }); }));
-  await page.locator('#videoset').click();
+  await show(page, 'video');
   await page.locator('[data-by="anam"]').click();
   await expect(page.locator('#videosetnote')).toContainText('Using it makes video calls for only you');
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   /* before tavus-call.sql Tavus is its first face, and says what it waits for */
   await videoConsole(page, both(s => { for (const k of Object.keys(s.config)) if (/^tavus_/.test(k)) delete s.config[k]; s.keys = s.keys.filter(k => k.provider_id !== 13); }));
-  await page.locator('#videoset').click();
+  await show(page, 'video');
   await page.locator('[data-by="tavus"]').click();
   await expect(page.locator('#videocall')).toHaveText('Call Brooke');
   await expect(page.locator('#videosetnote')).toContainText('To call, still needed: a Tavus key');
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   /* before anam-call.sql there are none of its settings: the booklet runs it, as it did */
   await videoConsole(page, both(s => { for (const k of Object.keys(s.config)) if (/^anam_|^video_by$/.test(k)) delete s.config[k]; }));
-  await expect(page.locator('#videoby')).toHaveText('Asked by Anna · Marin · on Simli');
-  await page.locator('#videoset').click();
+  await expect(page.locator('#videoby')).toHaveText('Simli, OpenAI and anthropic · Anna');
+  await show(page, 'video');
   await page.locator('[data-by="anam"]').click();
   await expect(page.locator('#videocall')).toHaveText('Call Mira');
   await expect(page.locator('#videolen')).toHaveValue('3');
@@ -696,20 +774,20 @@ test('Everyone waits while Anam runs the call, and it needs only its own key', a
    the panel is closed or another face is chosen. */
 test('a call with Anam that does not work says why, and changing your mind ends one', async ({ page }) => {
   await videoConsole(page, both(), { call: { status: 502, json: { error: 'Anam answered 401 — Invalid API key' } } });
-  await page.locator('#videoset').click();
+  await show(page, 'video');
   await page.locator('[data-by="anam"]').click();
   await page.locator('#videocall').click();
   await expect(page.locator('#videosetnote')).toHaveText('That call did not work — Anam answered 401 — Invalid API key');
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await videoConsole(page, both());
-  await page.locator('#videoset').click();
+  await show(page, 'video');
   await page.locator('[data-by="anam"]').click();
   await page.evaluate(() => { window.__refused = 'Concurrency limit reached'; });
   await page.locator('#videocall').click();
   await expect(page.locator('#videosetnote')).toContainText('another call is still open');
   await page.evaluate(() => { window.__refused = ''; });
-  for (const end of ['[data-face="Hana"]', '[data-by="booklet"]', '#videoclose']) {
-    if (!(await page.locator('#videopanel').isVisible())) await page.locator('#videoset').click();
+  for (const end of ['[data-face="Hana"]', '[data-by="booklet"]', '#videorow .rh']) {
+    if (!(await page.locator('#videopanel').isVisible())) await show(page, 'video');
     await page.locator('[data-by="anam"]').click();
     await page.evaluate(() => { window.__speak = null; });
     await page.locator('#videocall').click();
@@ -725,10 +803,14 @@ test('a call with Anam that does not work says why, and changing your mind ends 
    does not have. */
 test('Simli is a provider with a key and no jobs', async ({ page }) => {
   await videoConsole(page);
-  const row = page.locator('#provrows tr', { hasText: 'api.simli.ai' });
+  await show(page, 'provs');
+  const row = page.locator('#provrows tr[data-id="9"]');
   await expect(row.locator('input')).toHaveCount(0);
-  await expect(row).toContainText('for video calls');
-  await expect(row).toContainText('•••• face');
+  await expect(row).toContainText('The face, in video calls');
+  await expect(row, 'a key that is there is said in every row again').not.toContainText('••••');
+  await row.getByRole('button', { name: 'Edit' }).click();
+  await expect(page.locator('#keyhas'), 'the last four went nowhere').toContainText('face');
+  await page.locator('#cancelprov').click();
   await page.locator('#addprov').click();
   await page.locator('#preset').selectOption('simli');
   await expect(page.locator('#pname')).toHaveValue('Simli');
@@ -769,7 +851,8 @@ for (const [size, width] of [['phone', 375], ['tablet', 768], ['laptop', 1280]])
     await videoConsole(page, both());
     await page.evaluate(() => { const was = api; api = async (p, o) => { if (o && o.body) await new Promise(r => { window.__answer = r; }); return was(p, o); }; });
     const save = page.locator('#saveprov'), cancel = page.locator('#cancelprov'), said = page.locator('#provmsg');
-    await page.locator('#provrows tr', { hasText: 'tavusapi.com' }).getByRole('button', { name: 'Edit' }).click();
+    await show(page, 'provs');
+    await page.locator('#provrows tr[data-id="13"]').getByRole('button', { name: 'Edit' }).click();
     await page.locator('#apikey').fill('a-key-for-the-test');
     /* at the foot of the screen a refusal would be said below it, and at the top, with the form closed, above */
     const put = block => save.evaluate((b, block) => b.scrollIntoView({ block }), block);
@@ -808,7 +891,8 @@ test('forgetting a key shows that it is being done, and that it was', async ({ p
   await videoConsole(page, both());
   page.on('dialog', d => d.accept());
   await page.evaluate(() => { const was = api; api = async (p, o) => { if (p.endsWith('/forget-key')) await new Promise(r => { window.__answer = r; }); const s = await was(p, o); s.keys = s.keys.filter(k => !window.__answer || k.provider_id !== 13); return s; }; });
-  await page.locator('#provrows tr', { hasText: 'tavusapi.com' }).getByRole('button', { name: 'Edit' }).click();
+  await show(page, 'provs');
+  await page.locator('#provrows tr[data-id="13"]').getByRole('button', { name: 'Edit' }).click();
   const forget = page.locator('#forgetkey');
   await forget.click();
   await expect(forget).toHaveText('Forgetting…');
@@ -821,15 +905,26 @@ test('forgetting a key shows that it is being done, and that it was', async ({ p
   await expect(page.locator('#keyhas')).toHaveText('— none set');
 });
 
-/* Fault: told that deleting a key ends the video calls when it is the other one that makes them,
-   or not told when it does. */
+/* What Delete would stop, said in the form beside it rather than in a browser dialog, and
+   taken back by Cancel. Fault: told that deleting a key ends the video calls when it is the
+   other one that makes them, or not told when it does. */
+async function deleting(page, id) {
+  await page.locator(`[data-edit="${id}"]`).click();
+  await page.locator('#delprov').click();
+  const said = await page.locator('#delsure p').textContent();
+  await page.locator('#delno').click();
+  await expect(page.locator('#delsure')).toBeHidden();
+  await page.locator('#cancelprov').click();
+  /* Cancel used to leave the form's row behind, an empty block in the table */
+  await expect(page.locator('#provrows tr.edrow')).toHaveCount(0);
+  return said;
+}
 test('deleting a provider says whether the video calls go with it', async ({ page }) => {
   await videoConsole(page, both(s => { Object.assign(s.config, { video_by: 'anam', anam_tested_at: '2026-12-18T10:00:00Z' }); }));
-  for (const [id, goes] of [[9, false], [12, true], [13, false]]) {
-    const said = new Promise(ok => page.once('dialog', d => { ok(d.message()); d.dismiss(); }));
-    await page.locator(`[data-del="${id}"]`).click();
-    expect((await said).includes('Video calls will be switched off.'), String(id)).toBe(goes);
-  }
+  await show(page, 'provs');
+  for (const [id, goes] of [[9, false], [12, true], [13, false]])
+    expect((await deleting(page, id)).includes('Video call'), String(id)).toBe(goes);
+  expect(await posts(page), 'deleted before it was confirmed').toEqual([]);
 });
 
 /* ---- ElevenLabs, as a voice for the cards ----
@@ -850,12 +945,16 @@ const reads = (change = () => {}) => eleven(s => {
    provider's own model wiped because ElevenLabs had been open before it. */
 test('ElevenLabs is a provider of the voice and not of the words, and is not the default', async ({ page }) => {
   await videoConsole(page, eleven());
-  const row = page.locator('#provrows tr', { hasText: 'api.elevenlabs.io' });
-  await expect(row.locator('[data-use]')).toHaveCount(0);
-  await expect(row.locator('[data-voice]')).not.toBeChecked();
-  await expect(page.locator('[data-voice="4"]'), 'OpenAI lost the voice').toBeChecked();
+  await show(page, 'voice');
+  await expect(page.locator('#textprov option'), 'ElevenLabs offered the words').not.toHaveText(['ElevenLabs']);
+  expect(await page.locator('#textprov option').allTextContents()).not.toContain('ElevenLabs');
+  expect(await page.locator('#voiceprov option').allTextContents()).toContain('ElevenLabs');
+  await expect(page.locator('#voiceprov'), 'OpenAI lost the voice').toHaveValue('4');
   await expect(page.locator('#ttsstate')).toHaveText('On');
-  await expect(page.locator('#alsotests')).toBeEmpty();
+  await expect(page.locator('#elevenbox')).toBeHidden();
+  await show(page, 'provs');
+  const row = page.locator('#provrows tr[data-id="15"]');
+  await expect(row, 'a provider nothing uses is among the ones in use').toHaveClass(/idle/);
   await page.locator('#addprov').click();
   await page.locator('#preset').selectOption('elevenlabs');
   await expect(page.locator('#pname')).toHaveValue('ElevenLabs');
@@ -887,21 +986,26 @@ test('ElevenLabs is a provider of the voice and not of the words, and is not the
 test('while ElevenLabs reads the cards, OpenAI goes on running the tests', async ({ page }) => {
   await videoConsole(page, reads());
   await expect(page.locator('#ttsby')).toContainText('ElevenLabs');
-  await expect(page.locator('#ttsnote')).toContainText('never tested');
-  await page.locator('#ttstoggle').click();
+  await expect(page.locator('#ttsnote')).toContainText('never tried');
+  await show(page, 'voice');
+  await page.locator('#ttstoggle [data-on="1"]').click();
   await expect(page.locator('#ttsstate'), 'on without ever having spoken').toHaveText('Off');
   await expect(page.locator('#aloudstate')).toHaveText('On');
   await expect(page.locator('#aloudby')).toContainText('OpenAI');
-  await expect(page.locator('#aloudnote')).toContainText('OpenAI still runs it');
-  await expect(page.locator('#videostate')).toHaveText('On');
-  await expect(page.locator('#alsotests')).toContainText('OpenAI also runs the spoken tests.');
-  await expect(page.locator('#ttsvoicel')).toHaveText('Voice for spoken tests');
+  await expect(page.locator('#videostate')).toHaveText('Only me');
+  await expect(page.locator('#alsotests')).toContainText('OpenAI says the spoken tests whichever reads them');
   await expect(page.locator('#elevenvoice')).toHaveValue('George');
-  await expect(page.locator('#ttsinstructions')).toBeHidden();
+  await expect(page.locator('#ttsinstructions'), 'directions nobody follows').toBeHidden();
+  /* OpenAI's voice goes on choosing how the tests sound, and is in the tests' own row now */
+  await show(page, 'aloud');
+  await expect(page.locator('#alouddoers')).toContainText('OpenAI · gpt-realtime-2.1-mini');
+  await expect(page.locator('#alouddoers #ttsvoice')).toBeVisible();
+  await expect(page.locator('#ttsvoicel')).toHaveText('Voice for spoken tests');
+  await expect(page.locator('#aloudnote')).toHaveText('Readers can take one from Study.');
   /* the cards waiting for a key is no business of the tests' */
   await page.evaluate(() => { const s = structuredClone(STATE); s.keys = s.keys.filter(k => k.provider_id !== 15); paint(s); });
   await expect(page.locator('#ttsnote')).toContainText('Still needed: a key');
-  await expect(page.locator('#aloudnote')).toContainText('OpenAI still runs it');
+  await expect(page.locator('#aloudnote')).toHaveText('Readers can take one from Study.');
   /* and with nobody to run them, they say so instead */
   for (const [change, needs] of [[s => { s.tests_provider_id = null; }, 'write down speech'], [s => { s.config.aloud_tested_at = null; }, 'OpenAI tested']]) {
     const s = JSON.parse(JSON.stringify(STATE));
@@ -917,25 +1021,29 @@ test('while ElevenLabs reads the cards, OpenAI goes on running the tests', async
 test('the voice tested and the voice saved are the ones on the page', async ({ page }) => {
   const asked = await videoConsole(page, reads());
   await page.evaluate(() => { window.Audio = function () { return { play: async () => {} }; }; });
+  await show(page, 'voice');
   await page.locator('#elevenvoice').selectOption('Lily');
-  await page.locator('#ttstest').click();
+  await expect.poll(() => posts(page)).toEqual([{ config: { eleven_voice: 'Lily' } }]);
   await page.locator('#ttssay').click();
   await expect.poll(() => asked.length).toBe(1);
   expect(asked[0]).toMatchObject({ path: '/test', voice: 'Lily' });
-  await page.locator('#elevenvoice').selectOption('Alice');
-  expect(await page.evaluate(() => configFromForm())).toMatchObject({ eleven_voice: 'Alice', tts_voice: 'cedar' });
-  await page.evaluate(() => { STATE.capabilities[1].provider_id = 4; });
-  expect(await page.evaluate(() => 'eleven_voice' in configFromForm())).toBe(false);
+  await expect(page.locator('#ttsnote')).toContainText('Readers would hear it after');
+  /* each voice is kept as it is chosen, and only itself */
+  await show(page, 'aloud');
+  await page.locator('#ttsvoice').selectOption('marin');
+  await expect.poll(async () => (await posts(page)).at(-1)).toEqual({ config: { tts_voice: 'marin' } });
+  await expect(page.locator('#ttsnote')).toHaveText('Marin is the voice the spoken tests are said in.');
 });
 
 /* Faults: deleting the voice's provider announced as the end of enrichment, which went on; and
    OpenAI deleted, its dot empty, with no word that the spoken tests go too. */
 test('deleting a provider says which of its jobs stop', async ({ page }) => {
   await videoConsole(page, reads());
-  for (const [id, has, hasNot] of [[1, 'enrichment', 'read'], [15, 'device voices', 'enrichment'], [4, 'spoken tests', 'enrichment'], [3, 'cannot be recovered', 'tests']]) {
-    const said = new Promise(ok => page.once('dialog', d => { ok(d.message()); d.dismiss(); }));
-    await page.locator(`[data-del="${id}"]`).click();
-    const m = await said;
+  await show(page, 'provs');
+  /* the cards are given to ElevenLabs and off, so deleting it stops nothing that is on */
+  for (const [id, has, hasNot] of [[1, 'Words, Spoken tests and Video call stop', 'Natural voice'], [15, 'Nothing that is on uses ElevenLabs', 'Words'],
+                                   [4, 'Spoken tests and Video call stop', 'Words'], [3, 'cannot be recovered', 'Spoken tests']]) {
+    const m = await deleting(page, id);
     expect(m, String(id)).toContain(has); expect(m, String(id)).not.toContain(hasNot);
   }
 });
@@ -943,24 +1051,32 @@ test('deleting a provider says which of its jobs stop', async ({ page }) => {
 /* Faults: the voice moved and left to be found silent; a dot already filled saying the same. */
 test('moving the voice says it has to be tested', async ({ page }) => {
   await videoConsole(page, eleven());
+  await show(page, 'voice');
   await page.evaluate(() => { const s = structuredClone(STATE); s.capabilities[1].provider_id = 15; s.config.tts_tested_at = null; refresh = async () => paint(s); });
-  await page.locator('[data-voice="15"]').click();
-  await expect(page.locator('#msg')).toHaveText('The voice now uses ElevenLabs. Test it, then enable it.');
-  await page.evaluate(() => { const s = structuredClone(STATE); s.config.tts_tested_at = 'x'; refresh = async () => paint(s); });
-  await page.locator('[data-voice="15"]').click();
-  await expect(page.locator('#msg')).toHaveText('The voice now uses ElevenLabs.');
+  await page.locator('#voiceprov').selectOption('15');
+  await expect(page.locator('#ttsnote')).toHaveText('The cards are read by ElevenLabs now. Try it, then turn it on.');
+  expect((await posts(page)).at(-1)).toEqual({ job: 'speech', provider_id: 15 });
+  await page.evaluate(() => { const s = structuredClone(STATE); s.capabilities[1].provider_id = 4; s.config.tts_tested_at = 'x'; refresh = async () => paint(s); });
+  await page.locator('#voiceprov').selectOption('4');
+  await expect(page.locator('#ttsnote')).toHaveText('The cards are read by OpenAI now.');
 });
 
 /* Fault: a longer name in the model box, or a second voice beside the first, off the side of a phone. */
 test('ElevenLabs fits a phone, a tablet and a laptop', async ({ page }) => {
   await videoConsole(page, reads());
-  await page.locator('[data-edit="15"]').click();
   for (const width of [375, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 });
+    /* each measured in the row it is in, open, since a closed row has no width to measure */
     const r = await page.evaluate(() => {
-      const cut = ['elevenmodel', 'elevenvoice', 'ttsvoice'].filter(id => { const s = document.getElementById(id), c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(s).font;
-        return Math.max(...[...s.options].map(o => c.measureText(o.text).width)) > s.clientWidth - 34; });
-      return { cut, side: document.documentElement.scrollWidth - innerWidth };
+      const cuts = id => { const s = document.getElementById(id), c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(s).font;
+        return Math.max(...[...s.options].map(o => c.measureText(o.text).width)) > s.clientWidth - 34; };
+      const cut = [], side = [];
+      for (const [row, id] of [['provs', 'elevenmodel'], ['voice', 'elevenvoice'], ['voice', 'voiceprov'], ['aloud', 'ttsvoice']]) {
+        if (row === 'provs') openEditor(STATE.providers.find(p => p.id === 15)); else openRow(row);
+        if (cuts(id)) cut.push(id);
+        side.push(document.documentElement.scrollWidth - innerWidth);
+      }
+      return { cut, side: Math.max(...side) };
     });
     expect(r.cut, `${width}px`).toEqual([]);
     expect(r.side, `${width}px`).toBeLessThanOrEqual(0);
@@ -970,7 +1086,7 @@ test('ElevenLabs fits a phone, a tablet and a laptop', async ({ page }) => {
 /* Faults: eight faces left with one alone on a line; the row or its panel off the side. */
 test('the video call fits a phone, a tablet and a laptop', async ({ page }) => {
   await videoConsole(page, both());
-  await page.locator('#videoset').click();
+  await show(page, 'video');
   for (const by of ['booklet', 'anam', 'tavus']) for (const [width, across] of [[375, 4], [768, 4], [1280, 8]]) {
     await page.locator(`[data-by="${by}"]`).click();
     await page.setViewportSize({ width, height: 800 });
@@ -993,7 +1109,7 @@ test('the console and the gateway know the same faces, manners and voices', asyn
   const read = f => readFileSync(fileURLToPath(new URL('../supabase/functions/_shared/' + f, import.meta.url)), 'utf8');
   const company = read('company.ts'), here = await page.evaluate(() => ({
     faces: FACES.map(f => [f.name, /([0-9a-f-]{36})\.jpg/.exec(f.pic)[1]]), voices: FACES.map(f => f.voice), all: TTS_VOICES,
-    manners: [...document.querySelectorAll('#aloudmanner option')].map(o => o.value) }));
+    manners: [...document.querySelectorAll('#aloudmanner [data-manner]')].map(o => o.dataset.manner) }));
   expect(here.faces).toEqual([...company.matchAll(/^  (\w+): '([0-9a-f-]{36})',$/gm)].map(m => [m[1], m[2]]));
   expect(here.manners).toEqual([.../MANNERS = \[(.*?)\]/.exec(company)[1].matchAll(/'(\w+)'/g)].map(m => m[1]));
   expect([...here.all].sort()).toEqual([.../new Set\(\[([\s\S]*?)\]\)/.exec(read('voices.ts'))[1].matchAll(/'(\w+)'/g)].map(m => m[1]).sort());
@@ -1016,4 +1132,122 @@ test('the console and the gateway know the same faces, manners and voices', asyn
   expect(tavus.faces).toEqual([...its.matchAll(/^  (\w+): 'r/gm)].map(m => m[1]));
   expect(tavus.lengths).toEqual([...its.matchAll(/^  (\d+): \{ seconds: \d+, words: (\d+) \}/gm)].map(m => [m[1], Number(m[2])]));
   expect(tavus.pics).toEqual(Array(8).fill('320×400'));
+  /* The models the gateway fixes, named on this page under Who does it. A page naming a model
+     the call no longer uses is worse than one naming none. */
+  const fixed = await page.evaluate(() => FIXED), speak = f => readFileSync(fileURLToPath(new URL('../supabase/functions/speak/' + f, import.meta.url)), 'utf8');
+  expect(fixed.ear).toBe(/HEAR_MODEL = '([^']+)'/.exec(speak('aloud.ts'))[1]);
+  expect(fixed.anamFace).toBe(/AVATAR_MODEL = '([^']+)'/.exec(speak('anam.ts'))[1]);
+  expect(speak('anam.ts'), 'Anam runs another brain now').toMatch(new RegExp('// ' + fixed.anamMind + ', run'));
+  expect(fixed.tavusMind).toBe(/llm: \{ model: '([^']+)'/.exec(speak('tavus.ts'))[1]);
+  expect(fixed.tavusTurn).toBe(/turn_detection_model: '([^']+)'/.exec(speak('tavus.ts'))[1]);
+});
+
+/* ---- kept as typed ----
+   Faults, both found on the page as it was in December 2026: every repaint wrote the saved
+   values back over every box, so a limit, the instructions or the voice's directions typed and
+   not yet saved were lost to any other press — choosing a manner was enough; and Save settings
+   said it had saved and had not saved the instructions, which had their own button. */
+test('what is typed survives another choice, and each group saves only itself', async ({ page }) => {
+  await videoConsole(page);
+  await show(page, 'words');
+  await page.locator('#peruser').fill('777');
+  await page.locator('#tplshow').click();
+  await page.locator('#template').fill('changed instructions');
+  await expect(page.locator('#textby'), 'the closed row does not say there is something to save').toHaveText('Not saved yet');
+  await expect(page.locator('#keep-limits')).toContainText('Not saved yet');
+  await show(page, 'aloud');
+  await page.locator('#aloudmanner [data-manner="strict"]').click();
+  await expect(page.locator('#aloudby')).toContainText('Strict manner');
+  await show(page, 'words');
+  await expect(page.locator('#peruser'), 'a limit typed and not saved was lost to the manner').toHaveValue('777');
+  await expect(page.locator('#template'), 'the instructions typed were lost to the manner').toHaveValue('changed instructions');
+
+  /* Save sends its own boxes and nothing else, and a box the gateway refuses is said beside it */
+  await page.locator('#perrun').fill('0');
+  await page.locator('#keep-limits button', { hasText: 'Save' }).click();
+  await expect(page.locator('#keep-limits')).toContainText('one press of Enrich at least 1');
+  await page.locator('#perrun').fill('70');
+  await page.locator('#keep-limits button', { hasText: 'Save' }).click();
+  await expect(page.locator('#keep-limits')).toHaveText(/Saved/);
+  expect((await posts(page)).at(-1)).toEqual({ config: { monthly_per_user: 777, max_per_run: 70, app_budget: 8000 } });
+  await expect(page.locator('#template'), 'saving the limits took the instructions with it').toHaveValue('changed instructions');
+  await expect(page.locator('#textby')).toHaveText('Not saved yet');
+
+  /* Undo puts back what is kept */
+  await page.locator('#tplundo').click();
+  await expect(page.locator('#template')).toHaveValue('x');
+  await expect(page.locator('#textby')).toHaveText('anthropic · claude-sonnet-5');
+  await page.locator('#tokens').fill('9000');
+  await page.locator('#keep-fine button', { hasText: 'Undo' }).click();
+  await expect(page.locator('#tokens')).toHaveValue('4000');
+  await expect(page.locator('#keep-fine')).toBeHidden();
+  /* a blank temperature is sent as none, not as 0, which some models refuse */
+  await page.locator('#temp').fill('');
+  await page.locator('#keep-fine button', { hasText: 'Save' }).click();
+  await expect.poll(async () => (await posts(page)).at(-1)).toEqual({ config: { max_tokens: 4000, batch_size: 20, temperature: null } });
+});
+
+/* Who does it: every step named with its company and model, including the ones the gateway fixes,
+   and the key a step is missing said in the step. Fault: the rows said a feature was on and not
+   who ran it, so which model a spoken test or a video call used could not be found on the page. */
+test('who does it names the company and model of every step', async ({ page }) => {
+  await videoConsole(page, both());
+  await show(page, 'aloud');
+  await expect(page.locator('#alouddoers .step')).toHaveText([
+    /Says the question.*OpenAI · gpt-realtime-2\.1-mini · Cedar, as on the cards/,
+    /Writes the answer down.*OpenAI · gpt-transcribe/,
+    /Judges the answer.*anthropic · claude-sonnet-5/]);
+  await show(page, 'video');
+  await page.locator('[data-by="anam"]').click();
+  await expect(page.locator('#videodoers .step')).toHaveText([/Draws the face.*Anam · cara-4\.1-express/, /Listens, thinks, marks and speaks.*GPT-6 Luna/]);
+  await page.locator('[data-by="tavus"]').click();
+  await expect(page.locator('#videodoers .step')).toHaveText([/in the face’s own voice/, /tavus-gemma/, /sparrow-2/]);
+  /* a key gone is said where it stops things, with the way to put it back */
+  await page.evaluate(() => { const s = structuredClone(STATE); s.keys = s.keys.filter(k => k.provider_id !== 13); paint(s); });
+  await expect(page.locator('#videodoers .step').first()).toContainText('Tavus has no key.');
+  await page.locator('#videodoers .step').first().getByRole('button', { name: 'Add the key' }).click();
+  await expect(page.locator('#editor')).toBeVisible();
+  await expect(page.locator('#apikey')).toBeFocused();
+  await expect(page.locator('#rb-provs')).toBeVisible();
+});
+
+/* ---- problems ----
+   Faults: one bad evening filled the list with the same line fifty times, in a box that
+   scrolled inside the page; and each line was the provider's own words, which say what went
+   wrong to whoever wrote the provider. */
+test('problems are grouped by kind, said plainly, and more are shown on request', async ({ page }) => {
+  await console_(page);
+  const now = Date.now(), at = h => new Date(now - h * 36e5).toISOString();
+  const errs = [
+    ...Array.from({ length: 23 }, (_, i) => ({ at: at(2 + i), source: 'enrichment', detail: 'claude-sonnet-5 · 20 words', message: i % 2 ? 'Anthropic 529: overloaded' : '{"type":"overloaded_error"}' })),
+    ...[5, 6, 7].map(h => ({ at: at(h + 0.5), source: 'voice', detail: 'cedar · 41 chars', message: 'OpenAI 429: Rate limit reached' })),
+    ...['socket hang up', 'The operation was aborted due to timeout', 'OpenAI 401: Incorrect API key provided', 'Your credit balance is too low', 'Unexpected token < in JSON',
+        'The model `x` does not exist'].map((message, i) => ({ at: at(100 + i), source: 'enrichment', detail: 'claude-sonnet-5 · 8 words', message })),
+    { at: at(31 * 24), source: 'enrichment', detail: 'claude-sonnet-5 · 8 words', message: 'older than the month' },
+  ];
+  await page.evaluate(e => { ERRS = e; paintErrors(); openRow('errs'); }, errs);
+  await expect(page.locator('#errsum'), 'the closed row').toHaveText('32 in the last 30 days');
+  const kinds = page.locator('#errlist .p');
+  await expect(kinds, 'shows more than five, or a box that scrolls').toHaveCount(5);
+  await expect(page.locator('#errnote')).toHaveText('8 kinds, newest first.');
+  await expect(kinds.first()).toContainText('claude-sonnet-5 was too busy to answer. A list was not written.');
+  await expect(kinds.first(), 'the same failure is a line each time').toContainText('23 times');
+  await expect(kinds.nth(1)).toContainText('The voice turned it away: too many at once. A card was read in the device’s own voice.');
+  await expect(page.locator('#errlist'), 'older than 30 days is shown').not.toContainText('older than the month');
+  expect(await page.locator('#rb-errs').evaluate(b => [...b.querySelectorAll('*')].filter(n => /auto|scroll/.test(getComputedStyle(n).overflowY)).map(n => n.id || n.className)), 'a box scrolls inside the page').toEqual([]);
+
+  await page.locator('#errmore').click();
+  await expect(kinds).toHaveCount(8);
+  await expect(page.locator('#errmore')).toBeHidden();
+  /* a failure no pattern fits keeps its own words */
+  await expect(page.locator('#errlist')).toContainText('socket hang up');
+  /* the provider's own words are kept behind When, for whoever has to fix it */
+  await kinds.first().getByRole('button', { name: 'When' }).click();
+  await expect(kinds.first().locator('.times')).toContainText('overloaded');
+
+  await page.locator('#err-voice').click();
+  await expect(kinds).toHaveCount(1);
+  await expect(page.locator('#err-voice')).toHaveAttribute('aria-checked', 'true');
+  await page.evaluate(() => { ERRS = []; paintErrors(); });
+  await expect(page.locator('#errlist')).toHaveText('Nothing of this kind has failed in the last 30 days.');
 });

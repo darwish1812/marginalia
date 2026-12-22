@@ -1200,7 +1200,7 @@ matter. There is no build artefact and nothing to invalidate.
 |---|---|
 | `index.html` | The booklet — markup, CSS and JavaScript in one file. Everything a reader touches. |
 | `index.legacy.html` | The same file before the shell, kept whole: one sticky toolbar, panels dropping out of it, the ink strip on the cover. Nothing links to it and nothing serves it; it is there to diff against. |
-| `admin.html` | The gateway console. One administrator's page: providers, which provider does which job, the prompt template, the ceilings, and the switches. Never served to readers, and holds no secret of its own. |
+| `admin.html` | The gateway console. One administrator's page: a row for each thing readers get (who runs each step, its switch and its settings), then providers, readers and problems. Never served to readers, and holds no secret of its own. |
 | `tests/` | The harness. A Playwright suite run against `index.html` with the accounts blanked at run time — built each run, never a copy kept in the repo, because a copy goes stale and then passes while testing an app that no longer exists. |
 | `words.json` | The starter pack — six fields and nineteen example words. Until 2026-11-14 it was the author's own booklet: 154 translated words, their register, their Arabic, handed to every new account and badged *Original*. A booklet a stranger is given on first run should demonstrate what a card is, not be somebody else's vocabulary — and at any scale worth publishing at, every gloss in it is one its author has to stand behind. The original is in the history at `4db55f8`. Kept at the root under its own name so a booklet can still trade files with it. |
 | `packs/` | The other starter packs, same shape. A new one is a file; nothing in the app needs changing. |
@@ -1324,7 +1324,8 @@ absorbed them into the capability row and dropped them, which would have taken t
 from every reader and emptied the console's Voice block. The table routes; it does not
 describe the job.
 
-**A note on class names.** The rows are `.jobrow`, which is clumsy, because `.job` was
+**A note on class names.** *(The `.jobrow` block and the Text and Voice columns are gone
+since December 2026 — see* One row a feature *below — and the lesson is not.)* The rows were `.jobrow`, which is clumsy, because `.job` was
 already taken: `table.prov` uses `th.job` / `td.job` for the Text and Voice radio columns.
 A bare `.job{display:grid}` added for this block turned every one of those table cells into
 a three-column grid with a border on top, and the providers table rendered with its
@@ -1333,7 +1334,9 @@ looked right, and the table two sections above it was never looked at. That is t
 time a short class name has done this here; see `.bar` and the swatches. `tests/admin.spec.js`
 now pins both the rendered table and the absence of a bare `.job` rule.
 
-**What is on.** The console has two jobs it can turn on, and until 2026-11-14 they were
+**What is on.** *(Replaced in December 2026 by* One row a feature*, below. What follows is why
+there was a block at all, which still holds; where it lived and how its controls worked does not.)*
+The console has two jobs it can turn on, and until 2026-11-14 they were
 turned on by two different kinds of control in two different places: enrichment by an
 **Enable** button at the foot of the page, the voice by a select labelled *Engine* offering
 "Device voices" or "OpenAI voice", buried among the voice settings. Giving them the same
@@ -1349,7 +1352,8 @@ whether that job is running are the same question asked twice, so they are next 
 other. Both rows are drawn by one function — the moment two controls answering the same
 question are drawn by different code they start answering it differently.
 
-**The word under test folds away.** An input asking which word to say sat permanently in
+**The word under test folds away.** *(No longer: the row it was in now folds away instead,
+so the word stands open inside it.)* An input asking which word to say sat permanently in
 the Voice row, posing a question nobody had yet decided to ask, and — being an input among
 buttons — it pushed that row's controls left of the text row's, so the two rows never lined
 up. Test voice opens a panel under the row instead: the word, then the press that spends the
@@ -1357,7 +1361,7 @@ money, which is the press that should have to be aimed at. The switches carry a 
 wide enough for the longest thing one ever says, so a button does not resize under the
 cursor mid-press and the button beside it lands in the same column on both rows.
 
-Three things follow. **Save settings can no longer turn the voice on by accident**:
+Three things follow. *(Save settings itself is gone since December 2026; see below.)* **Save settings can no longer turn the voice on by accident**:
 `tts_enabled` used to ride along in `configFromForm()` with the voice and the instructions,
 so changing the delivery note and pressing Save could switch the engine with it. A switch is
 written on its own click. **The voice's settings stay editable while it is off** — they
@@ -1406,6 +1410,81 @@ it cached `admin.html` like anything else and handed back a version behind — a
 entire job is to show the live state of the providers, the switches and the budget. It is
 also useless offline, since every control on it is a call to the gateway. `isConsole()`
 excludes it, and `activate` evicts any copy an earlier worker left behind.
+
+**One row a feature (December 2026).** The console had grown to 3,742px on a phone and
+2,909 on a laptop, in sections named after the gateway's parts: providers, what is on,
+enrichment, voice, video, a strip of stat tiles, an error log. Finding out which model a
+spoken test used meant reading the providers table against the What is on block against the
+voice section, and for the video call's own models it was not on the page at all. It is now
+one row for each thing readers get — Words, Natural voice, Spoken tests, Video call — then
+Providers, Readers and Problems under *Behind it*. Closed, a row names who runs it and
+whether it is on; open, its settings. Closed, the page is 744px on a phone and 643 on a
+laptop, measured on the trial gateway (`.claude/adminTrial.mjs`, *today*), plus 120px or so
+when the stopped banner shows. Three options were mocked (by feature with who-does-it inside,
+by company, and a who-does-what table) and this was the one chosen.
+
+- **Who does it** is a list of steps in each row — *Says the question*, *Writes the answer
+  down*, *Judges the answer*; for Anam *Draws the face* and *Listens, thinks, marks and speaks*
+  — each with its company and model, and the key it is missing said in the step with a way to
+  add it. The steps are also what the rest of the page is worked out from: a provider's *Used
+  by*, the companies in a row's summary, and what deleting a provider would stop. One list
+  rather than three, because the old page kept each of those separately and they disagreed.
+  Models the gateway fixes rather than the administrator (`gpt-transcribe`, Anam's
+  `cara-4.1-express` and GPT-6 Luna, Tavus's `tavus-gemma` and `sparrow-2`) are named in
+  `FIXED` and a test reads them out of `speak/` so the page cannot go on naming a model the
+  call has stopped using. Who writes the words and who reads the cards are chosen by a select
+  in the step, which replaced the Text and Voice dots in the providers table.
+- **Nothing typed is lost to a repaint.** Every press that repainted — a switch, the manner,
+  a provider saved — wrote the saved values back over every box, so a limit or the
+  instructions typed and not yet saved went back with nothing said. `fill()` paints a box only
+  while it still holds what was last painted. **Save settings is gone**: it kept everything in
+  one press, said so, and did not keep the instructions, which had a button of their own. Each
+  group of boxes (limits, fine tuning, how the voice sounds, the instructions) now gets Save
+  and Undo beside it once something in it is typed, and sends only itself; a closed row says
+  *Not saved yet*. Choices (a voice, a manner, a switch, who does a step) are kept as made.
+- **The switches are Off and On**, both visible, rather than a button naming what pressing it
+  would do; a feature on and missing something is *Stopped*, and a banner above the rows names
+  what stopped, with a way to it.
+- **Problems are grouped.** The log held each failure in the provider's own words, newest
+  first, in a box that scrolled inside the page, so one bad evening was the same line fifty
+  times. Now the page fetches the most the route gives (100 of each kind), keeps the last 30
+  days, says each in a sentence (*claude-haiku-5-5 was too busy to answer. A list was not
+  written.*) by matching the provider's words against a short list, and counts repeats into
+  one line. Five kinds show, then ten more at a time; *When* opens the times and the original
+  words. A message no pattern fits keeps its own words.
+- **Deleting a provider** says what it would stop in the form beside the button, from the
+  steps, instead of a browser dialog.
+- **The providers table says only what differs.** Three ways were mocked on the real page
+  (the same table with less in it; the table for what runs now and a line for the rest; a list
+  in place of a table) and measured; the first was chosen, because it keeps the table, which
+  had been preferred to a list once already. The company's own address is no longer under every
+  name, only a local or typed one. The Key column is gone: it said *•••• AAAA* in every row
+  while the line above said each had its key, and a missing key looked much like a present one.
+  A key is said in the provider's cell only when there is something to say — *No key*, or *No
+  key needed: it runs on this computer* — and its last four are in its form. A face provider's
+  role is said in words rather than set in the model's code type, where *the face* read as a
+  model. What is in use comes first and the rest sit under one *Not used now* heading, which was
+  written into each of their rows; *used* means given a feature, on or off. The whole row opens
+  its form, and the column of six *Edit* buttons became the arrow the rows above use, turning
+  when the form is open. It stays a button, named for whose form it opens (*Edit Anthropic*,
+  *Add a key for Tavus*), because a table row cannot be reached by Tab and without it the form
+  had no way in from the keyboard. It is no taller than the button it replaced: at 36px it set
+  every row's height and the table grew from 452px to 514 on a tablet. On a phone it is 44px.
+  The red *Add key* went with the button; the cell says *No key: add it* instead. Opened, 919px became 694 on a phone and 567 became 452 on a tablet; on a laptop
+  482 became 452, and with a key gone and a local model it is no shorter (539 and 540), since
+  saying those takes the room the column gave back. Its gain there is in reading, not height.
+  What it cost: the last four of each key at a glance; and it is still a table on a laptop and
+  a block per provider on a phone.
+
+What it costs. A row has to be opened before anything in it can be changed: one more press for
+every setting, and nothing on the page can be compared with something in another row. *Problems*
+is the page's own view of what the gateway gives, so the 30 days are a filter over at most 100
+failures of each kind, not a promise that a month is kept: a month with more than 100 is cut
+short, silently, and the plain sentences are a guess from the provider's wording that a new
+wording will fall through. The page is longer for having the steps written out — the opened
+Spoken tests row went from 306px to 545 on a phone. And the sweep of `admin.html` was one
+change (about 1,700 lines), so the test file was rewritten with it; every rewritten case still
+names the fault it stood for, and each new one was run against the fault put back.
 
 **There are no character ceilings.** `tts_log` records what each call cost and whether it
 worked, which is what a quota would bill when one is wanted; a failure row is also how a

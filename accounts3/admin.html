@@ -73,14 +73,6 @@
   button.go:focus-visible{outline:2px solid var(--ochre); outline-offset:2px}
   button.danger{color:var(--ox); border-color:rgba(196,72,92,.45)}
 
-  .stats{display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:1px;
-         background:var(--rule); border:1px solid var(--rule); border-radius:8px; overflow:hidden}
-  .stat{background:var(--night-2); padding:12px 14px}
-  .stat .n{font-size:21px; font-weight:600; letter-spacing:-.01em}
-  .stat .l{font-size:11px; color:var(--dim); margin-top:2px}
-  .stat.warn .n{color:var(--ochre)}
-  .stat.bad .n{color:var(--ox)}
-  .stat.good .n{color:var(--verd)}
 
   .bar{height:6px; border-radius:99px; background:var(--night-3); overflow:hidden; margin-top:10px}
   .bar span{display:block; height:100%; background:var(--verd)}
@@ -108,11 +100,6 @@
   .dev{border:1px dashed var(--ochre); border-radius:8px; padding:14px; margin-top:14px}
 
   .tablewrap{overflow-x:auto}
-  /* Error log stays a short pane: the table scrolls inside it with the
-     header pinned, instead of pushing the page down. */
-  #errwrap{max-height:340px; overflow-y:auto}
-  #errwrap thead th{position:sticky; top:0; z-index:1}
-  /* The instructions are a paragraph, not a template: no 280px min-height. */
   #ttsinstructions{min-height:118px}
   table.prov{width:100%; border-collapse:separate; border-spacing:1px; background:var(--rule);
              border:1px solid var(--rule); border-radius:8px; overflow:hidden}
@@ -126,12 +113,7 @@
   .pname{font-size:13px; display:flex; align-items:center; gap:8px}
   .pend{font:11.5px/1.4 ui-monospace,Menlo,monospace; color:var(--dimmer); margin-top:3px;
         max-width:330px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-  .radio{appearance:none; width:15px; height:15px; border-radius:99px; margin:0; padding:0;
-         border:1px solid rgba(241,239,233,.42); background:transparent; cursor:pointer;
-         display:inline-block; vertical-align:middle}
-  .radio:checked{border-color:var(--verd); box-shadow:inset 0 0 0 3.5px var(--verd)}
   button.mini{font-size:10.5px; padding:6px 9px; letter-spacing:.06em}
-  .keyset{color:var(--verd); font:12px/1 ui-monospace,Menlo,monospace}
 
   /* ---- readers ----
      Deliberately plain. Every column here is about an account and what it has cost; none of
@@ -149,7 +131,6 @@
   .num .nil{color:var(--dimmer)}
   .num .bad{color:var(--ox)}
   .quiet{color:var(--dimmer)}
-  .keynone{color:var(--dimmer); font-size:11.5px}
   .shape{font-size:11px; color:var(--dim); border:1px solid var(--rule); border-radius:99px;
          padding:2px 8px; display:inline-block}
   .editor{border:1px solid var(--ochre); border-radius:8px; padding:16px; margin-top:16px;
@@ -157,102 +138,24 @@
   .editor h3{font-size:11px; font-weight:700; letter-spacing:.12em; text-transform:uppercase;
              color:var(--ochre); margin:0 0 14px}
 
-  table.prov th.job{text-align:center; width:48px}
-  table.prov td.job{text-align:center}
-  .radio:disabled{border-color:rgba(241,239,233,.16); cursor:not-allowed}
   .mdl{font:12px/1.5 ui-monospace,Menlo,monospace; white-space:nowrap}
   .mdl .lbl{font-family:system-ui,sans-serif; font-size:9.5px; letter-spacing:.09em;
             text-transform:uppercase; color:var(--dimmer); margin-right:7px}
-  .mdl .none{color:var(--dimmer)}
   .mdl .live{color:var(--paper)}
   .mdl .idle{color:var(--dim)}
 
-  /* ---- what is on ----
-     `.jobrow`, not `.job`, and the clumsiness is deliberate. table.prov already had
-     th.job / td.job for the Text and Voice radio columns, and a bare `.job{display:grid}`
-     added here turned every one of those cells into a three-column grid with a border on
-     top — the providers table rendered with its two radios stacked and its headings in a
-     column. Nothing failed; it just looked wrong, two sections above the block being
-     worked on, which is why it survived a commit. Second time a generic class name has
-     done this here: see `.bar` and the swatches.
-     One row per job the gateway can run. Both switches used to be 823px apart — enrichment's
-     at the foot of Enrichment, the voice's at the foot of Voice, with Template and Limits
-     between them — so there was no scroll position that answered "what is on?". Giving them
-     the same shape was not enough; they had to be in the same place. Each row says what the
-     job is, who is about to be billed for it, how it last went, and carries the test that
-     earns the switch beside it. */
-  .jobs{display:grid}
-  .jobrow{display:grid; grid-template-columns:162px minmax(0,1fr) auto; gap:18px;
-       align-items:start; padding:14px 0; border-top:1px solid var(--rule)}
-  .jobrow:first-child{border-top:0}
-  /* Name and state on one line. They were stacked, which gave the first column two lines
-     against the other columns' one or two and left the row looking bottom-heavy, and made
-     the two rows different heights depending on what each had to say. */
-  .jobname{display:flex; align-items:center; gap:10px; min-height:21px}
-  /* A floor, not a width: "Voice" is wider than "Text", so without one the two badges
-     start at different x and the column reads ragged. Wide enough for the longest name.
-     It was 40px, and the column 126px, until "Natural voice" and "Spoken tests" arrived:
-     the third badge was pushed right of the other two, and the column could not hold it. */
-  .jobrow .what{font-size:13.5px; font-weight:600; min-width:96px}
-  /* The state is written out, not implied by the colour of a dot: a reader who cannot tell
-     the green from the grey still gets the word. */
-  .state{flex:none; font-size:10px; font-weight:700;
-         letter-spacing:.09em; text-transform:uppercase; padding:1px 7px;
-         border-radius:99px; border:1px solid; line-height:1.5}
-  .state.on{color:var(--verd); border-color:rgba(63,154,133,.5); background:rgba(63,154,133,.12)}
-  .state.off{color:var(--dimmer); border-color:var(--rule)}
-  /* Every column starts on the same baseline as the name, so the three read as one line
-     across before any of them wraps. */
-  .jobrow .by{font-size:12.5px; color:var(--dim); min-height:21px; display:flex;
-           flex-direction:column; justify-content:center}
-  .jobrow .by b{color:var(--paper); font-weight:600}
-  .jobrow .by .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11.5px}
-  .jobrow .by .note{margin-top:3px}
-  .jobrow .acts{display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:flex-end;
-             min-height:21px}
-  /* A floor wide enough for the longest thing a switch ever says — Disabling… — so the
-     button does not change size under the cursor mid-press, and so the button to its left
-     lands in the same column on both rows. The group is right-aligned, so without this the
-     wider word on one row pushes that row's other button out of line with its neighbour. */
-  .jobrow .acts .switch{min-width:112px}
-  /* The unfolded tester, spanning the row it belongs to so it reads as that row's
-     business and not as a new section of the page. */
-  .tester{grid-column:1 / -1; margin-top:14px; padding:14px 16px 16px;
-          border:1px solid var(--rule); border-radius:8px; background:var(--night-2)}
-  .tester label{display:block}
-  .tester input{width:100%; max-width:280px}
-  .tester .note{margin-top:8px}
-
-  /* On a phone the three columns become three stacked lines in the same order, so the row
-     still reads name, state, who, then what you can do about it. */
-  @media (max-width:640px){
-    .jobrow{grid-template-columns:1fr; gap:8px}
-    .jobrow .by, .jobrow .acts{min-height:0}
-    .jobrow .acts{justify-content:flex-start}
-    .tester input{max-width:none}
-  }
 
   /* ---- the manner, and the video call ----
      A choice that is made once and saved as it is made, so it sits in the row and shows what it
      is set to. Three answers to "who can make a call" side by side, not a switch and a menu:
      "only me" is how it is tried before readers see it. */
-  .jobrow .acts .pickone{display:flex; align-items:center; gap:8px; margin:0; font-size:12px; color:var(--dim); text-transform:none; letter-spacing:0}
-  .jobrow .acts .pickone select{width:auto}
   .seg{display:flex; border:1px solid var(--rule); border-radius:6px; overflow:hidden}
   .seg button{border:0; border-radius:0; padding:9px 12px}
   .seg button + button{border-left:1px solid var(--rule)}
   .seg button[aria-checked="true"]{background:var(--night-3); color:var(--paper)}
   .seg button[aria-checked="true"].on{background:rgba(63,154,133,.2); color:var(--verd)}
   .seg button:focus-visible{outline:2px solid var(--ochre); outline-offset:-2px}
-  /* The provider comes before the face and the voice, because it decides which there are. */
-  .runs{display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:0 0 16px; padding:0 0 16px; border-bottom:1px solid var(--rule)}
-  .runs label{margin:0}
-  .runs .seg button{min-width:min(108px, 26vw)}      /* three of them at full width ran off a phone */
-  .runs .note{flex-basis:100%; margin:0; max-width:78ch}
-  .callset .two{display:grid; grid-template-columns:1fr 1fr; gap:12px}
-  .callset .two select{max-width:none}
-  @media(max-width:640px){ .runs .seg{width:100%} .runs .seg button{flex:1} .callset .two{grid-template-columns:1fr} }
-  .callset{display:grid; grid-template-columns:200px minmax(0,1fr); gap:20px; align-items:start}
+  .callset{display:grid; grid-template-columns:150px minmax(0,1fr); gap:18px; align-items:start}
   .callset .pic{position:relative; border-radius:10px; overflow:hidden; background:var(--night-3); aspect-ratio:4/5}
   .callset .pic img, .callset .pic video{display:block; width:100%; height:100%; object-fit:cover; object-position:50% var(--y,12%)}
   .callset .pic video{position:absolute; inset:0; visibility:hidden}
@@ -265,7 +168,6 @@
   .faces img{display:block; width:100%; aspect-ratio:1; object-fit:cover; object-position:50% 10%; background:var(--night-3)}
   .faces span{display:block; padding:6px 2px 7px; text-align:center}
   .faces button[aria-checked="true"]{border-color:var(--verd); color:var(--paper); box-shadow:inset 0 0 0 1px var(--verd)}
-  .callset select{max-width:280px}
   /* eight in one line, or two fours: never one left alone */
   @media(max-width:800px){ .faces{grid-template-columns:repeat(4,minmax(0,1fr))} }
   @media(max-width:640px){
@@ -273,6 +175,124 @@
     .callset{grid-template-columns:1fr; gap:14px} .callset .pic{width:150px}
     .seg button{padding:11px 12px}
   }
+
+
+  /* ---- the rows ----
+     One for each thing readers get, then the providers, the readers and the problems. Closed,
+     a row names who runs it and whether it is on; open, its settings. Names here are `.rw`,
+     `.rh` and `.rb`, and `.doers` rather than `.who`, which the readers' table already uses:
+     two generic class names have collided on this page before (`.job`, `.bar`). */
+  .month{padding:20px 0 4px}
+  .month .used{margin:0; font-size:14px} .month .used b{font-weight:600}
+  .month .note{margin-top:8px}
+  .need{display:flex; align-items:center; justify-content:space-between; gap:10px 16px; flex-wrap:wrap;
+        margin-top:16px; padding:12px 14px; border:1px solid rgba(201,146,47,.55); border-radius:8px;
+        background:rgba(201,146,47,.08); font-size:13.5px}
+  h2{margin:28px 0 10px}
+  .feats{border:1px solid var(--rule); border-radius:10px; overflow:hidden; background:var(--night-2)}
+  .rw + .rw{border-top:1px solid var(--rule)}
+  .rh{display:grid; grid-template-columns:130px minmax(0,1fr) auto 14px; gap:14px; align-items:center;
+      width:100%; min-height:56px; padding:10px 16px; border:0; border-radius:0; background:none;
+      color:var(--paper); text-align:left; font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;
+      letter-spacing:0; text-transform:none; white-space:normal}
+  .rh b{font-weight:600}
+  .rh .sum{color:var(--dim); font-size:13px; overflow-wrap:anywhere}
+  .rh .sum .un{color:var(--ochre)}
+  .rh svg{width:14px; height:14px; fill:none; stroke:var(--dim); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; transition:transform .15s}
+  .rh[aria-expanded="true"]{background:var(--night-3)} .rh[aria-expanded="true"] svg{transform:rotate(180deg)}
+  button.rh:hover:not(:disabled){background:var(--night-3); color:var(--paper)}
+  .rh:focus-visible{outline:2px solid var(--ochre); outline-offset:-2px}
+  .state.stop{color:var(--ochre); border-color:rgba(201,146,47,.55); background:rgba(201,146,47,.1)}
+  .rb{padding:4px 16px 18px; border-top:1px solid var(--rule); background:var(--night)}
+  .setting{display:grid; grid-template-columns:130px minmax(0,1fr); gap:6px 14px; padding:14px 0; align-items:start}
+  .setting + .setting{border-top:1px solid var(--rule)}
+  .setting > .l{font-size:13px; color:var(--dim); padding-top:9px}
+  .setting .note{margin:8px 0 0} .setting .note:empty{display:none}
+  .seg{width:max-content; max-width:100%}
+  .seg button{min-height:38px; letter-spacing:0; text-transform:none; font-size:13px; font-weight:500}
+  .short{max-width:340px}
+  .sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
+  .nums{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; max-width:560px}
+  .nums > div{display:flex; flex-direction:column; justify-content:flex-end}
+  .nums label{line-height:1.35}
+  .say{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; max-width:420px}
+  .keep{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:10px; font-size:13px; color:var(--ochre)}
+  .keep.ok{color:var(--verd)} .keep.bad{color:var(--ox)}
+  #template{min-height:300px; margin-top:10px}
+  #ttsinstructions{min-height:96px}
+  button.plain{padding:0; border:0; min-height:38px; background:none; color:var(--paper); font:13px/1.4 system-ui,sans-serif;
+        letter-spacing:0; text-transform:none; text-decoration:underline; text-underline-offset:3px}
+  button.plain:hover:not(:disabled){border:0}
+
+  /* Who does it: every step a feature takes, the company and model behind it, and the key when
+     it has none. The rows used to name a feature and not who ran it, so finding out meant
+     reading the providers table against it. */
+  .doers{display:grid}
+  .step{display:grid; grid-template-columns:minmax(0,170px) minmax(0,1fr); gap:2px 14px; padding:9px 0; align-items:baseline}
+  .step + .step{border-top:1px dashed var(--rule)}
+  .step .what{font-size:13px; color:var(--dim)}
+  .step .by{display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; min-width:0; overflow-wrap:anywhere; font-size:13.5px}
+  .step .by select{width:auto; max-width:100%; min-width:0}
+  .step .t:empty, .step .k:empty, .step .go:empty{display:none}
+  .step .k{grid-column:2; display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; font-size:13px; color:var(--ox)}
+  .step .go .plain{min-height:0; font-size:12.5px; color:var(--dim)}
+  .seg + .doers, .doers + .seg{margin-top:10px}
+
+  /* Providers: today's table where there is room, a block per provider where there is not. */
+  table.pv{margin-top:14px}
+  table.pv td.use{color:var(--dim); font-size:12.5px}
+  table.pv tr.rowbtn{cursor:pointer} table.pv tr.rowbtn:hover td{background:var(--night-3)}
+  table.pv tr.idle .pname{color:var(--dim)}
+  table.pv tr.grp td{background:var(--night); font-size:11.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); padding:12px 16px 6px}
+  table.pv .kn{display:block; font-size:12.5px; color:var(--dim); margin-top:2px} table.pv .kn.bad{color:var(--ox)}
+  table.pv .role{color:var(--dim); font-size:13px}
+  table.pv td.acts{width:1%; text-align:right; padding-left:0}
+  /* no taller than the old Edit button: at 36px it set every row's height, and the opened
+     table grew from 452px to 514 on a tablet. The whole row is the target where there is a
+     mouse; on a phone it is 44px, below. */
+  button.arrow{display:inline-grid; place-items:center; width:30px; height:24px; min-height:24px; padding:0; border:0; border-radius:6px; background:none; vertical-align:middle}
+  button.arrow:hover:not(:disabled){border:0; background:none}
+  button.arrow svg{width:14px; height:14px; fill:none; stroke:var(--dim); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; transition:transform .15s}
+  table.pv tr.rowbtn:hover button.arrow svg{stroke:var(--paper)}
+  button.arrow[aria-expanded="true"] svg{transform:rotate(180deg)}
+  button.arrow:focus-visible{outline:2px solid var(--ochre); outline-offset:0}
+  table.pv tr.edrow td{background:var(--night); padding:0}
+  table.pv tr.edrow .editor{margin:0; border-radius:0; border-width:1px 0 0}
+  .delsure{margin-top:12px} .delsure p{margin:0 0 10px; color:var(--ox); font-size:13px}
+
+  /* Problems: one line for each kind, newest first, more on request, and never a box that
+     scrolls inside the page. Today's did, 340px tall, and one bad evening filled it with one
+     line fifty times. */
+  .probs .p{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 14px; padding:12px 0; align-items:center}
+  .probs .p + .p{border-top:1px solid var(--rule)}
+  .probs small{display:block; font-size:12.5px; color:var(--dim)} .probs small b{color:var(--paper); font-weight:500}
+  .probs .times{grid-column:1/-1; font-size:12.5px; color:var(--dim); padding-top:6px}
+  .probs .orig{display:block; font:11.5px/1.45 ui-monospace,Menlo,monospace; color:var(--dimmer); overflow-wrap:anywhere}
+
+  @media(max-width:640px){
+    .wrap{padding:20px 14px 60px}
+    .rh{grid-template-columns:minmax(0,1fr) auto 14px; gap:2px 12px; min-height:64px; padding:10px 14px}
+    .rh .sum{grid-column:1/-1; grid-row:2}
+    .rb{padding:2px 14px 16px} .setting{grid-template-columns:1fr} .setting > .l{padding-top:0}
+    .seg button, button:not(.rh, .plain, .seg button, .faces button, .mini){min-height:44px}
+    input, select{min-height:44px}
+    .short{max-width:none} .nums{grid-template-columns:1fr 1fr; gap:8px}
+    .step{grid-template-columns:1fr} .step .k{grid-column:1}
+    /* a block per provider: a table this narrow scrolled sideways, and Edit went off the screen */
+    table.pv, table.pv tbody{display:block; background:none; border:0; border-radius:0}
+    table.pv thead{display:none}
+    table.pv tr{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:3px 12px; background:var(--night-2);
+        border:1px solid var(--rule); border-radius:8px; padding:12px 12px 12px 14px; margin-bottom:8px}
+    table.pv td{background:none; padding:0; display:block; min-width:0; overflow-wrap:anywhere}
+    table.pv td.acts{grid-column:2; grid-row:1 / span 4; align-self:start}
+    table.pv tr.edrow{padding:0; overflow:hidden} table.pv tr.edrow td{grid-column:1/-1}
+    table.pv .lbl2{display:inline}
+    table.pv tr.grp{display:block; background:none; border:0; padding:10px 2px 4px; margin:0}
+    table.pv button.arrow{width:44px; height:44px; margin:-8px -8px 0 0}
+    table.pv tr.grp td{background:none; padding:0}
+    .pend{max-width:none; white-space:normal}
+  }
+  table.pv .lbl2{display:none; color:var(--dimmer)}
 
   .modelfield{display:flex; gap:8px; align-items:stretch}
   .modelfield input{flex:1}
@@ -336,381 +356,326 @@ on conflict do nothing;</div>
     <div class="row" style="margin-top:14px"><button id="signout2">Sign out</button></div>
   </section>
 
-  <!-- the console -------------------------------------------------------->
+  <!-- the console --------------------------------------------------------
+       One row for each thing readers get, and behind them the providers, the readers and the
+       problems. Each row says at rest whether it is on and who runs it, and opens on its
+       settings; one is open at a time.
+
+       It was ten sections and about four screens on a phone (3,742px; 2,909 on a laptop), with
+       the words' settings in five of them and three ways of saving. Two of those ways lost work:
+       any press that repainted the page put every typed box back to what was saved, and Save
+       settings, which said it kept everything, did not keep the template. Now a choice is kept
+       as it is made, a typed box has its own Save and Undo beside it, and a repaint never
+       touches a box that has been typed in. -->
   <div id="console" hidden>
     <header>
       <div>
         <h1>Margin<em>alia</em> · gateway</h1>
         <div class="sub" id="who"></div>
       </div>
+      <button id="signout" style="margin-left:auto">Sign out</button>
     </header>
 
-    <!-- 1. status -->
-    <section>
-      <h2>This month</h2>
-      <div class="stats" id="stats"></div>
+    <div class="month">
+      <p class="used" id="used"></p>
       <div class="bar" id="budgetbar"><span style="width:0%"></span></div>
       <p class="note" id="budgetnote"></p>
-    </section>
+      <!-- Only when a thing readers were given has stopped, and with the way to it. -->
+      <div class="need" id="need" role="status" hidden><span></span><button></button></div>
+      <p class="msg" id="msg"></p>
+    </div>
 
-    <!-- 2. providers -->
-    <section>
-      <h2>Providers</h2>
-      <div class="tablewrap">
-        <table class="prov">
-          <thead>
-            <tr><th class="job">Text</th><th class="job">Voice</th>
-                <th>Provider</th><th>Model</th><th>Key</th><th></th></tr>
-          </thead>
-          <tbody id="provrows"></tbody>
-        </table>
-      </div>
-      <div class="row" style="margin-top:12px"><button id="addprov">+ Add provider</button></div>
-      <p class="note">The filled dot is the one in use.<span id="alsotests"></span> Deleting a row deletes its key too.</p>
+    <h2>What readers get</h2>
+    <div class="feats">
 
-      <div class="editor" id="editor" hidden>
-        <h3 id="editortitle">New provider</h3>
-        <div class="grid">
-          <div>
-            <label for="preset">Preset</label>
-            <select id="preset">
-              <option value="">Choose…</option>
-              <option value="anthropic">Anthropic</option>
-              <option value="openai">OpenAI</option>
-              <option value="groq">Groq</option>
-              <option value="deepseek">DeepSeek</option>
-              <option value="openrouter">OpenRouter</option>
-              <option value="elevenlabs">ElevenLabs — the voice</option>
-              <option value="simli">Simli — the face</option>
-              <option value="anam">Anam — the whole call</option>
-              <option value="tavus">Tavus — the whole call</option>
-              <option value="lmstudio">LM Studio (local)</option>
-              <option value="custom">Custom…</option>
-            </select>
-          </div>
-          <div><label for="pname">Name</label>
-            <input id="pname" readonly tabindex="-1"></div>
-          <!-- The body shape is a property of the preset, not a decision: 'openai' covers
-               every provider here except Anthropic, ElevenLabs, Simli, Anam and Tavus, and choosing wrongly only
-               produces a reply the page cannot read. Carried, not asked for. -->
-          <input type="hidden" id="adapter" value="openai">
-        </div>
-        <div style="margin-top:12px"><label for="endpoint">Endpoint</label><input id="endpoint"></div>
-        <div class="grid" style="margin-top:12px">
-          <div id="modelbox"><label for="model">Model <span style="color:var(--dimmer)">— for the words</span></label>
-            <div class="modelfield">
-              <input id="model" autocomplete="off">
-              <button id="fetchmodels">Fetch</button>
-            </div>
-            <div class="suggest" id="modellist" hidden></div>
-            <span class="modelnote" id="modelnote"></span>
-          </div>
-          <!-- Blank is meaningful: it is how the table knows not to offer this provider the
-               voice. The same catalogue fills both lists; which half of it counts as usable
-               is the only difference between them. -->
-          <div id="voicebox"><label for="voicemodel">Voice model <span id="voiceblank" style="color:var(--dimmer)">— blank if it cannot speak</span></label>
-            <div class="modelfield">
-              <input id="voicemodel" autocomplete="off" placeholder="none">
-              <button id="fetchvoices">Fetch</button>
-            </div>
-            <!-- ElevenLabs' two, chosen rather than typed: it lists a dozen more, for music,
-                 sound effects and listening, and its names say nothing of what they cost. -->
-            <select id="elevenmodel" aria-label="Voice model" hidden>
-              <option value="eleven_v4">Eleven v4 — most natural</option>
-              <option value="eleven_flash_v2_5">Flash v2.5 — half the price</option>
-            </select>
-            <div class="suggest" id="voicelist" hidden></div>
-            <span class="modelnote" id="voicenote"></span>
-          </div>
-          <div id="keywrap"><label for="apikey">API key <span id="keyhas"></span></label>
-            <input id="apikey" type="password" placeholder="blank keeps the current key"></div>
-        </div>
-        <div class="row" style="margin-top:14px">
-          <button class="go" id="saveprov">Save provider</button>
-          <button id="cancelprov">Cancel</button>
-          <button class="danger" id="forgetkey">Forget key</button>
-        </div>
-        <p class="note" id="keyneeds" hidden>On the ElevenLabs key, set <b>Text to Speech</b> to
-          <b>Access</b>. It needs nothing else.</p>
-        <p class="note" id="keynote">Written once, never read back — only its last four
-          characters are ever shown.</p>
-
-        <div class="dev" id="dev" hidden>
-          <b style="color:var(--ochre); font-size:12px">Local model, this machine only</b>
-          <p class="note" style="margin-top:6px">Called from this page, not through the
-            gateway. No reader can use this path.</p>
-          <div class="row" style="margin-top:10px"><button id="devtest">Test against local endpoint</button></div>
-        </div>
-      </div>
-      <!-- What came of the form above, beside its buttons while it is open and under the table
-           once it has closed. It was said in the line at the foot of What is on, a section away,
-           and pressing Save looked like pressing nothing. -->
-      <p class="msg" id="provmsg" role="status"></p>
-    </section>
-
-    <!-- what is on: directly under the providers table, because choosing who does a job
-         and seeing whether that job is running are the same question asked twice. -->
-    <section>
-      <h2>What is on</h2>
-      <div class="jobs">
-        <div class="jobrow">
-          <div class="jobname">
-            <span class="what">Text</span>
-            <span class="state off" id="textstate">Off</span>
-          </div>
-          <div class="by">
-            <div id="textby"></div>
-            <p class="note" id="textnote"></p>
-          </div>
-          <div class="acts">
+      <div class="rw" id="rw-words">
+        <button class="rh" aria-expanded="false" aria-controls="rb-words"><b>Words</b><span class="sum" id="textby"></span><span class="state off" id="textstate">Off</span><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4"/></svg></button>
+        <div class="rb" id="rb-words" hidden>
+          <div class="setting"><div class="l">Readers have it</div><div>
+            <div class="seg" id="texttoggle" role="radiogroup" aria-label="Words for readers"><button role="radio" data-on="0">Off</button><button role="radio" data-on="1">On</button></div>
+            <p class="note" id="textnote"></p></div></div>
+          <div class="setting"><div class="l">Who does it</div><div>
+            <div class="doers" id="textdoers"></div>
+            <p class="note">The same model judges the spoken tests’ answers.</p></div></div>
+          <div class="setting"><div class="l">Try it</div><div>
             <button id="texttest">Send one word</button>
-            <button class="switch" id="texttoggle">Enable</button>
-          </div>
-        </div>
-
-        <div class="jobrow">
-          <div class="jobname">
-            <!-- Named for what readers get, not for reading aloud: with this off the cards are
-                 still read aloud, by the device's own voice. -->
-            <span class="what">Natural voice</span>
-            <span class="state off" id="ttsstate">Off</span>
-          </div>
-          <div class="by">
-            <div id="ttsby"></div>
-            <p class="note" id="ttsnote"></p>
-          </div>
-          <div class="acts">
-            <button id="ttstest" aria-expanded="false" aria-controls="ttstester">Test voice</button>
-            <button class="switch" id="ttstoggle">Enable</button>
-          </div>
-
-          <!-- The word under test used to sit in the row, always open, asking a question
-               nobody had yet decided to ask — and it pushed the voice's buttons left of the
-               text row's, so the two rows never lined up. It unfolds under the row when Test
-               voice is pressed, and the press that actually spends money is the one inside
-               it, which is the press that should have to be aimed at. -->
-          <div class="tester" id="ttstester" hidden>
-            <label for="ttsword">Word to say</label>
-            <input id="ttsword" maxlength="100" autocomplete="off" placeholder="fealty">
-            <p class="note">Left blank it says <b>fealty</b>. One word goes to the provider
-              and is played here, so a silence is heard rather than inferred.</p>
-            <div class="row" style="margin-top:12px">
-              <button class="go" id="ttssay">Say it</button>
-              <button id="ttsclose">Close</button>
+            <div class="out" id="out" hidden></div></div></div>
+          <div class="setting"><div class="l">Most words</div><div>
+            <div class="nums">
+              <div><label for="peruser">Each reader, a month</label><input id="peruser" type="number" min="0"></div>
+              <div><label for="perrun">One press of Enrich</label><input id="perrun" type="number" min="1"></div>
+              <div><label for="budget">Everyone, a month</label><input id="budget" type="number" min="0"></div>
             </div>
-          </div>
+            <div class="keep" id="keep-limits" role="status" hidden><button class="go">Save</button><button>Undo</button><span></span></div></div></div>
+          <div class="setting"><div class="l">Instructions</div><div>
+            <button class="plain" id="tplshow" aria-expanded="false" aria-controls="tplbox"></button>
+            <div id="tplbox" hidden>
+              <textarea id="template" spellcheck="false" aria-label="Instructions to the model"></textarea>
+              <div class="row" style="margin-top:10px">
+                <button class="go" id="savetpl">Test &amp; save</button>
+                <button id="tplundo" hidden>Undo</button>
+              </div>
+              <p class="msg" id="tplmsg"></p>
+              <div class="out" id="tplout" hidden></div>
+              <p class="note"><code>{{WORDS}}</code> and <code>{{FIELDS}}</code> are filled in for each
+                reader, the same as for <b>Copy prompt</b> in the booklet. One real word is sent through
+                before the instructions are kept.</p>
+            </div></div></div>
+          <div class="setting"><div class="l">Fine tuning</div><div>
+            <div class="nums">
+              <div><label for="tokens">Longest reply, in tokens</label><input id="tokens" type="number" min="256" step="256"></div>
+              <div><label for="batch">Words sent at a time</label><input id="batch" type="number" min="1" max="100"></div>
+              <div><label for="temp">Temperature, or blank</label><input id="temp" type="number" step="0.1" min="0" max="2"></div>
+            </div>
+            <div class="keep" id="keep-fine" role="status" hidden><button class="go">Save</button><button>Undo</button><span></span></div>
+            <p class="note">If replies arrive cut short, allow a longer reply or send fewer words at a
+              time. A blank temperature sends none, which some newer models need.</p></div></div>
         </div>
+      </div>
 
-        <!-- Spoken tests' own row. They rode on the voice's switch, so turning the natural
-             voice off to let the device read the cards took the tests away as well. Same
-             provider as the voice, which writes each answer down; the words' provider judges
-             it. It needs the voice's test passed, but it is its own decision. No test button
-             of its own: a test needs a reader speaking, which this page cannot do. -->
-        <div class="jobrow">
-          <div class="jobname">
-            <span class="what">Spoken tests</span>
-            <span class="state off" id="aloudstate">Off</span>
-          </div>
-          <div class="by">
-            <div id="aloudby"></div>
-            <p class="note" id="aloudnote"></p>
-          </div>
-          <div class="acts">
-            <label class="pickone">Manner <select id="aloudmanner">
-              <option value="warm">Warm</option>
-              <option value="playful">Playful</option>
-              <option value="strict">Strict</option>
-            </select></label>
-            <button class="switch" id="aloudtoggle">Enable</button>
-          </div>
+      <!-- Named for what readers get, not for reading aloud: with it off the cards are still
+           read aloud, in the device's own voice. -->
+      <div class="rw" id="rw-voice">
+        <button class="rh" aria-expanded="false" aria-controls="rb-voice"><b>Natural voice</b><span class="sum" id="ttsby"></span><span class="state off" id="ttsstate">Off</span><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4"/></svg></button>
+        <div class="rb" id="rb-voice" hidden>
+          <div class="setting"><div class="l">Readers have it</div><div>
+            <div class="seg" id="ttstoggle" role="radiogroup" aria-label="Natural voice for readers"><button role="radio" data-on="0">Off</button><button role="radio" data-on="1">On</button></div>
+            <p class="note" id="ttsnote"></p></div></div>
+          <div class="setting"><div class="l">Who does it</div><div>
+            <div class="doers" id="ttsdoers"></div>
+            <p class="note">Only the cards.<span id="alsotests"></span></p></div></div>
+          <div class="setting"><div class="l">First voice</div><div>
+            <div id="elevenbox" hidden><select id="elevenvoice" class="short" aria-label="First voice for the cards"></select></div>
+            <div id="ttsvoicehome"><span id="ttsvoicewrap"><label for="ttsvoice" id="ttsvoicel" class="sr">First voice</label><select id="ttsvoice" class="short"></select></span></div>
+            <p class="note">What a new reader hears. Each reader can choose another.</p></div></div>
+          <!-- Always open now: the press that spends money is Say it, and it was one press
+               further away, behind Test voice, for no saving. -->
+          <div class="setting"><div class="l">Try it</div><div id="ttstester">
+            <div class="say"><input id="ttsword" maxlength="100" autocomplete="off" placeholder="fealty" aria-label="Word to say"><button class="go" id="ttssay">Say it</button></div>
+            <p class="note">Left blank it says <b>fealty</b>. One word goes to the provider and is
+              played here, so a silence is heard rather than inferred.</p></div></div>
+          <div class="setting" id="voicehow"><div class="l"><label for="ttsinstructions" style="margin:0; font-size:inherit">How it sounds</label></div><div>
+            <textarea id="ttsinstructions" spellcheck="false" rows="5" maxlength="1000"
+              placeholder="How the voice delivers — e.g. clear and unhurried, British, warm but not theatrical…"></textarea>
+            <div class="keep" id="keep-sound" role="status" hidden><button class="go">Save</button><button>Undo</button><span></span></div>
+            <!-- On the Realtime model the gateway puts a fixed reading rule ahead of this text,
+                 so it can shape how a card sounds but never what is said. -->
+            <p class="note" id="ttshow"><span id="ttscount"></span> · Shapes how the voice sounds.
+              Cards are always read exactly as written.</p></div></div>
         </div>
+      </div>
 
-        <!-- The spoken test with a face on it. Its manner is the test's, on the row above; the
-             face and its voice are its own, and there are three sets of them: Simli's (with
-             OpenAI's voices), Anam's, and Tavus's, whose faces bring their voices with them. One is in use at a time. The set-up unfolds under the row like the voice's
-             test, and the press that spends money is the one inside it. -->
-        <div class="jobrow" id="videorow">
-          <div class="jobname">
-            <span class="what">Video call</span>
-            <span class="state off" id="videostate">Off</span>
-          </div>
-          <div class="by">
-            <div id="videoby"></div>
-            <p class="note" id="videonote"></p>
-          </div>
-          <div class="acts">
-            <button id="videoset" aria-expanded="false" aria-controls="videopanel">Set up</button>
+      <!-- Their own row, with their own switch: they rode on the voice's once, so turning the
+           natural voice off took the tests away as well. No test button of its own: a test needs
+           a reader speaking, which this page cannot do. -->
+      <div class="rw" id="rw-aloud">
+        <button class="rh" aria-expanded="false" aria-controls="rb-aloud"><b>Spoken tests</b><span class="sum" id="aloudby"></span><span class="state off" id="aloudstate">Off</span><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4"/></svg></button>
+        <div class="rb" id="rb-aloud" hidden>
+          <div class="setting"><div class="l">Readers have it</div><div>
+            <div class="seg" id="aloudtoggle" role="radiogroup" aria-label="Spoken tests for readers"><button role="radio" data-on="0">Off</button><button role="radio" data-on="1">On</button></div>
+            <p class="note" id="aloudnote"></p></div></div>
+          <div class="setting"><div class="l">Who does it</div><div>
+            <div class="doers" id="alouddoers"></div></div></div>
+          <div class="setting"><div class="l">Manner</div><div>
+            <div class="seg" id="aloudmanner" role="radiogroup" aria-label="Manner">
+              <button role="radio" data-manner="warm">Warm</button>
+              <button role="radio" data-manner="playful">Playful</button>
+              <button role="radio" data-manner="strict">Strict</button>
+            </div>
+            <p class="note" id="mannernote">The video call has the same manner. It changes from the next test.</p></div></div>
+        </div>
+      </div>
+
+      <!-- The spoken test with a face on it. Three ways of making it, Simli's (with OpenAI's
+           voices), Anam's and Tavus's, each keeping its own face, voice and test call. Opening the
+           row is the set-up; closing it ends a call under way and forgets what was not kept. -->
+      <div class="rw" id="videorow">
+        <button class="rh" aria-expanded="false" aria-controls="videopanel"><b>Video call</b><span class="sum" id="videoby"></span><span class="state off" id="videostate">Off</span><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4"/></svg></button>
+        <div class="rb" id="videopanel" hidden>
+          <div class="setting"><div class="l">Who has it</div><div>
             <div class="seg" id="videofor" role="radiogroup" aria-label="Who can make a video call">
               <button role="radio" data-for="off">Off</button>
               <button role="radio" data-for="me">Only me</button>
               <button role="radio" data-for="all">Everyone</button>
             </div>
-          </div>
-          <div class="tester" id="videopanel" hidden>
-            <div class="runs">
-              <label id="videobyl">Provider</label>
-              <div class="seg" id="videoruns" role="radiogroup" aria-labelledby="videobyl">
-                <button role="radio" data-by="booklet">Simli</button>
-                <button role="radio" data-by="anam">Anam</button>
-                <button role="radio" data-by="tavus">Tavus</button>
-              </div>
-              <p class="note" id="videorunnote"></p>
+            <p class="note" id="videonote"></p></div></div>
+          <div class="setting"><div class="l" id="videobyl">Who does it</div><div>
+            <div class="seg" id="videoruns" role="radiogroup" aria-label="Who runs the call">
+              <button role="radio" data-by="booklet">Simli</button>
+              <button role="radio" data-by="anam">Anam</button>
+              <button role="radio" data-by="tavus">Tavus</button>
             </div>
-            <div class="callset">
-              <div class="pic" id="videopic"><img alt="" referrerpolicy="no-referrer">
-                <video id="videolive" playsinline autoplay></video><audio autoplay></audio>
-                <span id="videosays" hidden></span></div>
+            <div class="doers" id="videodoers"></div>
+            <p class="note" id="videorunnote"></p></div></div>
+          <div class="setting"><div class="l" id="videofl">Face</div><div>
+            <div class="faces" id="videofaces" role="radiogroup" aria-labelledby="videofl"></div></div></div>
+          <div class="setting" id="videovoicebox"><div class="l"><label for="videovoice" style="margin:0; font-size:inherit">Voice</label></div><div>
+            <select id="videovoice" class="short"></select></div></div>
+          <div class="setting" id="videolenbox"><div class="l"><label for="videolen" style="margin:0; font-size:inherit">Longest call</label></div><div>
+            <select id="videolen" class="short"></select></div></div>
+          <div class="setting"><div class="l">Try it</div><div class="callset">
+            <div class="pic" id="videopic"><img alt="" referrerpolicy="no-referrer">
+              <video id="videolive" playsinline autoplay></video><audio autoplay></audio>
+              <span id="videosays" hidden></span></div>
+            <div>
+              <div class="row">
+                <button class="go" id="videocall">Call</button>
+                <button id="videokeep" hidden>Keep these</button>
+              </div>
+              <p class="note" id="videosetnote"></p>
+            </div></div></div>
+        </div>
+      </div>
+    </div>
+
+    <h2>Behind it</h2>
+    <div class="feats">
+
+      <div class="rw" id="rw-provs">
+        <button class="rh" aria-expanded="false" aria-controls="rb-provs"><b>Providers</b><span class="sum" id="provsum"></span><span></span><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4"/></svg></button>
+        <div class="rb" id="rb-provs" hidden>
+          <!-- Today's table, without the Text and Voice dots: who does each job is chosen in its
+               own row above, and two places to make one choice would be one too many. On a phone
+               it is a block per provider; as a table it scrolled sideways and Edit went off the
+               screen. -->
+          <table class="prov pv">
+            <thead><tr><th>Provider</th><th>Model</th><th>Used by</th><th></th></tr></thead>
+            <tbody id="provrows"></tbody>
+          </table>
+          <div id="edhome">
+          <div class="editor" id="editor" hidden>
+            <h3 id="editortitle">New provider</h3>
+            <div class="grid">
               <div>
-                <label id="videofl">Face</label>
-                <div class="faces" id="videofaces" role="radiogroup" aria-labelledby="videofl"></div>
-                <div class="two">
-                  <div id="videovoicebox"><label for="videovoice">Voice</label>
-                    <select id="videovoice"></select></div>
-                  <div id="videolenbox"><label for="videolen">Longest call</label>
-                    <select id="videolen"></select></div>
-                </div>
-                <p class="note" id="videosetnote"></p>
-                <div class="row" style="margin-top:12px">
-                  <button class="go" id="videocall">Call</button>
-                  <button id="videokeep" hidden>Keep these</button>
-                  <button id="videoclose">Close</button>
-                </div>
+                <label for="preset">Preset</label>
+                <select id="preset">
+                  <option value="">Choose…</option>
+                  <option value="anthropic">Anthropic</option>
+                  <option value="openai">OpenAI</option>
+                  <option value="groq">Groq</option>
+                  <option value="deepseek">DeepSeek</option>
+                  <option value="openrouter">OpenRouter</option>
+                  <option value="elevenlabs">ElevenLabs — the voice</option>
+                  <option value="simli">Simli — the face</option>
+                  <option value="anam">Anam — the whole call</option>
+                  <option value="tavus">Tavus — the whole call</option>
+                  <option value="lmstudio">LM Studio (local)</option>
+                  <option value="custom">Custom…</option>
+                </select>
               </div>
+              <div><label for="pname">Name</label>
+                <input id="pname" readonly tabindex="-1"></div>
+              <!-- The body shape is a property of the preset, not a decision: 'openai' covers
+                   every provider here except Anthropic, ElevenLabs, Simli, Anam and Tavus, and choosing wrongly only
+                   produces a reply the page cannot read. Carried, not asked for. -->
+              <input type="hidden" id="adapter" value="openai">
+            </div>
+            <div style="margin-top:12px"><label for="endpoint">Endpoint</label><input id="endpoint"></div>
+            <div class="grid" style="margin-top:12px">
+              <div id="modelbox"><label for="model">Model <span style="color:var(--dimmer)">— for the words</span></label>
+                <div class="modelfield">
+                  <input id="model" autocomplete="off">
+                  <button id="fetchmodels">Fetch</button>
+                </div>
+                <div class="suggest" id="modellist" hidden></div>
+                <span class="modelnote" id="modelnote"></span>
+              </div>
+              <!-- Blank is meaningful: it is how the page knows not to offer this provider the
+                   voice. The same catalogue fills both lists; which half of it counts as usable
+                   is the only difference between them. -->
+              <div id="voicebox"><label for="voicemodel">Voice model <span id="voiceblank" style="color:var(--dimmer)">— blank if it cannot speak</span></label>
+                <div class="modelfield">
+                  <input id="voicemodel" autocomplete="off" placeholder="none">
+                  <button id="fetchvoices">Fetch</button>
+                </div>
+                <!-- ElevenLabs' two, chosen rather than typed: it lists a dozen more, for music,
+                     sound effects and listening, and its names say nothing of what they cost. -->
+                <select id="elevenmodel" aria-label="Voice model" hidden>
+                  <option value="eleven_v4">Eleven v4 — most natural</option>
+                  <option value="eleven_flash_v2_5">Flash v2.5 — half the price</option>
+                </select>
+                <div class="suggest" id="voicelist" hidden></div>
+                <span class="modelnote" id="voicenote"></span>
+              </div>
+              <div id="keywrap"><label for="apikey">API key <span id="keyhas"></span></label>
+                <input id="apikey" type="password" placeholder="blank keeps the current key"></div>
+            </div>
+            <div class="row" style="margin-top:14px" id="edacts">
+              <button class="go" id="saveprov">Save provider</button>
+              <button id="cancelprov">Cancel</button>
+              <button class="danger" id="forgetkey">Forget key</button>
+              <button class="danger" id="delprov">Delete provider</button>
+            </div>
+            <!-- Said here, beside the button, and not in a browser dialog: what stops is worked
+                 out from the rows above, the same way their own notes are. -->
+            <div class="delsure" id="delsure" role="alert" hidden><p></p>
+              <div class="row"><button class="danger" id="delyes"></button><button id="delno">Cancel</button></div></div>
+            <p class="note" id="keyneeds" hidden>On the ElevenLabs key, set <b>Text to Speech</b> to
+              <b>Access</b>. It needs nothing else.</p>
+            <p class="note" id="keynote">Written once, never read back — only its last four
+              characters are ever shown.</p>
+
+            <div class="dev" id="dev" hidden>
+              <b style="color:var(--ochre); font-size:12px">Local model, this machine only</b>
+              <p class="note" style="margin-top:6px">Called from this page, not through the
+                gateway. No reader can use this path.</p>
+              <div class="row" style="margin-top:10px"><button id="devtest">Test against local endpoint</button></div>
+              <p class="msg" id="devmsg"></p>
+              <div class="out" id="devout" hidden></div>
             </div>
           </div>
+          </div>
+          <div class="row" style="margin-top:12px"><button id="addprov">+ Add provider</button></div>
+          <!-- What came of the form, beside it while it is open and under the table once it has closed. -->
+          <p class="msg" id="provmsg" role="status"></p>
+          <p class="note">Who does each job is chosen in its own row above, under <b>Who does it</b>.</p>
         </div>
       </div>
 
-      <!-- The status line for this block and for the dots and Delete in the providers table
-           above it. The template test used to report from here too, 1,300px from the button
-           that caused it, and the provider's form did after it; each now has its own line
-           beside its own button. -->
-      <p class="msg" id="msg"></p>
-      <div class="out" id="out" hidden></div>
-    </section>
+      <!-- Who is spending the budget the line at the top totals. Asked for when the row opens. -->
+      <div class="rw" id="rw-readers">
+        <button class="rh" aria-expanded="false" aria-controls="rb-readers"><b>Readers</b><span class="sum" id="rdrsum"></span><span></span><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4"/></svg></button>
+        <div class="rb" id="rb-readers" hidden>
+          <div class="row" style="margin:14px 0 12px">
+            <button class="mini" id="rdr-refresh">Refresh</button>
+            <input id="rdrq" type="search" autocomplete="off" placeholder="Find a reader"
+                   aria-label="Find a reader" style="flex:1; max-width:260px">
+            <!-- The count sits beside the search, because what it answers changes as you type. -->
+            <span class="note" id="rdrcount" style="margin:0; margin-left:auto"></span>
+          </div>
+          <div class="tablewrap">
+            <table class="prov">
+              <thead>
+                <tr><th>Reader</th><th>Joined</th><th>Last seen</th>
+                    <th>Words</th><th>This month</th></tr>
+              </thead>
+              <tbody id="rdrrows"></tbody>
+            </table>
+          </div>
+          <p class="note" id="rdrnote">Counts only. Nothing anybody wrote is read here — not a
+            word, not a definition. The booklet is theirs; the bill is yours.</p>
+        </div>
+      </div>
 
-    <!-- 3. request -->
-    <section>
-      <h2>Request</h2>
-      <div class="grid">
-        <div><label for="temp">Temperature <span style="color:var(--dimmer)">— blank means don't send one</span></label>
-          <input id="temp" type="number" step="0.1" min="0" max="2"></div>
-        <div><label for="tokens">Max tokens</label><input id="tokens" type="number" min="256" step="256"></div>
-        <div><label for="batch">Words per request</label><input id="batch" type="number" min="1" max="100"></div>
+      <div class="rw" id="rw-errs">
+        <button class="rh" aria-expanded="false" aria-controls="rb-errs"><b>Problems</b><span class="sum" id="errsum"></span><span></span><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4"/></svg></button>
+        <div class="rb" id="rb-errs" hidden>
+          <div class="row" style="margin:14px 0 0">
+            <div class="seg" id="errwhich" role="radiogroup" aria-label="Which problems">
+              <button role="radio" id="err-all" data-src="all">All</button>
+              <button role="radio" id="err-enrich" data-src="enrichment">Words</button>
+              <button role="radio" id="err-voice" data-src="voice">Voice</button>
+            </div>
+            <button class="mini" id="err-refresh" style="margin-left:auto">Refresh</button>
+          </div>
+          <p class="note" id="errnote"></p>
+          <div class="probs" id="errlist"></div>
+          <div class="row" style="margin-top:12px"><button id="errmore" hidden></button></div>
+          <p class="note">The same problem again adds to its count instead of a new line. The last
+            30 days, newest first; successes are not listed.</p>
+        </div>
       </div>
-      <p class="note">The same whichever provider is in use. If replies arrive cut off, raise
-        Max tokens or lower Words per request.</p>
-    </section>
-
-    <!-- voice -->
-    <section>
-      <h2>Voice</h2>
-      <!-- How the voice sounds, and nothing about whether there is one. An Engine select
-           offering "Device voices" or "OpenAI voice" used to be this section's on/off
-           switch in disguise; it, the test and the switch have all gone up to What is on,
-           where the same question is asked about the words. -->
-      <div class="grid">
-        <div id="elevenbox" hidden><label for="elevenvoice">Default voice for the cards</label>
-          <select id="elevenvoice"></select></div>
-        <div><label for="ttsvoice" id="ttsvoicel">Default voice</label>
-          <select id="ttsvoice"></select></div>
-      </div>
-      <div id="voicehow" style="margin-top:12px"><label for="ttsinstructions">Voice instructions <span id="ttscount" style="color:var(--dimmer)"></span></label>
-        <textarea id="ttsinstructions" spellcheck="false" rows="5" maxlength="1000"
-          placeholder="How the voice delivers — e.g. clear and unhurried, British, warm but not theatrical…"></textarea></div>
-      <!-- This used to say only gpt-4o-mini-tts followed the instructions. That model shuts
-           off on 6 January 2027, and on the Realtime model that replaces it the gateway puts a
-           fixed reading rule ahead of this text, so it can shape how a card sounds but never
-           what is said. The note says that, in the reader's terms. -->
-      <p class="note" id="ttshow">Shapes how the voice sounds. Cards are always read exactly as written —
-        nothing here can change the words or make the voice reply to a card.</p>
-      <p class="note">Readers choose their own voice; this is the one a new reader hears
-        first. Whether readers get it at all is settled under <b>What is on</b>.</p>
-    </section>
-
-    <!-- 3. template -->
-    <section>
-      <h2>Template</h2>
-      <p class="note" style="margin-top:0"><code>{{WORDS}}</code> and <code>{{FIELDS}}</code>
-        are substituted. The booklet builds the same string for <b>Copy prompt</b>.</p>
-      <textarea id="template" spellcheck="false"></textarea>
-      <div class="row" style="margin-top:10px">
-        <button class="go" id="savetpl">Test &amp; save</button>
-      </div>
-      <p class="note">Saving sends one real word through first and shows the reply.</p>
-      <p class="msg" id="tplmsg"></p>
-      <div class="out" id="tplout" hidden></div>
-    </section>
-
-    <!-- 4. limits -->
-    <section>
-      <h2>Limits</h2>
-      <div class="grid">
-        <div><label for="peruser">Per reader, per month</label><input id="peruser" type="number" min="0"></div>
-        <div><label for="perrun">Per run</label><input id="perrun" type="number" min="1"></div>
-        <div><label for="budget">Whole booklet, per month</label><input id="budget" type="number" min="0"></div>
-      </div>
-      <p class="note">Both are checked on every request.</p>
-    </section>
-
-    <!-- The foot of the page. It was headed "Enrichment" and held that job's test and
-         switch; both are in What is on now, and what is left is not enrichment but the one
-         press that keeps every box above. No heading, because a heading reading SAVE over a
-         button reading Save settings says the word twice. -->
-    <section>
-      <div class="row">
-        <button class="go" id="save">Save settings</button>
-        <button id="signout" style="margin-left:auto">Sign out</button>
-      </div>
-      <p class="note">Everything on this page, in one press. Turning a job on or off is not
-        a setting and does not wait for it.</p>
-      <p class="msg" id="savemsg"></p>
-    </section>
-
-    <!-- readers: who is spending the budget the dashboard at the top totals -->
-    <section>
-      <h2>Readers</h2>
-      <div class="row" style="margin-bottom:12px">
-        <button class="mini" id="rdr-refresh">Refresh</button>
-        <input id="rdrq" type="search" autocomplete="off" placeholder="Find a reader"
-               aria-label="Find a reader" style="flex:1; max-width:260px">
-        <!-- The count sits beside the search rather than under the table, because what it
-             answers changes as you type: how many there are, and how many you are looking
-             at. A total printed once would be wrong the moment the box had anything in it. -->
-        <span class="note" id="rdrcount" style="margin:0; margin-left:auto"></span>
-      </div>
-      <div class="tablewrap">
-        <table class="prov">
-          <thead>
-            <tr><th>Reader</th><th>Joined</th><th>Last seen</th>
-                <th>Words</th><th>This month</th></tr>
-          </thead>
-          <tbody id="rdrrows"></tbody>
-        </table>
-      </div>
-      <p class="note" id="rdrnote">Counts only. Nothing anybody wrote is read here — not a
-        word, not a definition. The booklet is theirs; the bill is yours.</p>
-    </section>
-
-    <!-- error log: last, so status and controls stay on top -->
-    <section>
-      <h2>Error log</h2>
-      <div class="row" style="margin-bottom:12px">
-        <button class="mini" id="err-all">All</button>
-        <button class="mini" id="err-enrich">Enrichment</button>
-        <button class="mini" id="err-voice">Voice</button>
-        <button class="mini" id="err-refresh" style="margin-left:auto">Refresh</button>
-      </div>
-      <div class="tablewrap" id="errwrap">
-        <table class="prov">
-          <thead>
-            <tr><th>Time</th><th>Source</th><th>Message</th></tr>
-          </thead>
-          <tbody id="errrows"></tbody>
-        </table>
-      </div>
-      <p class="note" id="errnote">Last 50 failures, newest first. Successes are not listed.</p>
-    </section>
+    </div>
   </div>
 </div>
 
@@ -849,156 +814,165 @@ $('signout').addEventListener('click', async ()=>{ await sb.auth.signOut(); loca
 $('signout2').addEventListener('click', async ()=>{ await sb.auth.signOut(); location.reload(); });
 
 /* ---------- painting ---------- */
-function stat(n, l, cls){
-  return `<div class="stat ${cls||''}"><div class="n">${n}</div><div class="l">${l}</div></div>`;
-}
 
-/* Which provider holds a job is a row per job now rather than a column on the config.
-   Everything that used to read c.provider_id or c.enabled reads one of these two. How the
+/* Which provider holds a job is a row per job rather than a column on the config. How the
    voice *sounds* is still on the config, and still read from there. */
 function capOf(d, job){ return (d.capabilities||[]).find(x=>x.job===job) || {job:job}; }
+const provById = id => (STATE.providers||[]).find(p=>p.id===id) || null;
+const hasKey = p => !!p && ((STATE.keys||[]).some(k=>k.provider_id===p.id) || isLocal(p.endpoint));
 
-/* A job's row in What is on. Both rows are drawn by the same four lines, because the two
-   halves of the gateway are the same question asked about different material and the moment
-   they are drawn by different code they start answering it differently. `on` is read from
-   two different places — the capability row for the words, app_config for the voice — which
-   is deliberate and explained at /admin/capability; the row does not care which. */
-function paintJob(key, {on, by, note, missing}){
-  const chip = $(key + 'state');
-  chip.textContent = on ? 'On' : 'Off';
-  chip.className = 'state ' + (on ? 'on' : 'off');
-  $(key + 'by').innerHTML = by;
-  /* The note is the row's own status line. Everything a press on this row produces is
-     written here rather than into the page's shared line, so two jobs reporting at once
-     cannot overwrite each other. */
+/* A typed box is painted only while nobody has typed in it. The fault: every press that
+   repainted the page — a switch, the manner, a provider saved — wrote the saved values back
+   over every box, so a limit, the voice's instructions or the template typed and not yet saved
+   went back to what it was, with nothing said. `kept` is what was last painted; a box whose
+   value differs from it has been typed in, and keeps what was typed. */
+function fill(id, v){
+  const e = $(id), now = v == null ? '' : String(v);
+  if(e.dataset.kept === undefined || e.value === e.dataset.kept) e.value = now;
+  e.dataset.kept = now;
+}
+const typedIn = id => { const e = $(id); return e.dataset.kept !== undefined && e.value !== e.dataset.kept; };
+
+/* A job's state, its switch and its own line. `on` is read from two different places — the
+   capability row for the words, app_config for the others — which the row does not care
+   about. On and still needing something is Stopped, not On: readers are not getting it. */
+function paintJob(key, {on, note, missing}){
+  const chip = $(key + 'state'), stop = on && missing;
+  chip.textContent = stop ? 'Stopped' : on ? 'On' : 'Off';
+  chip.className = 'state ' + (stop ? 'stop' : on ? 'on' : 'off');
+  $(key + 'toggle').querySelectorAll('[data-on]').forEach(b=>{
+    const me = (b.dataset.on === '1') === !!on;
+    b.setAttribute('aria-checked', me); b.tabIndex = me ? 0 : -1; b.classList.toggle('on', me && on && !missing);
+  });
   $(key + 'note').textContent = note;
   $(key + 'note').className = 'note' + (missing ? ' warn' : '');
-  $(key + 'toggle').textContent = on ? 'Disable' : 'Enable';
 }
 
-/* `who` and `what` differ per job; the shape does not. An unheld job says so in the same
-   place the held one names its provider, rather than leaving the line blank. */
-function jobBy(prov, model, verb, nobody){
-  if(!prov) return '<span style="color:var(--dimmer)">' + nobody + '</span>';
-  return verb + ' <b>' + esc(prov.name) + '</b>'
-       + (model ? ' · <span class="mono">' + esc(model) + '</span>' : '');
-}
+const fmtNum = n => Number(n||0).toLocaleString('en');
+const fmtDay = iso => { const d = new Date(iso); return isNaN(d) ? String(iso||'') : d.toLocaleDateString('en-GB', {day:'numeric', month:'long'}); };
+let TMISS = [];   /* what the words still need, as last painted */
 
 function paint(d){
   STATE = d;
   const c = d.config, u = d.usage;
-  const tcap = capOf(d,'translate'), scap = capOf(d,'speech');
+  const tcap = capOf(d,'translate');
 
   const pct = u.budget ? Math.min(100, Math.round(u.words / u.budget * 100)) : 0;
-  $('stats').innerHTML =
-      stat(u.words, 'words enriched')
-    + stat(u.runs, 'runs')
-    + stat(u.failed, 'failed', u.failed ? 'bad' : '')
-    + stat(u.readers, 'readers')
-    + stat(pct+'%', 'of ceiling', pct>90?'bad':pct>70?'warn':'good');
+  $('used').innerHTML = '<b>' + fmtNum(u.words) + '</b> of ' + fmtNum(u.budget) + ' words this month';
   const bar = $('budgetbar');
   bar.className = 'bar'+(pct>90?' bad':pct>70?' warn':'');
   bar.firstElementChild.style.width = pct+'%';
-  $('budgetnote').textContent = `${u.words} of ${u.budget} this month. Resets ${u.resets}.`;
+  $('budgetnote').textContent = 'Starts again on ' + fmtDay(u.resets) + '. '
+    + fmtNum(u.runs) + (u.runs === 1 ? ' list' : ' lists') + ' written'
+    + (u.failed ? ', ' + fmtNum(u.failed) + ' of them failed' : '') + '.';
 
-  const prov = (d.providers||[]).find(p=>p.id===tcap.provider_id) || null;
+  const prov = provById(tcap.provider_id);
   paintProviders(d);
 
-  /* What is still missing, named before anything is pressed. A button that can only fail
-     should say so on its face rather than waiting to be clicked and answering with a status
-     code. This used to hide in the Send one word button's tooltip; it is on the row now. */
-  const tmiss = [];
-  if(!prov) tmiss.push('a provider holding the words');
+  /* What is still missing, named before anything is pressed: a button that can only fail
+     says so on its face rather than waiting to be clicked. */
+  const tmiss = TMISS = [];
+  if(!prov) tmiss.push('a provider to write them');
   else{
-    if(!(d.keys||[]).some(k=>k.provider_id===prov.id) && !isLocal(prov.endpoint))
-      tmiss.push('a key');
+    if(!hasKey(prov)) tmiss.push('a key for ' + prov.name);
     if(!prov.model) tmiss.push('a model');
   }
-  if(!c.template || !c.template.trim()) tmiss.push('a template');
+  if(!c.template || !c.template.trim()) tmiss.push('instructions');
 
   paintJob('text', {
     on: !!tcap.enabled,
-    by: jobBy(prov, prov && prov.model, 'Written by', 'No provider holds the words.'),
     missing: tmiss.length > 0,
-    note: tmiss.length ? 'Still needed: ' + tmiss.join(', ')
+    note: tmiss.length ? 'Still needed: ' + tmiss.join(', ') + '.'
       : tcap.enabled
-        ? (tcap.tested_at ? 'Last tested ' + new Date(tcap.tested_at).toLocaleString()
-                          : 'On, but never tested.')
-        : (tcap.tested_at ? 'Off — readers copy the prompt and paste the reply back.'
-                          : 'Off, and never tested — send one word, then Enable.'),
+        ? (tcap.tested_at ? 'Readers press Enrich and the words are written for them. Last tried ' + new Date(tcap.tested_at).toLocaleString() + '.'
+                          : 'On, but never tried.')
+        : (tcap.tested_at ? 'Off — readers copy the instructions and paste the reply back.'
+                          : 'Off, and never tried — send one word, then turn it on.'),
   });
   $('texttest').disabled = tmiss.length > 0;
 
   /* left blank on purpose when unset: newer models refuse a request that carries a
      temperature at all, so "no value" has to survive a round trip through this form */
-  $('temp').value     = (c.temperature ?? '') === '' ? '' : c.temperature;
-  $('tokens').value   = c.max_tokens ?? 4000;
-  $('batch').value    = c.batch_size ?? 20;
-  $('peruser').value  = c.monthly_per_user;
-  $('perrun').value   = c.max_per_run;
-  $('budget').value   = c.app_budget;
-  $('template').value = c.template || '';
+  fill('temp', (c.temperature ?? '') === '' ? '' : c.temperature);
+  fill('tokens', c.max_tokens ?? 4000);
+  fill('batch', c.batch_size ?? 20);
+  fill('peruser', c.monthly_per_user);
+  fill('perrun', c.max_per_run);
+  fill('budget', c.app_budget);
+  fill('template', c.template || '');
   paintVoice(c);
-  /* Painted with nothing, on purpose: READERS is still null, so the table says to press
-     Refresh rather than sitting blank. An empty table with no explanation reads like a
-     list of nobody. Calling it with no argument keeps whatever has already been loaded. */
+  /* Painted with nothing, on purpose: READERS is still null until the row is opened. */
   paintReaders();
+  paintRows(); paintTpl();
 }
 
 /* ---------- the providers table ----------
-   A provider is a row now, not the single set of boxes it used to be. The reason is the key:
+   A provider is a row, not the single set of boxes it used to be. The reason is the key:
    editing one provider into another left the secret attached to a row id that never changed,
    so a key issued for one endpoint quietly became the key for the next one. Identity per
-   provider is what makes switching safe, and it is what lets Delete and Forget key exist. */
-function provKey(p, hasKey, local){
-  return '<td>'+(hasKey
-      ? '<span class="keyset">•••• '+esc(p.key_last4||'????')+'</span>'
-      : '<span class="keynone">'+(local?'none needed':'none set')+'</span>')+'</td>'
-    + '<td class="acts"><button class="mini" data-edit="'+p.id+'">Edit</button> '
-    + '<button class="mini danger" data-del="'+p.id+'">Delete</button></td>';
+   provider is what makes switching safe, and it is what lets Delete and Forget key exist.
+
+   It had a Text and a Voice dot on every row, which chose who does each job. That choice is
+   made in the job's own row now, under Who does it, beside what it changes; here each provider
+   says instead what it is used by, worked out from the same steps those rows draw. */
+/* What a face provider does, said in words: it has no model to name, and "the face" set in the
+   model's code type read like a model called that. */
+const ARROW = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4"/></svg>';
+const FACE_ROLE = {simli:'The face, in video calls', anam:'The whole video call', tavus:'The whole video call'};
+function usedBy(p){
+  return FEATURES.filter(f=> steps(f.id).some(s=> s.prov && s.prov.id === p.id)).map(f=>f.name);
 }
+/* The address is said only when it is not the company's own — a model on this computer, or one
+   typed in. Under every name it repeated what the name already said. */
+const ownAddress = p => !isLocal(p.endpoint)
+  && Object.values(PRESETS).some(x=> x.endpoint === String(p.endpoint||'').trim());
+
+/* December 2026 (option A of three mocked): the same table with only what differs in it. The
+   Key column went because it said "•••• AAAA" in every row while the line above said each had
+   its key; a key is now said only when there is something to say, in the provider's cell, and
+   its last four are in its form. Providers in use come first and the rest under one heading,
+   rather than "Not used now" written in each of their rows. What it cost: the last four of
+   every key at a glance. */
 function paintProviders(d){
-  const tcap = capOf(d,'translate'), scap = capOf(d,'speech');
-  const rows = (d.providers||[]).map(p=>{
-    const hasKey = (d.keys||[]).some(k=>k.provider_id===p.id);
-    const isText  = tcap.provider_id === p.id;
-    const isVoice = scap.provider_id === p.id;
-    const inUse   = isText || isVoice;
-    const local  = isLocal(p.endpoint);
-    /* the voice can be its to hold and the words cannot, so it is offered the one dot */
-    const eleven = p.adapter === 'elevenlabs';
-    /* neither job is its to hold, so it is offered neither dot */
-    const face   = {simli:['Simli', 'Face', 'for video calls'], anam:['Anam', 'Call', 'face, voice and listening'],
-                    tavus:['Tavus', 'Call', 'face, voice and listening']}[p.adapter];
-    if(face) return '<tr class="using"><td class="job"></td><td class="job"></td>'
-      + '<td><div class="pname">'+esc(p.name||face[0])+'</div><div class="pend">'+esc(p.endpoint||'')+'</div></td>'
-      + '<td><div class="mdl"><span class="lbl">'+face[1]+'</span><span class="live">'+face[2]+'</span></div></td>'
-      + provKey(p, hasKey, local) + '</tr>';
-    return '<tr'+(inUse?' class="using"':'')+'>'
-      /* A provider with no voice model cannot be given the voice, so the dot is not offered
-         rather than offered and refused — the function turns the choice down anyway, and a
-         control that exists only to produce an error message is worse than none. */
-      + (eleven ? '<td class="job"></td>' : '<td class="job"><input class="radio" type="radio" name="use" data-use="'+p.id+'"'
-        + (isText?' checked':'') + ' aria-label="Use '+esc(p.name||'provider')+' for the words"></td>')
-      + '<td class="job">' + (p.voice_model
-          ? '<input class="radio" type="radio" name="voice" data-voice="'+p.id+'"'
-            + (isVoice?' checked':'') + ' aria-label="Use '+esc(p.name||'provider')+' for the voice">'
-          : '<input class="radio" type="radio" name="voice" disabled'
-            + ' title="this provider has no voice model set"'
-            + ' aria-label="'+esc(p.name||'provider')+' has no voice model">') + '</td>'
-      + '<td><div class="pname">'+esc(p.name||'provider')
-        + (eleven ? '' : ' <span class="shape">'+esc(p.adapter||'openai')+'</span>')+'</div>'
-        + '<div class="pend">'+esc(p.endpoint||'')+'</div></td>'
-      + '<td>' + (eleven ? '' : '<div class="mdl"><span class="lbl">Text</span><span class="'
-        + (isText?'live':'idle')+'">'+esc(p.model||'—')+'</span></div>')
-        + '<div class="mdl"><span class="lbl">Voice</span>'
-        + (p.voice_model ? '<span class="'+(isVoice?'live':'idle')+'">'+esc(p.voice_model)+'</span>'
-                         : '<span class="none">none</span>')+'</div></td>'
-      + provKey(p, hasKey, local) + '</tr>';
-  });
-  $('provrows').innerHTML = rows.join('') ||
-    '<tr><td colspan="6" style="color:var(--dim); font-size:12.5px">'
-    + 'No providers yet. Add one to begin.</td></tr>';
+  /* The form lives in its row while that provider is being edited, so it is parked before
+     the rows are redrawn, or redrawing would take it with them. */
+  const ed = $('editor'); $('edhome').append(ed);
+  const mdl = (l, m) => '<div class="mdl"><span class="lbl">' + l + '</span><span class="live">' + esc(m) + '</span></div>';
+  const row = p => {
+    const local = isLocal(p.endpoint), u = usedBy(p);
+    const model = FACE_ROLE[p.adapter] ? '<span class="role">' + FACE_ROLE[p.adapter] + '</span>'
+      : [p.adapter !== 'elevenlabs' && p.model && mdl('Words', p.model), p.voice_model && mdl('Voice', p.voice_model)]
+        .filter(Boolean).join('') || '<span class="role">No model yet</span>';
+    const key = local ? '<span class="kn">No key needed: it runs on this computer</span>'
+      : !hasKey(p) ? '<span class="kn bad">No key: add it</span>' : '';
+    return '<tr data-id="' + p.id + '" class="rowbtn' + (u.length ? '' : ' idle') + '">'
+      + '<td><div class="pname">' + esc(p.name || 'provider') + '</div>'
+      + (ownAddress(p) ? '' : '<div class="pend">' + esc(p.endpoint || '') + '</div>') + key + '</td>'
+      + '<td>' + model + '</td>'
+      + '<td class="use">' + (u.length ? '<span class="lbl2">Used by </span>' + u.join(', ') : '') + '</td>'
+      /* The arrow the rows above use, not a column of six buttons saying Edit. It is still a
+         button: a table row cannot be reached by Tab, so without it the form had no way in
+         from the keyboard, and nothing on a phone would say the row opens. Its name says what
+         a sighted reader gets from the row: whose form, and whether a key is what it needs. */
+      + '<td class="acts"><button class="arrow" data-edit="' + p.id + '" aria-expanded="' + (EDITING === p.id) + '" aria-label="'
+      + (hasKey(p) ? 'Edit ' : 'Add a key for ') + esc(p.name || 'provider') + '">' + ARROW + '</button></td>'
+      + '</tr>';
+  };
+  const ps = d.providers||[], used = ps.filter(p=>usedBy(p).length), idle = ps.filter(p=>!usedBy(p).length);
+  $('provrows').innerHTML = !ps.length
+    ? '<tr><td colspan="4" style="color:var(--dim); font-size:12.5px">No providers yet. Add one to begin.</td></tr>'
+    : used.map(row).join('') + (idle.length ? '<tr class="grp"><td colspan="4">Not used now</td></tr>' + idle.map(row).join('') : '');
+  placeEditor();
+}
+/* Under the row being edited, or under the table for a new one. */
+function placeEditor(){
+  const ed = $('editor'), tr = typeof EDITING === 'number' && $('provrows').querySelector('tr[data-id="' + EDITING + '"]');
+  /* the row the form last sat in goes with it, or Cancel left an empty block behind */
+  $('edhome').append(ed); $('provrows').querySelectorAll('tr.edrow').forEach(x=>x.remove());
+  $('provrows').querySelectorAll('[data-edit]').forEach(b=> b.setAttribute('aria-expanded', Number(b.dataset.edit) === EDITING));
+  if(!tr) return;
+  const er = document.createElement('tr'); er.className = 'edrow';
+  er.innerHTML = '<td colspan="' + tr.children.length + '"></td>'; er.firstChild.append(ed); tr.after(er);
 }
 
 /* Which preset a saved provider came from is not stored, and does not need to be: the
@@ -1269,7 +1243,10 @@ function openEditor(prov){
   syncFetchButton();
   syncFaceBox();
   syncDevBox();
+  $('forgetkey').hidden = $('delprov').hidden = !prov;
+  $('delsure').hidden = true; $('edacts').hidden = false;
   $('editor').hidden = false;
+  openRow('provs'); placeEditor();
   $('endpoint').focus();
 }
 
@@ -1289,64 +1266,64 @@ async function working(btn, word, job){
 /* The form is tall on a phone and closes when it has saved, which leaves the line above the screen. */
 function sayProv(text, kind){ say('provmsg', text, kind); if(text) $('provmsg').scrollIntoView({block:'nearest'}); }
 
-function shutEditor(){ EDITING = null; $('editor').hidden = true; $('apikey').value = ''; }
+function shutEditor(){ EDITING = null; $('editor').hidden = true; $('apikey').value = ''; placeEditor(); }
 
-$('provrows').addEventListener('click', async e=>{
-  const t = e.target.closest('button, input'); if(!t) return;
-  const byId = id => (STATE.providers||[]).find(p=>p.id===Number(id));
+$('provrows').addEventListener('click', e=>{
+  /* the whole row opens its form, not only the button; the button stays, for the keyboard
+     and as the sign that the row does anything */
+  const t = e.target.closest('[data-edit]') || e.target.closest('tr.rowbtn');
+  if(!t) return;
+  const id = Number(t.dataset.edit || t.dataset.id);
+  if(EDITING === id) return shutEditor();
+  openEditor(provById(id));
+});
 
-  if(t.dataset.edit) return openEditor(byId(t.dataset.edit));
+/* Who does a job, chosen in that job's row. Moving a job to another provider clears its tick
+   and switches it off, server-side: the old test proved the old provider answered, and
+   carrying that across would be a claim nobody made. The row says so rather than letting it
+   be noticed later. */
+async function choose(job, id, note){
+  const name = (provById(id)||{}).name || 'that provider';
+  say(note, 'Choosing…');
+  try{
+    await api('/admin/capability', {method:'POST', body: JSON.stringify({job, provider_id:id})});
+    await refresh();
+    say(note, (job==='speech' ? 'The cards are read by ' : 'The words are written by ') + name + ' now.'
+      + (job==='speech' && !STATE.config.tts_tested_at ? ' Try it, then turn it on.'
+        : job==='translate' && !capOf(STATE,'translate').tested_at ? ' Send one word, then turn it on.' : ''), 'ok');
+  }catch(err){ await refresh().catch(()=>{}); say(note, 'Could not change that — '+err.message, 'bad'); }
+}
 
-  /* One field, chosen deliberately, with nothing else on the page waiting to be saved
-     alongside it — so it is written on the click, the way Enable and Disable already are. */
-  /* Moving a job to another provider clears its tick and switches it off, server-side:
-     the old test proved the old provider answered, and carrying that across would be a
-     claim nobody made. The console says so rather than letting it be noticed later. */
-  const job = t.dataset.use ? 'translate' : t.dataset.voice ? 'speech' : null;
-  if(job){
-    const id = Number(t.dataset.use || t.dataset.voice);
-    const name = (byId(id)||{}).name || 'that provider';
-    say('msg','Choosing…');
-    try{
-      await api('/admin/capability', {method:'POST', body: JSON.stringify({job, provider_id:id})});
-      await refresh();
-      say('msg', (job==='speech' ? 'The voice now uses ' : 'The words now use ') + name + '.'
-        + (job==='speech' && !STATE.config.tts_tested_at ? ' Test it, then enable it.' : ''), 'ok');
-    }catch(err){ await refresh(); say('msg','Could not change that — '+err.message,'bad'); }
-    return;
-  }
-
-  if(t.dataset.del){
-    const id = Number(t.dataset.del), prov = byId(id) || {};
-    const held = job => capOf(STATE, job).provider_id === id, inUse = held('translate');
-    const tests = testsProv(voiceProv());
-    if(!confirm('Delete ' + (prov.name || 'this provider')
-              + '? Its API key is deleted with it and cannot be recovered.'
-              + (inUse ? '\n\nIt is the one in use, so enrichment will be switched off '
-                       + 'until you choose another.' : '')
-              /* Said as "enrichment" for whichever job it held, so deleting the voice's provider
-                 announced the end of something that was going on as before. */
-              + (held('speech') ? '\n\nIt reads the cards, so readers will hear their device voices '
-                       + 'until you choose another.' : '')
-              + (STATE.config.aloud_enabled && tests && tests.id === id ? '\n\nIt runs the spoken tests, so they will stop.' : '')
-              + (videoUses(prov.adapter) ? '\n\nVideo calls will be switched off.' : ''))) return;
-    say('msg','Deleting…');
-    try{
+/* What deleting this provider would stop, worked out from the rows' own steps rather than
+   kept as a second list beside them. Said in the form, beside the button, not in a browser
+   dialog. */
+$('delprov').addEventListener('click', ()=>{
+  const p = provById(EDITING); if(!p) return;
+  const u = usedBy(p).filter(n=> FEATURES.find(f=>f.name===n).on());
+  $('delsure').querySelector('p').textContent = (u.length ? andList(u) + (u.length > 1 ? ' stop' : ' stops') + ' until another provider does '
+      + (u.length > 1 ? 'them' : 'it') + '. ' : 'Nothing that is on uses ' + p.name + '. ')
+    + 'Its key is deleted with it and cannot be recovered.';
+  $('delyes').textContent = 'Delete ' + (p.name || 'it');
+  $('delsure').hidden = false; $('edacts').hidden = true; $('delno').focus();
+});
+$('delno').addEventListener('click', ()=>{ $('delsure').hidden = true; $('edacts').hidden = false; $('delprov').focus(); });
+$('delyes').addEventListener('click', async ()=>{
+  const id = EDITING, name = (provById(id)||{}).name || 'It';
+  try{
+    await working($('delyes'), 'Deleting…', async ()=>{
       await api('/admin/provider/delete', {method:'POST', body: JSON.stringify({id})});
       if(EDITING === id) shutEditor();
       await refresh();
-      say('msg', inUse ? 'Deleted. Nothing is selected, so enrichment is off.'
-                       : 'Deleted, key and all.', inUse ? 'warn' : 'ok');
-    }catch(err){
-      say('msg', err.status === 404
-        ? 'Needs the new function deployed: supabase functions deploy enrich'
-        : 'Could not delete that — '+err.message, 'bad');
-    }
+    });
+    sayProv(name + ' is deleted, key and all.', 'ok');
+  }catch(err){
+    sayProv(err.status === 404 ? 'Needs the new function deployed: supabase functions deploy enrich'
+      : 'Could not delete that — '+err.message, 'bad');
   }
 });
 
-$('addprov').addEventListener('click', ()=>{ openEditor(null); say('msg',''); });
-$('cancelprov').addEventListener('click', ()=>{ shutEditor(); say('msg',''); say('provmsg',''); });
+$('addprov').addEventListener('click', ()=>{ openEditor(null); });
+$('cancelprov').addEventListener('click', ()=>{ shutEditor(); say('provmsg',''); });
 
 $('saveprov').addEventListener('click', async ()=>{
   const prov = {
@@ -1445,66 +1422,53 @@ function testsProv(held){
   return (STATE.providers||[]).find(p=>p.id === STATE.tests_provider_id) || null;
 }
 
+let VMISS = [];   /* what the voice still needs, as last painted */
 function paintVoice(c){
   const sel = $('ttsvoice');
-  if(!sel.options.length){
-    TTS_VOICES.forEach(v=>{
-      const o = document.createElement('option');
-      o.value = v; o.textContent = v[0].toUpperCase() + v.slice(1);
-      sel.appendChild(o);
-    });
-  }
+  if(!sel.options.length) sel.innerHTML = TTS_VOICES.map(v=>'<option value="'+v+'">'+voiceName(v)+'</option>').join('');
   sel.value = TTS_VOICES.includes(c.tts_voice) ? c.tts_voice : 'cedar';
-  $('ttsinstructions').value = c.tts_instructions || '';
+  fill('ttsinstructions', c.tts_instructions || '');
   syncTtsCount();
 
   /* The settings stay editable while the voice is off. They used to grey out with it, which
      made setting it up a loop: you could not choose a voice until it was on, and turning it
      on before it had answered once is exactly what the test is for. */
   const prov = voiceProv();
-  const missing = [];
-  if(!prov) missing.push('a provider holding the voice');
+  const missing = VMISS = [];
+  if(!prov) missing.push('a provider to read them');
   else{
-    if(!prov.voice_model) missing.push('a voice model on it');
-    if(!(STATE.keys||[]).some(k=>k.provider_id===prov.id) && !isLocal(prov.endpoint))
-      missing.push('a key');
+    if(!prov.voice_model) missing.push('a voice model on ' + prov.name);
+    if(!hasKey(prov)) missing.push('a key for ' + prov.name);
   }
-  /* Testable whether or not it is on — that is how a voice earns its mark, the same way
-     Send one word works on a text job that has never been enabled. */
-  $('ttstest').disabled = missing.length > 0;
-  /* Nothing to test with means nothing to type into: the panel shuts rather than sitting
-     open above a Say it that can only fail. Say it is disabled as well as hidden, because
-     a panel that was already open when the provider was deleted would otherwise still hold
-     a live button for the half-second before the repaint lands. */
+  /* Testable whether or not it is on — that is how a voice earns its mark. */
   $('ttssay').disabled = missing.length > 0;
-  if(missing.length) showTester(false);
 
-  /* Two companies, two voices: the cards' is one of ElevenLabs', and the select that was the
-     only one goes on choosing OpenAI's, which the tests are said in. The instructions are
-     OpenAI's to follow and no other's. */
+  /* Two companies, two voices: the cards' is one of ElevenLabs', and OpenAI's list goes on
+     choosing the voice the tests are said in — so it moves to the tests' own row, under Says
+     the question, while ElevenLabs reads the cards. The instructions are OpenAI's to follow
+     and no other's. */
   const eleven = elevenReads(), tests = testsProv(prov), ev = $('elevenvoice');
   if(!ev.options.length) ev.innerHTML = ELEVEN_VOICES.map(([v, t])=>'<option value="'+v+'">'+v+' — '+t+'</option>').join('');
   ev.value = ELEVEN_VOICES.some(v=>v[0] === c.eleven_voice) ? c.eleven_voice : 'Bella';
   $('elevenbox').hidden = !eleven;
-  $('ttsvoicel').textContent = eleven ? 'Voice for spoken tests' : 'Default voice';
-  $('voicehow').hidden = $('ttshow').hidden = eleven;
-  $('alsotests').textContent = eleven && tests && c.aloud_enabled ? ' ' + tests.name + ' also runs the spoken tests.' : '';
+  $('ttsvoicel').textContent = eleven ? 'Voice for spoken tests' : 'First voice';
+  $('voicehow').hidden = eleven;
+  $('alsotests').textContent = ' ' + (tests ? tests.name : 'OpenAI') + ' says the spoken tests whichever reads them, because they need an answer written down.';
 
   paintAloud(c, tests, prov, missing);
   paintVideo(c, tests);
 
   paintJob('tts', {
     on: !!c.tts_enabled,
-    by: jobBy(prov, prov && prov.voice_model, 'Spoken by', 'No provider holds the voice.'),
     missing: missing.length > 0,
-    note: missing.length ? 'Still needed: ' + missing.join(', ')
+    note: missing.length ? 'Still needed: ' + missing.join(', ') + '.'
       : !c.tts_enabled
         ? (c.tts_tested_at
-          ? 'Off — readers hear their device voices.'
-          : 'Off, and never tested — send the test word, then Enable.')
+          ? 'Off — cards are still read aloud, in the device’s own voice.'
+          : 'Off, and never tried — say the word below, then turn it on.')
         : (c.tts_tested_at
-          ? 'Last tested ' + new Date(c.tts_tested_at).toLocaleString()
-          : 'On, but never tested — send the test word before relying on it.'),
+          ? 'Cards are read in a natural voice. Last tried ' + new Date(c.tts_tested_at).toLocaleString() + '.'
+          : 'On, but never tried — say the word below before relying on it.'),
   });
 }
 
@@ -1534,43 +1498,50 @@ function paintAloud(c, prov, held, voiceMissing){
   const on = c.aloud_enabled === true;
   paintJob('aloud', {
     on,
-    by: jobBy(prov, prov && prov.voice_model, 'Asked by', 'No provider holds the voice.'),
     missing: m.length > 0,
-    note: m.length ? 'Still needed: ' + m.join(', ')
-      : on ? 'Readers can take a spoken test from Study.'
-        + (prov !== held ? ' ' + prov.name + ' still runs it, because it also writes down the answers.' : '')
-      : 'Off — Study does not offer a spoken test.',
+    note: m.length ? 'Still needed: ' + m.join(', ') + '.'
+      : on ? 'Readers can take one from Study.'
+      : 'Off — Study does not offer one.',
   });
-  $('aloudmanner').value = c.aloud_manner || 'warm';
+  const manner = c.aloud_manner || 'warm';
+  $('aloudmanner').querySelectorAll('[data-manner]').forEach(b=>{
+    const me = b.dataset.manner === manner; b.setAttribute('aria-checked', me); b.tabIndex = me ? 0 : -1; });
 }
-/* Saved as it is chosen, like the dots in the providers table: one field, nothing beside it
-   waiting to be saved. The video call has the same manner, because it is the same test. */
-$('aloudmanner').addEventListener('change', async e=>{
-  const sel = e.target, manner = sel.value, name = sel.selectedOptions[0].textContent;
-  sel.disabled = true;
+/* Saved as it is chosen: one field, nothing beside it waiting to be saved. The video call has
+   the same manner, because it is the same test. */
+$('aloudmanner').addEventListener('click', async e=>{
+  const b = e.target.closest('[data-manner]');
+  if(!b || b.getAttribute('aria-checked') === 'true') return;
+  const g = $('aloudmanner'), name = b.textContent;
+  g.querySelectorAll('button').forEach(x=> x.disabled = true);
   try{
-    await api('/admin/config', {method:'POST', body: JSON.stringify({config:{aloud_manner: manner}})});
+    await api('/admin/config', {method:'POST', body: JSON.stringify({config:{aloud_manner: b.dataset.manner}})});
     await refresh();
-    say('aloudnote', name + ' from the next test.', 'ok');
+    say('mannernote', name + ', from the next test. The video call has the same manner.', 'ok');
   }catch(err){
     await refresh().catch(()=>{});
-    say('aloudnote', 'Could not change that — '+err.message, 'bad');
-  }finally{ sel.disabled = false; }
+    say('mannernote', 'Could not change that — '+err.message, 'bad');
+  }finally{
+    g.querySelectorAll('button').forEach(x=> x.disabled = false);
+    const now = g.querySelector('[aria-checked="true"]'); if(now) now.focus({preventScroll:true});
+  }
 });
-$('aloudtoggle').addEventListener('click', async ()=>{
-  const c = (STATE && STATE.config) || {};
-  const want = c.aloud_enabled !== true;
-  const m = aloudNeeds;
-  if(want && m.length) return say('aloudnote', 'Still needed first: ' + m.join(', ') + '.', 'warn');
-  const btn = $('aloudtoggle'), label = btn.textContent;
-  btn.disabled = true; btn.textContent = want ? 'Enabling…' : 'Disabling…';
+/* The three switches are a pair of answers, Off and On, rather than a button naming what
+   pressing it would do: the switch shows what it is set to at rest. */
+function onSwitch(key, act){
+  $(key + 'toggle').addEventListener('click', e=>{
+    const b = e.target.closest('[data-on]');
+    if(!b || b.getAttribute('aria-checked') === 'true') return;
+    act(b.dataset.on === '1');
+  });
+}
+onSwitch('aloud', async want=>{
+  if(want && aloudNeeds.length) return say('aloudnote', 'Still needed first: ' + aloudNeeds.join(', ') + '.', 'warn');
+  say('aloudnote', want ? 'Turning it on…' : 'Turning it off…');
   try{
     await api('/admin/config', {method:'POST', body: JSON.stringify({config:{aloud_enabled: want}})});
     await refresh();
-  }catch(e){
-    say('aloudnote','Could not change that — '+e.message,'bad');
-    btn.textContent = label;
-  }finally{ btn.disabled = false; }
+  }catch(e){ say('aloudnote','Could not change that — '+e.message,'bad'); }
 });
 
 /* ---------- the video call ----------
@@ -1642,10 +1613,9 @@ function paintVideo(c, prov){
     if(c.aloud_enabled !== true || aloudNeeds.length) m.push('spoken tests on and working');
     else if(by === 'booklet' && !/realtime/i.test(prov && prov.voice_model || '')) m.push('a Realtime voice model, which is what moves the face');
   }
-  const by = wayNow(), m = videoNeeds[by], who = c.video_for || 'off', on = who !== 'off' && !m.length, k = videoKept();
-  $('videostate').textContent = on ? 'On' : 'Off';
-  $('videostate').className = 'state ' + (on ? 'on' : 'off');
-  $('videoby').innerHTML = `Asked by <b>${esc(k.face)}</b>${k.voice ? ' · ' + voiceName(k.voice) : ''} · on <b>${WAYS[by].name}</b>`;
+  const by = wayNow(), m = videoNeeds[by], who = c.video_for || 'off', on = who !== 'off' && !m.length;
+  $('videostate').textContent = on ? (who === 'me' ? 'Only me' : 'Everyone') : who !== 'off' ? 'Stopped' : 'Off';
+  $('videostate').className = 'state ' + (on ? 'on' : who !== 'off' ? 'stop' : 'off');
   say('videonote', m.length ? (who !== 'off' ? 'Nobody can call now. ' : '') + 'Still needed: ' + m.join(', ')
     : who === 'all' ? 'Every reader can make a video call from Study. There is no limit on minutes yet.'
     : who === 'me' ? 'Only you see it in Study. ' + (onlyMe(by) ? 'Everyone waits for a limit on minutes.' : 'Readers do not.')
@@ -1656,7 +1626,7 @@ function paintVideo(c, prov){
     b.setAttribute('aria-checked', me); b.tabIndex = me ? 0 : -1; b.classList.toggle('on', me && on);
     b.disabled = !me && (m.length > 0 && b.dataset.for !== 'off' || onlyMe(by) && b.dataset.for === 'all');
   });
-  if(!videoPick || $('videopanel').hidden) videoPick = k;
+  if(!videoPick || $('videopanel').hidden) videoPick = videoKept();
   paintVideoPick();
 }
 function paintVideoPick(){
@@ -1664,6 +1634,7 @@ function paintVideoPick(){
   const busy = !!videoCall, other = by !== wayNow(), needs = videoNeeds[by] || [], tested = videoTested(by);
   $('videoruns').querySelectorAll('[data-by]').forEach(b=>{ const on = b.dataset.by === by; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
   $('videorunnote').textContent = W.about;
+  doers('videodoers', videoSteps(by));
   if(videoDrawn !== by){
     videoDrawn = by;
     $('videofaces').innerHTML = W.faces.map(f=>`<button role="radio" data-face="${f.name}"><img src="${f.pic}" alt="" referrerpolicy="no-referrer"><span>${f.name}</span></button>`).join('');
@@ -1699,15 +1670,9 @@ function videoHangUp(){
   if(me && me.call) me.call.hangUp();
   $('videopic').classList.remove('live'); $('videosays').hidden = true;
 }
-function showVideo(open){
-  if(!open){ videoHangUp(); videoPick = videoKept(); }
-  $('videopanel').hidden = !open;
-  $('videoset').setAttribute('aria-expanded', open);
-  $('videoset').textContent = open ? 'Hide set-up' : 'Set up';
-  paintVideoPick();
-}
-$('videoset').addEventListener('click', ()=> showVideo($('videopanel').hidden));
-$('videoclose').addEventListener('click', ()=> showVideo(false));
+/* Closing the row is what Close was: a call under way ends, and what was looked at and not
+   kept is forgotten. */
+function videoShut(){ videoHangUp(); videoPick = videoKept(); paintVideoPick(); }
 addEventListener('pagehide', videoHangUp);
 
 /* One call, the whole path a reader's goes down, but for their microphone. It is marked as having
@@ -1798,7 +1763,7 @@ $('videokeep').addEventListener('click', async ()=>{
 $('videofor').addEventListener('click', async e=>{
   const b = e.target.closest('[data-for]'), c = STATE.config;
   if(!b || b.dataset.for === (c.video_for || 'off')) return;
-  if(b.dataset.for !== 'off' && !videoTested(wayNow())){ showVideo(true); return say('videonote', 'Make one test call first.', 'warn'); }
+  if(b.dataset.for !== 'off' && !videoTested(wayNow())){ $('videocall').focus(); return say('videonote', 'Make one test call first, under Try it.', 'warn'); }
   try{
     await api('/admin/config', {method:'POST', body: JSON.stringify({config:{video_for: b.dataset.for}})});
     await refresh();
@@ -1836,21 +1801,6 @@ function syncTtsCount(){
 }
 $('ttsinstructions').addEventListener('input', syncTtsCount);
 
-/* Test voice opens the panel rather than firing; nothing is spent until Say it. The
-   button says which way it will go, so it is not a control you have to press to learn what
-   it does. */
-function showTester(open){
-  $('ttstester').hidden = !open;
-  $('ttstest').setAttribute('aria-expanded', open ? 'true' : 'false');
-  $('ttstest').textContent = open ? 'Hide the test' : 'Test voice';
-  if(open) $('ttsword').focus();
-}
-$('ttstest').addEventListener('click', ()=>{
-  if($('ttstest').disabled) return;
-  showTester($('ttstester').hidden);
-});
-$('ttsclose').addEventListener('click', ()=> showTester(false));
-
 /* The test speaks one real word through the whole chain — key, endpoint, voice —
    and plays it here, so a silent failure is heard rather than inferred. It calls
    the admin-only /test route, which bypasses the tested gate on purpose: passing
@@ -1864,7 +1814,6 @@ $('ttssay').addEventListener('click', async ()=>{
   btn.disabled = true; btn.classList.add('loading'); btn.setAttribute('aria-busy','true');
   btn.textContent = 'Saying…';
   const t0 = performance.now();
-  /* Spoken here, in the Voice section — not in Enrichment's shared line. */
   say('ttsnote','Saying \u201c' + text + '\u201d…');
   try{
     const {data:{session}} = await sb.auth.getSession();
@@ -1899,9 +1848,6 @@ $('ttssay').addEventListener('click', async ()=>{
     if(type === 'audio/pcm') bytes = pcmWav(bytes, parseInt((/rate=(\d+)/.exec(full)||[])[1],10) || 24000);
     const url = URL.createObjectURL(new Blob([bytes], {type: type === 'audio/pcm' ? 'audio/wav' : type}));
     await new Audio(url).play();
-    /* Folded away on success only. A failure leaves it open with the word still in it,
-       because the next thing wanted is another go, not to find the button again. */
-    showTester(false);
     await refresh();
     /* refresh() repaints the Voice note with the new "Last tested" stamp; the timing goes
        after it. Server-Timing splits the wait: ours (who is asking, settings, key) and the
@@ -1925,83 +1871,91 @@ $('ttssay').addEventListener('click', async ()=>{
     btn.textContent = label;
   }
 });
-$('ttsword').addEventListener('keydown', e=>{
-  if(e.key === 'Enter')  $('ttssay').click();
-  if(e.key === 'Escape') showTester(false);
-});
+$('ttsword').addEventListener('keydown', e=>{ if(e.key === 'Enter') $('ttssay').click(); });
 
-/* The voice's own switch, in the same shape and with the same guard as enrichment's: a job
-   that has never answered must not be turned on, because enabling an untested one makes
-   every reader the test. */
-$('ttstoggle').addEventListener('click', async ()=>{
+/* The voice's own switch, with the same guard as the words': a job that has never answered
+   must not be turned on, because enabling an untested one makes every reader the test. */
+onSwitch('tts', async want=>{
   const c = (STATE && STATE.config) || {};
-  const want = !c.tts_enabled;
-  if(want && !c.tts_tested_at) return say('ttsnote','Send the test word through first.','warn');
-  const btn = $('ttstoggle'), label = btn.textContent;
-  btn.disabled = true; btn.textContent = want ? 'Enabling…' : 'Disabling…';
+  if(want && !c.tts_tested_at) return say('ttsnote','Say the word below first.','warn');
+  say('ttsnote', want ? 'Turning it on…' : 'Turning it off…');
   try{
     await api('/admin/config', {method:'POST', body: JSON.stringify({config:{tts_enabled: want}})});
     await refresh();
-  }catch(e){
-    say('ttsnote','Could not change that — '+e.message,'bad');
-    btn.textContent = label;
-  }finally{ btn.disabled = false; }
+  }catch(e){ say('ttsnote','Could not change that — '+e.message,'bad'); }
 });
 
-/* The provider is no longer part of this. Saving settings used to write the provider row
-   too, which is how one press could change an endpoint while leaving its key in place. The
-   provider editor owns that record; this owns the task. */
-function configFromForm(){
-  const t = $('temp').value.trim();
-  return {
+/* ---------- kept as typed ----------
+   Save settings is gone. It kept every box on the page in one press, and said so, and did
+   not keep the template, which had its own button; nothing told you. Now each group of boxes
+   gets a Save and an Undo beside it as soon as one of them is typed in, and saves only itself.
+   A choice — a voice, a manner, a switch — is kept as it is made. */
+const whole = (id, lo) => { const v = $(id).value.trim(); return /^\d+$/.test(v) && Number(v) >= lo; };
+const GROUPS = {
+  limits: {row:'words', boxes:['peruser','perrun','budget'],
+    check: ()=> whole('peruser',0) && whole('perrun',1) && whole('budget',0) ? '' : 'Each of these needs a whole number, and one press of Enrich at least 1.',
+    config: ()=>({monthly_per_user: Number($('peruser').value), max_per_run: Number($('perrun').value), app_budget: Number($('budget').value)})},
+  fine: {row:'words', boxes:['tokens','batch','temp'],
+    check: ()=>{ const t = $('temp').value.trim();
+      return !whole('tokens',256) ? 'The longest reply needs to be at least 256 tokens.'
+        : !whole('batch',1) || Number($('batch').value) > 100 ? 'Between 1 and 100 words at a time.'
+        : t !== '' && !(Number(t) >= 0 && Number(t) <= 2) ? 'Temperature is between 0 and 2, or blank.' : ''; },
     /* null, not 0 — an empty box means "say nothing about temperature", and Number('')
        is 0, which is a perfectly valid temperature and not at all what was meant */
-    temperature: t === '' ? null : Number(t),
-    max_tokens: Number($('tokens').value),
-    batch_size: Number($('batch').value),
-    monthly_per_user: Number($('peruser').value),
-    max_per_run: Number($('perrun').value),
-    app_budget: Number($('budget').value),
-    /* tts_enabled is not here. It is a switch, written on its own click like enrichment's,
-       so that Save settings cannot turn the voice on as a side effect of changing a word. */
-    tts_voice: $('ttsvoice').value || 'cedar',
-    /* only while it is on the page to be seen */
-    ...(elevenReads() ? {eleven_voice: $('elevenvoice').value} : {}),
-    tts_instructions: $('ttsinstructions').value.trim().slice(0, 1000),
-  };
+    config: ()=>({max_tokens: Number($('tokens').value), batch_size: Number($('batch').value),
+                  temperature: $('temp').value.trim() === '' ? null : Number($('temp').value)})},
+  sound: {row:'voice', boxes:['ttsinstructions'],
+    check: ()=> $('ttsinstructions').value.length > 1000 ? 'At most 1,000 characters.' : '',
+    config: ()=>({tts_instructions: $('ttsinstructions').value.trim().slice(0, 1000)})},
+};
+const groupTyped = g => GROUPS[g].boxes.some(typedIn);
+function paintKeep(g){
+  const bar = $('keep-' + g), [go, undo, said] = bar.children, d = groupTyped(g);
+  if(d){ bar.hidden = false; go.hidden = undo.hidden = false; bar.className = 'keep'; if(!go.disabled) said.textContent = 'Not saved yet'; }
+  else if(bar.className !== 'keep ok') bar.hidden = true;
+  paintRows();
+}
+for(const g in GROUPS){
+  const bar = $('keep-' + g), [go, undo, said] = bar.children;
+  GROUPS[g].boxes.forEach(id=> $(id).addEventListener('input', ()=>{ bar.className = 'keep'; paintKeep(g); }));
+  undo.addEventListener('click', ()=>{ GROUPS[g].boxes.forEach(id=>{ $(id).value = $(id).dataset.kept; }); if(g === 'sound') syncTtsCount(); paintKeep(g); $(GROUPS[g].boxes[0]).focus(); });
+  go.addEventListener('click', async ()=>{
+    const bad = GROUPS[g].check();
+    if(bad){ bar.className = 'keep bad'; said.textContent = bad; return; }
+    bar.className = 'keep'; said.textContent = '';
+    try{
+      await working(go, 'Saving…', async ()=>{
+        await api('/admin/config', {method:'POST', body: JSON.stringify({config: GROUPS[g].config()})});
+        await refresh();
+      });
+      /* what was sent is what is kept now, whatever the gateway rounded it to */
+      GROUPS[g].boxes.forEach(id=>{ $(id).dataset.kept = $(id).value; });
+      bar.className = 'keep ok'; go.hidden = undo.hidden = true; said.textContent = 'Saved'; paintKeep(g);
+    }catch(e){ bar.className = 'keep bad'; said.textContent = 'Could not save — ' + e.message; }
+  });
 }
 
-async function save(extra){
-  const body = Object.assign({config: configFromForm()}, extra||{});
-  const r = await api('/admin/config', {method:'POST', body: JSON.stringify(body)});
-  await refresh();
-  return r;
+/* A voice is a choice, so it is kept as it is chosen, as the manner is. */
+for(const [id, col, who] of [['ttsvoice','tts_voice',()=> elevenReads() ? 'the spoken tests are said in' : 'a new reader hears first'],
+                             ['elevenvoice','eleven_voice',()=>'a new reader hears first']]){
+  $(id).addEventListener('change', async e=>{
+    const sel = e.target, name = sel.value.split(' ')[0], label = voiceName(name);
+    sel.disabled = true;
+    try{
+      await api('/admin/config', {method:'POST', body: JSON.stringify({config:{[col]: sel.value}})});
+      await refresh();
+      say('ttsnote', label + ' is the voice ' + who() + '.', 'ok');
+    }catch(err){ await refresh().catch(()=>{}); say('ttsnote', 'Could not change that — '+err.message, 'bad'); }
+    finally{ sel.disabled = false; }
+  });
 }
 
-$('save').addEventListener('click', async ()=>{
-  const btn = $('save');
-  if(btn.disabled) return;
-  const label = btn.textContent;
-  btn.disabled = true; btn.classList.add('loading'); btn.setAttribute('aria-busy','true');
-  btn.textContent = 'Saving…';
-  /* No echo below: the button itself already says Saving… while it pulses. */
-  /* Success needs no line: the button is back to SAVE SETTINGS, which is
-     the confirmation. Failures still speak below. */
-  try{ await save(); say('savemsg',''); }
-  catch(e){ say('savemsg','Could not save — '+e.message,'bad'); }
-  finally{
-    btn.disabled = false; btn.classList.remove('loading'); btn.removeAttribute('aria-busy');
-    btn.textContent = label;
-  }
-});
-
-/* Both switches now report on their own row rather than into the page's shared line, so
-   turning the voice on cannot overwrite what the words just said. */
-$('texttoggle').addEventListener('click', async ()=>{
+/* Each switch reports on its own row, so turning the voice on cannot overwrite what the words
+   just said. */
+onSwitch('text', async want=>{
   const cap = STATE ? capOf(STATE,'translate') : {};
-  const want = !cap.enabled;
   if(want && !cap.tested_at) return say('textnote','Send one word through first.','warn');
-  say('textnote', want ? 'Enabling…' : 'Disabling…');
+  say('textnote', want ? 'Turning it on…' : 'Turning it off…');
   try{
     await api('/admin/capability', {method:'POST', body: JSON.stringify({job:'translate', enabled:want})});
     await refresh();
@@ -2100,7 +2054,7 @@ async function runTest(word, where){
   /* the model would not take something it was sent; better said than silently obeyed */
   if(r.dropped && r.dropped.length)
     say('msg','That model will not accept '+r.dropped.join(' or ')
-             +' — it was dropped and the request went through without it. Clear the box so it is not sent again.','warn');
+             +' — it was dropped and the request went through without it. Clear it under Words, Fine tuning, so it is not sent again.','warn');
   let arr = null, why = '';
   try{
     const txt = String(r.text||'').trim().replace(/^```(json)?|```$/g,'').trim();
@@ -2187,9 +2141,9 @@ $('savetpl').addEventListener('click', async ()=>{
 $('devtest').addEventListener('click', async ()=>{
   const endpoint = $('endpoint').value.trim();
   if(!isLocal(endpoint))
-    return say('msg','That endpoint is not local.','bad');
-  say('msg','Calling the local endpoint directly…');
-  const out = $('out'); out.hidden=false; out.textContent='…';
+    return say('devmsg','That endpoint is not local.','bad');
+  say('devmsg','Calling the local endpoint directly…');
+  const out = $('devout'); out.hidden=false; out.textContent='…';
 
   /* The provider being edited, not the one in use: this button exists to try a provider
      before committing to it. The prompt is assembled exactly as the function assembles it. */
@@ -2203,56 +2157,280 @@ $('devtest').addEventListener('click', async ()=>{
       maxTokens: Number($('tokens').value) || 4000
     });
     out.textContent = String(r.text).slice(0,2000);
-    say('msg','Raw reply. Nothing saved, no quota used.','ok');
+    say('devmsg','Raw reply. Nothing saved, no quota used.','ok');
   }catch(e){
     out.textContent = (e.body && e.body.detail) ? e.body.detail : '';
-    say('msg','That did not work — '+e.message,'bad');
+    say('devmsg','That did not work — '+e.message,'bad');
   }
 });
 
+/* ---------- who does it ----------
+   Every step a feature takes, who takes it and with which model. Models fixed in the code
+   rather than chosen here are named from the files that fix them, and the console test reads
+   both, because this page naming the wrong one would be worse than naming none:
+   gpt-transcribe is speak/aloud.ts HEAR_MODEL; cara-4.1-express and GPT-6 Luna are
+   speak/anam.ts AVATAR_MODEL and LLM; tavus-gemma and sparrow-2 are speak/tavus.ts. */
+const FIXED = {ear:'gpt-transcribe', anamFace:'cara-4.1-express', anamMind:'GPT-6 Luna',
+               tavusMind:'tavus-gemma', tavusTurn:'sparrow-2'};
+const byAdapter = a => (STATE.providers||[]).find(p=>p.adapter===a) || null;
+const nameOf = (p, fallback) => p ? p.name : fallback;
+const andList = l => l.length > 1 ? l.slice(0,-1).join(', ') + ' and ' + l[l.length-1] : (l[0] || '');
+
+function wordSteps(){
+  const w = provById(capOf(STATE,'translate').provider_id);
+  return [{what:'Writes the words and their Arabic', prov:w, nobody:'Nobody writes them yet.', el:'textprov',
+           text: w ? '· ' + (w.model || 'no model yet') : '', go: w ? ['model', 'Change the model'] : null}];
+}
+function voiceSteps(){
+  const v = voiceProv();
+  return [{what:'Reads the cards', prov:v, nobody:'Nobody reads them yet.', el:'voiceprov',
+           text: v ? '· ' + (v.voice_model || 'no voice model yet') : ''}];
+}
+function testSteps(first, inCall){
+  const c = STATE.config, held = voiceProv(), t = testsProv(held), w = provById(capOf(STATE,'translate').provider_id);
+  const sayer = {what:first, prov:t, nobody:'Nobody can say it yet: it needs OpenAI, with a voice model.',
+                 text: t ? t.name + ' · ' + (t.voice_model || 'no voice model yet') : ''};
+  if(t && !inCall){
+    if(elevenReads()){ sayer.text += ' ·'; sayer.el = 'ttsvoicewrap'; }
+    else { sayer.text += ' · ' + voiceName(TTS_VOICES.includes(c.tts_voice) ? c.tts_voice : 'cedar') + ', as on the cards'; sayer.go = ['voice', 'Change it in Natural voice']; }
+  }
+  return [sayer,
+    {what:'Writes the answer down', prov:t, nobody:'Nobody yet.', text: t ? t.name + ' · ' + FIXED.ear : ''},
+    {what:'Judges the answer', prov:w, nobody:'Nobody yet: Words judges it.', text: w ? w.name + ' · ' + (w.model || 'no model yet') : '',
+     go:['words', 'Change it in Words']}];
+}
+function videoSteps(by){
+  if(by === 'anam'){ const a = byAdapter('anam'), n = nameOf(a, 'Anam'); return [
+    {what:'Draws the face', prov:a, nobody:'Anam has not been added.', text: n + ' · ' + FIXED.anamFace},
+    {what:'Listens, thinks, marks and speaks', prov:a, nobody:'Anam has not been added.', text: n + ' · ' + FIXED.anamMind + ', run by Anam'}]; }
+  if(by === 'tavus'){ const t = byAdapter('tavus'), n = nameOf(t, 'Tavus'); return [
+    {what:'Draws the face and speaks', prov:t, nobody:'Tavus has not been added.', text: n + ' · in the face’s own voice'},
+    {what:'Listens, thinks and marks', prov:t, nobody:'Tavus has not been added.', text: n + ' · ' + FIXED.tavusMind},
+    {what:'Hears when you have finished', prov:t, nobody:'Tavus has not been added.', text: n + ' · ' + FIXED.tavusTurn}]; }
+  const s = byAdapter('simli');
+  return [{what:'Draws the face', prov:s, nobody:'Simli has not been added.', text: nameOf(s, 'Simli')}, ...testSteps('Says the lines', true)];
+}
+function steps(id){
+  return id === 'words' ? wordSteps() : id === 'voice' ? voiceSteps() : id === 'aloud' ? testSteps('Says the question') : videoSteps(wayNow());
+}
+
+/* The two choices that live in a step: who writes the words, and who reads the cards. */
+const CTL = {
+  textprov: Object.assign(document.createElement('select'), {id:'textprov'}),
+  voiceprov: Object.assign(document.createElement('select'), {id:'voiceprov'}),
+  ttsvoicewrap: $('ttsvoicewrap'),
+};
+CTL.textprov.setAttribute('aria-label', 'Who writes the words');
+CTL.voiceprov.setAttribute('aria-label', 'Who reads the cards');
+function paintPicks(){
+  const pick = (sel, list, held) => {
+    sel.innerHTML = (held ? '' : '<option value="">Choose…</option>')
+      + list.map(p=>'<option value="' + p.id + '">' + esc(p.name || 'provider') + '</option>').join('');
+    sel.value = held ? String(held.id) : '';
+  };
+  const ps = STATE.providers || [];
+  pick(CTL.textprov, ps.filter(p=>!FACE_ROLE[p.adapter] && p.adapter !== 'elevenlabs'), provById(capOf(STATE,'translate').provider_id));
+  pick(CTL.voiceprov, ps.filter(p=>p.voice_model), voiceProv());
+}
+CTL.textprov.addEventListener('change', e=>{ if(e.target.value) choose('translate', Number(e.target.value), 'textnote'); });
+CTL.voiceprov.addEventListener('change', e=>{ if(e.target.value) choose('speech', Number(e.target.value), 'ttsnote'); });
+/* The tests' voice goes home to Natural voice when OpenAI reads the cards again. */
+function homeTestVoice(){ if(!elevenReads()) $('ttsvoicehome').append($('ttsvoicewrap')); }
+
+/* A choice leaving a line goes home rather than out of the page. The fault: the tests' voice
+   sat in Says the question while ElevenLabs read the cards, and when that step lost its company
+   the line was emptied with the select still in it; the next paint looked it up by id, found
+   nothing, and the whole page stopped painting. */
+function park(c){
+  if(c.contains(CTL.ttsvoicewrap)) $('ttsvoicehome').append(CTL.ttsvoicewrap);
+  c.textContent = '';
+}
+
+/* Lines are kept by their step and only their words change, so a choice made in one keeps
+   its focus through the repaint it causes. */
+const DOERS = {};
+function doers(box, list){
+  box = $(box); const lines = DOERS[box.id] || (DOERS[box.id] = new Map());
+  const want = list.map(s=>{
+    let l = lines.get(s.what);
+    if(!l){
+      l = document.createElement('div'); l.className = 'step';
+      l.innerHTML = '<div class="what"></div><div class="by"><span class="c"></span><span class="t"></span><span class="go"></span></div><div class="k"></div>';
+      lines.set(s.what, l);
+    }
+    l.querySelector('.what').textContent = s.what;
+    const c = l.querySelector('.c'), ctl = s.el && s.prov && CTL[s.el];
+    if(c.firstChild !== (ctl || null)){ park(c); if(ctl) c.append(ctl); }
+    /* the provider's own choice goes first, its model after: Anthropic · claude-… */
+    c.style.order = s.el === 'ttsvoicewrap' ? 1 : 0;
+    l.querySelector('.t').textContent = s.prov ? s.text : '';
+    const g = l.querySelector('.go'); g.textContent = '';
+    if(s.prov && s.go){
+      const b = document.createElement('button'); b.className = 'plain'; b.textContent = s.go[1];
+      b.onclick = ()=> s.go[0] === 'model' ? (openEditor(s.prov), $('model').focus()) : openRow(s.go[0]);
+      g.append(b);
+    }
+    const k = l.querySelector('.k'); k.textContent = '';
+    const fix = (said, label, act) => {
+      const sp = document.createElement('span'); sp.textContent = said;
+      const b = document.createElement('button'); b.className = 'plain'; b.textContent = label; b.onclick = act;
+      k.append(sp, b);
+    };
+    if(!s.prov) fix(s.nobody, 'Add a provider', ()=> openEditor(null));
+    else if(!hasKey(s.prov)) fix(s.prov.name + ' has no key.', 'Add the key', ()=>{ openEditor(s.prov); $('apikey').focus(); });
+    return l;
+  });
+  [...box.children].forEach(x=>{ if(!want.includes(x)) x.remove(); });
+  want.forEach((l, i)=>{ if(box.children[i] !== l) box.insertBefore(l, box.children[i] || null); });
+}
+
+/* ---------- the rows ---------- */
+const FEATURES = [
+  {id:'words', name:'Words', on:()=> !!capOf(STATE,'translate').enabled, miss:()=> TMISS},
+  {id:'voice', name:'Natural voice', on:()=> !!STATE.config.tts_enabled, miss:()=> VMISS},
+  {id:'aloud', name:'Spoken tests', on:()=> STATE.config.aloud_enabled === true, miss:()=> aloudNeeds},
+  {id:'video', name:'Video call', on:()=> (STATE.config.video_for || 'off') !== 'off', miss:()=> videoNeeds[wayNow()] || []},
+];
+const ROW = {words:'rw-words', voice:'rw-voice', aloud:'rw-aloud', video:'videorow', provs:'rw-provs', readers:'rw-readers', errs:'rw-errs'};
+const rowOf = id => $(ROW[id]), isOpen = id => rowOf(id).querySelector('.rh').getAttribute('aria-expanded') === 'true';
+
+/* One open at a time, and the row pressed stays under the finger when one above it closes. */
+function openRow(id){
+  const hd = id && rowOf(id).querySelector('.rh'), was = hd ? hd.getBoundingClientRect().top : 0;
+  for(const r in ROW){
+    const open = r === id, h = rowOf(r).querySelector('.rh'), wasOpen = h.getAttribute('aria-expanded') === 'true';
+    h.setAttribute('aria-expanded', open); $(h.getAttribute('aria-controls')).hidden = !open;
+    if(wasOpen && !open && r === 'video') videoShut();
+  }
+  if(hd){ scrollBy(0, hd.getBoundingClientRect().top - was); if(hd.getBoundingClientRect().top < 0) hd.scrollIntoView(); }
+  if(id === 'readers' && !READERS) loadReaders();
+}
+for(const r in ROW) rowOf(r).querySelector('.rh').addEventListener('click', ()=> openRow(isOpen(r) ? null : r));
+
+const UNSAVED = '<span class="un">Not saved yet</span>';
+function paintRows(){
+  if(!STATE) return;
+  const c = STATE.config, u = STATE.usage || {};
+  paintPicks(); homeTestVoice();
+  doers('textdoers', wordSteps()); doers('ttsdoers', voiceSteps()); doers('alouddoers', steps('aloud'));
+  const firms = list => andList([...new Set(list.filter(s=>s.prov).map(s=>s.prov.name))]);
+  const w = provById(capOf(STATE,'translate').provider_id), v = voiceProv();
+  $('textby').innerHTML = ['limits','fine'].some(groupTyped) || typedIn('template') ? UNSAVED
+    : esc(w ? w.name + ' · ' + (w.model || 'no model yet') : 'Nobody writes them yet');
+  $('ttsby').innerHTML = groupTyped('sound') ? UNSAVED
+    : esc(v ? v.name + ' · ' + (elevenReads() ? $('elevenvoice').value : voiceName($('ttsvoice').value || 'cedar')) : 'Nobody reads them yet');
+  const manner = {warm:'Warm', playful:'Playful', strict:'Strict'}[c.aloud_manner || 'warm'] || 'Warm';
+  $('aloudby').textContent = (firms(steps('aloud')) || 'Nobody yet') + ' · ' + manner + ' manner';
+  $('videoby').textContent = (firms(steps('video')) || WAYS[wayNow()].name) + ' · ' + videoKept().face;
+  const noKey = (STATE.providers||[]).filter(p=>!hasKey(p)).map(p=>p.name);
+  $('provsum').textContent = (STATE.providers||[]).length + ' · ' + (noKey.length ? andList(noKey) + (noKey.length > 1 ? ' have' : ' has') + ' no key' : 'each has its key');
+  const nr = READERS && (READERS.readers||[]).length;
+  $('rdrsum').textContent = READERS ? (!nr ? 'Nobody has signed in yet' : nr + (nr === 1 ? ' reader has' : ' readers have') + ' signed in')
+    : fmtNum(u.readers) + (u.readers === 1 ? ' reader has' : ' readers have') + ' used Enrich this month';
+  /* only when something readers were given has stopped, and with the way to it */
+  const stopped = FEATURES.filter(f=> f.on() && f.miss().length), need = $('need');
+  need.hidden = !stopped.length;
+  if(stopped.length){
+    need.firstChild.textContent = andList(stopped.map(f=>f.name)) + (stopped.length > 1 ? ' have' : ' has') + ' stopped. Still needed: '
+      + stopped[0].miss()[0] + (stopped[0].miss().length > 1 ? ', and more' : '') + '.';
+    need.lastChild.textContent = 'Show me';
+    need.lastChild.onclick = ()=> openRow(stopped[0].id);
+  }
+}
+
+/* ---------- the instructions ---------- */
+function paintTpl(){
+  const open = !$('tplbox').hidden, n = ($('template').value || '').split('\n').length;
+  $('tplshow').textContent = open ? 'Close them' : 'Read or change them (' + n + ' lines)';
+  $('tplshow').setAttribute('aria-expanded', open);
+  $('tplundo').hidden = !typedIn('template');
+}
+$('tplshow').addEventListener('click', ()=>{ $('tplbox').hidden = !$('tplbox').hidden; paintTpl(); });
+$('template').addEventListener('input', ()=>{ paintTpl(); paintRows(); });
+$('tplundo').addEventListener('click', ()=>{ $('template').value = $('template').dataset.kept; paintTpl(); paintRows(); say('tplmsg',''); });
+
 /* ---------- error log ----------
    Recent provider failures from runs + tts_log, newest first. */
-let ERRSRC = 'all', ERRBUSY = false;
+let ERRSRC = 'all', ERRBUSY = false, ERRS = null, ERRUPTO = 5;
+const ERRDAYS = 30;
+
+/* A provider's failure, said as what happened. The log holds the provider's own words —
+   "529 overloaded_error", "The operation was aborted due to timeout" — which say it to whoever
+   wrote that provider. A failure none of these fits keeps its own words, and is still grouped
+   with others word for word the same. */
+const PLAIN = [
+  [/overload|\b529\b|too busy|capacity/i,                                 'was too busy to answer'],
+  [/time ?out|timed out|took too long|aborted/i,                         'took too long to answer'],
+  [/\b40[13]\b|invalid.{0,24}key|unauthori[sz]ed|authenticat|forbidden/i, 'refused the key'],
+  [/\b429\b|rate.?limit|too many requests/i,                              'turned it away: too many at once'],
+  [/insufficient|quota|credit|billing|payment/i,                          'has no credit left'],
+  [/no such model|model.{0,40}(not found|does not exist|unknown)/i,       'did not know the model'],
+  [/max.?tokens|cut (off|short)|truncat/i,                                'cut its reply short'],
+  [/not valid json|parse|unexpected token/i,                              'sent a reply that could not be read'],
+];
+function plain(e){
+  const msg = String(e.message || ''), hit = PLAIN.find(([re])=> re.test(msg));
+  const words = e.source === 'voice';
+  if(!hit) return {what: words ? 'Voice' : 'Words', say: msg || 'It failed, and said nothing about why.'};
+  const who = words ? 'The voice' : String(e.detail || '').split(' · ')[0] || 'The model';
+  return {what: words ? 'Voice' : 'Words',
+          say: who + ' ' + hit[1] + '. ' + (words ? 'A card was read in the device’s own voice.' : 'A list was not written.')};
+}
+const errWhen = iso => new Date(iso).toLocaleString('en-GB', {day:'numeric', month:'long', hour:'2-digit', minute:'2-digit'});
+
+function paintErrors(){
+  $('errwhich').querySelectorAll('[data-src]').forEach(b=>{ const me = b.dataset.src === ERRSRC; b.setAttribute('aria-checked', me); b.tabIndex = me ? 0 : -1; });
+  if(!ERRS){ $('errsum').textContent = ''; return; }
+  const since = Date.now() - ERRDAYS * 864e5;
+  const all = ERRS.filter(e=> new Date(e.at).getTime() >= since), shown = all.filter(e=> ERRSRC === 'all' || e.source === ERRSRC);
+  $('errsum').textContent = all.length ? all.length + ' in the last ' + ERRDAYS + ' days' : 'None in the last ' + ERRDAYS + ' days';
+  const kinds = [...shown.reduce((m, e)=>{
+    const p = plain(e), k = p.what + '\n' + p.say, g = m.get(k) || {...p, at:[], orig:e.message};
+    g.at.push(e.at); return m.set(k, g); }, new Map()).values()]
+    .sort((a, b)=> String(b.at[0]).localeCompare(String(a.at[0])));
+  say('errnote', !shown.length ? '' : (kinds.length < shown.length ? kinds.length + ' kinds, newest first.' : 'Newest first.'));
+  $('errlist').innerHTML = kinds.slice(0, ERRUPTO).map((g, i)=>
+      '<div class="p"><div>' + esc(g.say) + '<small>' + g.what + ' · '
+      + (g.at.length > 1 ? '<b>' + g.at.length + ' times</b>, last ' + esc(errWhen(g.at[0])) : esc(errWhen(g.at[0]))) + '</small></div>'
+      + '<button class="plain" data-when="' + i + '" aria-expanded="false">When</button>'
+      + '<div class="times" hidden>' + g.at.map(a=> esc(errWhen(a))).join(' · ')
+      + (g.say !== g.orig ? '<span class="orig">' + esc(g.orig) + '</span>' : '') + '</div></div>').join('')
+    || '<p class="note">' + (ERRSRC === 'all' ? 'Nothing has failed' : 'Nothing of this kind has failed') + ' in the last ' + ERRDAYS + ' days.</p>';
+  const left = kinds.length - ERRUPTO;
+  $('errmore').hidden = left <= 0; $('errmore').textContent = 'Show ' + Math.min(10, left) + ' more';
+}
+$('errlist').addEventListener('click', e=>{
+  const b = e.target.closest('[data-when]'); if(!b) return;
+  const t = b.nextElementSibling, open = t.hidden; t.hidden = !open;
+  b.setAttribute('aria-expanded', open); b.textContent = open ? 'Hide' : 'When';
+});
+$('errmore').addEventListener('click', ()=>{ ERRUPTO += 10; paintErrors(); });
+/* The filter is the page's own, over what was fetched: choosing Words does not ask again. */
+$('errwhich').addEventListener('click', e=>{
+  const b = e.target.closest('[data-src]'); if(!b) return;
+  ERRSRC = b.dataset.src; ERRUPTO = 5; paintErrors();
+});
+
 async function loadErrors(){
   if(ERRBUSY) return;
   ERRBUSY = true;
-  const btn = $('err-refresh'), box = $('errrows'), note = $('errnote');
-  const label = btn ? btn.textContent : '';
-  if(btn){ btn.disabled = true; btn.classList.add('loading'); btn.setAttribute('aria-busy','true'); }
-  const hadRows = box && box.rows && box.rows.length > 0
-    && !(box.rows.length === 1 && /Could not load|No failures/.test(box.rows[0].textContent || ''));
-  if(!hadRows) box.innerHTML = '<tr><td colspan="3" style="color:var(--dim); font-size:12.5px">Loading…</td></tr>';
-  note.textContent = 'Loading…';
+  const btn = $('err-refresh');
+  btn.disabled = true; btn.classList.add('loading'); btn.setAttribute('aria-busy','true');
   try{
     const t = await token();
-    const r = await fetch(FN + '/admin/errors?source=' + ERRSRC + '&limit=50', {
-      headers:{'Authorization':'Bearer '+t}
-    });
+    /* the gateway's most, each of the words and the voice; the page keeps the last 30 days of them */
+    const r = await fetch(FN + '/admin/errors?source=all&limit=100', {headers:{'Authorization':'Bearer '+t}});
     if(!r.ok) throw new Error('HTTP '+r.status);
-    const j = await r.json();
-    const rows = j.errors || [];
-    box.innerHTML = rows.map(e =>
-      '<tr><td class="mono" style="white-space:nowrap">' + esc(new Date(e.at).toLocaleString()) + '</td>'
-      + '<td style="color:' + (e.source === 'voice' ? 'var(--ochre)' : 'var(--ox)') + '">' + esc(e.source) + '</td>'
-      + '<td class="mono">' + esc(e.detail + ' — ' + e.message) + '</td></tr>'
-    ).join('') || '<tr><td colspan="3" style="color:var(--dim); font-size:12.5px">No failures — the table stays empty until a provider refuses, limits, or cannot be reached.</td></tr>';
-    $('errnote').textContent = rows.length
-      ? 'Last ' + rows.length + ' failures, newest first. Successes are not listed.'
-      : 'No failures recorded.';
+    ERRS = (await r.json()).errors || [];
+    paintErrors();
   }catch(e){
-    const hint = /404/.test(e.message)
-      ? ' Needs the new function deployed: supabase functions deploy enrich'
-      : '';
-    box.innerHTML = '<tr><td colspan="3" style="color:var(--dim); font-size:12.5px">Could not load the error log — ' + esc(e.message) + esc(hint) + '</td></tr>';
-    note.textContent = 'Last 50 failures, newest first. Successes are not listed.';
+    $('errlist').innerHTML = '<p class="note bad">Could not read the problems — ' + esc(e.message) + '</p>';
+    $('errsum').textContent = 'Could not be read';
   }finally{
     ERRBUSY = false;
-    if(btn){ btn.disabled = false; btn.classList.remove('loading'); btn.removeAttribute('aria-busy'); btn.textContent = label; }
+    btn.disabled = false; btn.classList.remove('loading'); btn.removeAttribute('aria-busy');
   }
 }
-$('err-all').addEventListener('click', ()=>{ ERRSRC='all'; loadErrors(); });
-$('err-enrich').addEventListener('click', ()=>{ ERRSRC='enrichment'; loadErrors(); });
-$('err-voice').addEventListener('click', ()=>{ ERRSRC='voice'; loadErrors(); });
 $('err-refresh').addEventListener('click', loadErrors);
 
 /* ---------- readers ----------
@@ -2318,7 +2496,7 @@ function paintReaders(d){
   });
   /* Three different nothings, and they mean different things: nobody has signed in, the
      list has not been asked for yet, or the search matched none of it. */
-  const empty = !READERS ? 'Press Refresh to see who has signed in.'
+  const empty = !READERS ? 'Asking who has signed in…'
     : !all.length        ? 'Nobody has signed in yet.'
     :                      'No reader matches \u201c' + esc(q) + '\u201d.';
   document.getElementById('rdrrows').innerHTML = rows.length ? rows.join('')
@@ -2343,6 +2521,7 @@ async function loadReaders(){
   btn.disabled = true; const label = btn.textContent; btn.textContent = 'Asking…';
   try{
     paintReaders(await api('/admin/readers'));
+    paintRows();
   }catch(e){
     document.getElementById('rdrrows').innerHTML =
       '<tr><td colspan="5" style="color:var(--ox); font-size:12.5px">Could not read the list — '
