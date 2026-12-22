@@ -1642,13 +1642,16 @@
   .fc-f b{margin-left:auto; color:var(--c,var(--ink-1)); font-variant-numeric:tabular-nums}
   .fc-f.on{background:var(--night-2); border-color:var(--c,var(--ink-1))}
   .fc-f.off{opacity:.3; cursor:not-allowed}
-  /* Slipping, the row over the fields: across both columns, a dashed edge because it is a
-     different kind of row, and a sentence under its name. The row is set in capitals like
-     every field; the sentence is not a name, and in capitals it read as a shout. */
-  .fc-f.slip{grid-column:1/-1; border-style:dashed; flex-wrap:wrap; row-gap:2px}
-  .fc-f.slip b{color:var(--paper)}
-  .fc-f.slip .why{flex-basis:100%; padding-left:27px; font:400 13.5px/1.4 "Newsreader",Georgia,serif;
-                  text-transform:none; letter-spacing:0; color:var(--dim)}
+  /* Slipping and Sounds alike, on a shelf under the fields: a rule, a heading that says they
+     gather across every field, and tiles a field's size, dashed and in no field's ink. The
+     inner grid is .fc-fields, so it takes the fields' columns at every width — two-up on a
+     phone, where the fields are one, it wrapped "Sounds alike" onto two lines. See
+     fcShelf(). */
+  .fc-shelf{margin:16px 0 0; padding-top:12px; border-top:1px solid var(--rule)}
+  .fc-shelf-h{font:600 10.5px "Archivo",sans-serif; letter-spacing:.14em; text-transform:uppercase;
+              color:var(--dim); margin:0 0 9px}
+  .fc-f.extra{border-style:dashed; --c:var(--paper)}
+  .fc-f.extra b{color:var(--paper)}
 
   /* Over a turned card: where a slipping word stands. Outside the card, because it is the
      booklet speaking about the word, not the word. */
@@ -4100,31 +4103,26 @@ function fcTotal(){
   go.disabled = !n;
 }
 
-/* Slipping, over the fields: it gathers from all of them, so it wears no field's ink — a red
-   or gold row would read as News & Opinion or Conversation. Shown with nothing in it too,
-   greyed, so the pile can be found before it is needed. The line under it says what it
-   holds and how a word leaves; without it the leaving rule is nowhere to be seen. */
-function fcSlipRow(n){
-  const on = n && fcSel.has(SLIP_ID);
-  return `<label class="fc-f slip${n ? (on ? ' on' : '') : ' off'}" id="fc-row-slip">
-      <input type="checkbox" data-id="${SLIP_ID}"${on ? ' checked' : ''}${n ? '' : ' disabled'}>
-      Slipping <b>${n}</b>
-      <span class="why">${n ? 'Words you had learned and then missed, from every field. Each one leaves after two right answers, on two different days.'
-                             : 'Nothing yet. A word you had ticked and then miss comes here, from every field.'}</span>
+/* Slipping and Sounds alike: two rows that are not fields, on a shelf of their own under
+   them, headed "Across every field" (December 2026). They sat over the fields first, across
+   both columns, each with a sentence, and took 189px of a phone's screen before the first
+   field (243px down, against 38 now); the reader found them huge and could not tell at a
+   glance that they were not two more fields. A heading in words, a field tile's size, and a
+   dashed edge. Neither wears a field's ink: a red or gold row would read as one of them.
+   Both are shown greyed when empty, so they can be found before they are needed. The
+   sentences saying what each holds went with the move; Slipping is explained on the card
+   and at the end of a round, and a Sounds alike card explains itself. */
+function fcExtraRow(id, name, n, rowId){
+  const on = n && fcSel.has(id);
+  return `<label class="fc-f extra${n ? (on ? ' on' : '') : ' off'}" id="${rowId}">
+      <input type="checkbox" data-id="${id}"${on ? ' checked' : ''}${n ? '' : ' disabled'}>
+      ${name} <b>${n}</b>
     </label>`;
 }
-
-/* Sounds alike, under Slipping and drawn the same way: it too gathers from every field. Its
-   words are asked as a choice between the word and its sound-alike — see fcDrawPick(). */
-function fcSoundRow(n){
-  const on = n && fcSel.has(SOUND_ID);
-  return `<label class="fc-f slip${n ? (on ? ' on' : '') : ' off'}" id="fc-row-sound">
-      <input type="checkbox" data-id="${SOUND_ID}"${on ? ' checked' : ''}${n ? '' : ' disabled'}>
-      Sounds alike <b>${n}</b>
-      <span class="why">${n ? 'Words you linked as sounding alike, from every field. Each is asked as a choice between the two.'
-                             : 'Nothing yet. Link two words that sound alike, from a card’s ⋯ menu, and they come here.'}</span>
-    </label>`;
-}
+const fcShelf = (nSlip, nSound) =>
+  `<div class="fc-shelf"><p class="fc-shelf-h">Across every field</p>
+     <div class="fc-fields">${fcExtraRow(SLIP_ID, 'Slipping', nSlip, 'fc-row-slip')}${fcExtraRow(SOUND_ID, 'Sounds alike', nSound, 'fc-row-sound')}</div>
+   </div>`;
 
 function fcPickScreen(){
   fcCount.textContent = ''; fcBar.style.width = '0';
@@ -4162,13 +4160,14 @@ function fcPickScreen(){
            <button type="button" id="fc-none">None</button>
          </span>
        </div>
-       <div class="fc-fields">${fcSlipRow(nSlip)}${fcSoundRow(nSound)}${rows.map(r=>{
+       <div class="fc-fields">${rows.map(r=>{
           const on = fcSel.has(r.id);
           return `<label class="fc-f${r.n ? (on?' on':'') : ' off'}" style="--c:${esc(r.ink)}">
                     <input type="checkbox" data-id="${r.id}"${on?' checked':''}${r.n?'':' disabled'}>
                     ${esc(r.name)} <b>${r.n}</b>
                   </label>`;
         }).join('')}</div>
+       ${fcShelf(nSlip, nSound)}
        <div class="fc-foot">
          <label class="fc-skip"><input type="checkbox" id="fc-skip"${fcSkip?' checked':''}>
            Leave out the words I have already ticked</label>

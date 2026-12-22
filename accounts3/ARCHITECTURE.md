@@ -624,15 +624,14 @@ pile; a flag the reader sets by hand, which relies on noticing, the very thing t
 and spaced repetition, which changes what a ✓ means. A clickable mockup was approved before
 any of it was built; mockups are not kept in the repository.
 
-It shows in three places. The picker has a **Slipping** row over the fields, across both
-columns, dashed and in no field's ink because it gathers from all of them, with a sentence
-saying what it holds and how a word leaves; it is shown greyed when empty, so the pile can be
-found before it is needed. It deals its words ticked or not — one right answer ticks a word
+It shows in three places. The picker has a **Slipping** row, dashed and in no field's ink
+because it gathers from all of them, shown greyed when empty so the pile can be found before
+it is needed. It sits **under the fields**, beside Sounds alike, on a shelf headed *Across
+every field* — see the paragraph on that shelf below. It deals its words ticked or not — one right answer ticks a word
 again, and leaving it out then would strand it. Over a turned slipping card, outside the card
 because it is the booklet speaking about the word, a line says where it stands (*Right on 18
 Dec. Know it today and it leaves.*); it waits for the turn, because before that it would be a
-hint. The end of a round lists what moved, going in first. Measured at 375×812 the row adds
-112px to a 581px picker, 94px of 364 at tablet and laptop width.
+hint. The end of a round lists what moved, going in first.
 
 One record a word, `{since, right, last}` — `right` 0 or 1, `last` the day of that right
 answer so a second one the same day is recognised. The logic is `slipMiss()` and
@@ -665,8 +664,23 @@ word with no marked example is asked by its meaning. No key answers before a cho
 arrows would grade a word not yet chosen — and after it Space, Enter or → goes on with the
 verdict the choice gave, whichever arrow is pressed. A right choice is *I know it*, a wrong
 one *Again*, with the same ✓ and Slipping rules. **Next** is the plain outline, not the green
-of *I know it*: after a wrong choice a green button read as a pass. Measured at 375×812 the
-row is 104px (93 in the mockup, whose sentence was shorter).
+of *I know it*: after a wrong choice a green button read as a pass.
+
+**The shelf: Slipping and Sounds alike under the fields (December 2026, corrected the same
+month).** Both rows were first built over the fields, across both columns, each with a
+sentence saying what it held. That was wrong. On a phone they took 189px before the first
+field, which started 243px below *Which words*, and they read as two more fields. They now
+sit under the fields behind a rule and a heading, **Across every field**, as tiles a field's
+size, dashed and in no field's ink. Their grid is the fields' own, so they are two to a row
+where the fields are and one to a row on a phone; two to a row on a phone, *Sounds alike*
+wrapped. Three ways were mocked — this shelf, round chips after "Also ask", and tiles tagged
+"from every field" at the end of the grid — and the shelf's heading was then tried four ways
+("Not fields · …", this one, the eight inks in a row, a sentence). The reader chose this
+one: it names what the rows are rather than what they are not. **Cost:** the two sentences
+are gone, so an empty Slipping row no longer says how a word gets in; the card line and the
+end of a round still explain it. Measured with the reader's eight fields: the *Which words*
+block went from 780px to 722px at 375 wide and from 491 to 418 at tablet and laptop width,
+and the first field now starts 38px below its heading.
 
 One record a link, `{a, b, kind}`, `a` and `b` the two words' `norm` with `a < b`, so a link
 survives re-enrichment. A link whose other word has gone is not shown, and comes back with

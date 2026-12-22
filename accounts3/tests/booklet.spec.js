@@ -505,6 +505,30 @@ test.describe('the deck', () => {
     await page.locator('#fc-go').click();
   }
 
+  /* Fault: Slipping and Sounds alike sat over the fields, across both columns with a sentence
+     each, so a phone showed 189px of them before the first field and they read as two more
+     fields. They are under the fields now, headed "Across every field", a field tile's
+     height, and one to a row where the fields are one to a row. */
+  for (const [name, size] of [['phone', PHONE], ['laptop', DESKTOP]]) {
+    test(`Slipping and Sounds alike sit under the fields, headed as not fields (${name})`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await stock(page);
+      await page.locator('.dest[data-dest="study"]').click();
+      const fields = page.locator('.fc-fields .fc-f:not(.extra)');
+      const lastField = await fields.last().boundingBox();
+      const slip = await page.locator('#fc-row-slip').boundingBox();
+      const sound = await page.locator('#fc-row-sound').boundingBox();
+      const head = page.locator('.fc-shelf-h');
+      await expect(head).toHaveText(/across every field/i);
+      const h = await head.boundingBox();
+      expect(h.y).toBeGreaterThan(lastField.y + lastField.height);
+      expect(slip.y).toBeGreaterThan(h.y);
+      expect(Math.round(slip.height)).toBe(Math.round(lastField.height));
+      expect(Math.round(sound.height)).toBe(Math.round(lastField.height));
+      expect(Math.round(slip.width)).toBe(Math.round(lastField.width));   // a field's column, not both
+    });
+  }
+
   test('a ticked word missed goes into Slipping, and the picker deals it', async ({ page }) => {
     await page.setViewportSize(DESKTOP);
     await page.emulateMedia({ reducedMotion: 'reduce' });
