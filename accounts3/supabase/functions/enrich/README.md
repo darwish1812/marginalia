@@ -140,6 +140,12 @@ notice a bad one.
 booklet that asks for it:** the one before it also refuses a ninth field, and with it every
 enrichment of a booklet that has one.
 
+`POST /arabic` writes one word's Arabic again, for the meaning shown. It takes
+`{"word":{"w","p","d","e","a"}}` and answers `{"a":"…"}`: Arabic only, never the gloss it was
+sent. It counts as one word of the allowance, and a failure as none. **Deploy this function
+before the booklet that asks for it:** against the one before it, the mark beside each word's
+Arabic answers "That did not go through."
+
 ## 6. Prove the refusals too
 
 These matter as much as the success, because each is a decision the design turns on.
@@ -152,6 +158,7 @@ These matter as much as the success, because each is a decision the design turns
 | `"items"` with 300 entries | `400`, too many |
 | Eleven fields | `400`, at most 10 |
 | `/suggest` with no words, or with ten fields | `400` |
+| `/arabic` with a word that has no `d` | `400` |
 | Set `monthly_per_user` to 1, then run two words | `429` naming the reset date |
 | Set `enabled: false`, then `/run` as a reader | `503` with the administrator message |
 | A deliberately wrong key | `502` *The key was refused* — with `detail` present for an admin and **absent** for a reader |

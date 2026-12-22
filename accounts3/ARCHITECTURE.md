@@ -286,6 +286,27 @@ grouped 12 times in 12 and six unlike words left alone 6 times in 6. It takes 3 
 where GPT-5.4 takes 2 to 4, because it thinks first, and that is why a press asks about thirty
 words and not sixty (`MAX_LOOSE`). GPT-5.4 mini did it badly.
 
+**One word's Arabic, written again (December 2026).** A word that came back with poor Arabic
+could be kept with it, or left out and sent again; sent again, the whole entry was rewritten,
+and the meaning, sentence and picture the reader had already read could all change. Each row
+of the list now has a round mark beside its Arabic, the picture's own "another one". Pressed,
+it asks the gateway's `/arabic` (`enrich/arabic.ts`) for the Arabic alone, sending the word,
+its part of speech, the meaning and sentence shown, and the gloss being replaced, so that the
+new one is for that sense. The prompt asks for Arabic only, the clarifier after " — " too: the
+reader's own case was *meekly*, "بِخُنُوعٍ — submissively, without resistance", which rule 7 of
+the template allows. A reply with Latin letters, with no Arabic, or the same as before is no
+answer, on the gateway and again in the booklet. The new gloss takes the old one's place; a line
+under the word says *New Arabic* and offers *Bring back the old one*. A press is charged as one
+word of the allowance, like `/suggest`, and a failure as none.
+
+Mocked three ways: replace with a way back, choose between the old and the new written out one
+above the other, and say first what it should be. The reader chose the first. **Cost:** the old
+and the new are seen one at a time. On a phone the Arabic has about 167px beside a picture, and
+the mark beside it took 33px of that; there it stands in the row's right margin, under the ×,
+and the Arabic is given a line of its own even when short, or the mark would stand on the ×.
+Offered only where a gateway is (the same condition as photographs), and only on the rows that
+can be kept. Only in the list being added: a word already in the booklet has no such mark.
+
 **Photographs, from Wikimedia Commons (December 2026).** The model drew a picture for any
 word naming something that could be photographed, and those drawings misled: a loom drawn by
 a model is a few lines that could be anything, and a reader trusts a picture before a

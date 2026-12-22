@@ -1,6 +1,6 @@
 // Marginalia — the enrichment gateway.
 //
-// One function, six routes. `README.md` beside this file is how it is deployed and proved,
+// One function, seven routes. `README.md` beside this file is how it is deployed and proved,
 // and carries the refusals worth checking. The F-numbers cited throughout are the findings
 // the design turns on; each is explained where it is obeyed, because several look like
 // over-caution until you know what they prevent.
@@ -22,6 +22,7 @@ import {
   parsePhrases, parsePicks, phrasesPrompt, type Picture, toBase64, UA as PIC_UA,
 } from './pictures.ts';
 import { cleanLoose, MAX_FIELDS, MAX_LOOSE, parseSuggestion, shelve, suggestPrompt } from './suggest.ts';
+import { arabicPrompt, cleanSense, parseArabic } from './arabic.ts';
 import { modelCaller } from '../_shared/model.ts';
 import { CALL_FROM, faceOf, hasFace, MANNERS, mannerOf, VIDEO_BY, VIDEO_FOR, videoBy, videoChange, videoFor } from '../_shared/company.ts';
 import { anamFaceOf, anamLengthOf, hasAnamFace, hasAnamLength, hasAnamVoice } from '../_shared/anam.ts';
@@ -631,6 +632,44 @@ Deno.serve(async (req) => {
       await db.from('runs').update({ error: ('suggestion: ' + String(e.message ?? e)).slice(0, 300), ms: Date.now() - started, requested: 0 })
         .eq('id', run.data!.id);
       return json({ error: 'model' }, 502);
+    }
+  }
+
+  // ---- POST /arabic -----------------------------------------------------
+  //
+  // One word's Arabic written again, for the meaning shown beside it. See arabic.ts. It counts
+  // as one word of the monthly allowance, like /suggest, and only when it answers: it has a
+  // button, and a button nothing counts can be pressed without end.
+  if (route === '/arabic' && req.method === 'POST') {
+    const tcap = await capability('translate');
+    if (!tcap?.provider_id || !tcap?.model || !tcap.provider) return json({ error: 'unconfigured' }, 503);
+    if (!tcap.enabled && !(await isAdmin(user.id))) return json({ error: 'disabled' }, 503);
+
+    const body = await req.json().catch(() => null);
+    const x = cleanSense(body?.word);
+    if (!x) return json({ error: 'bad word', message: 'A word with "w" and "d".' }, 400);
+
+    const u = await usage(user.id, cfg);
+    if (u.used + 1 > u.limit) return json({ error: 'quota', message: `You have used this month's allowance. It resets on ${u.resets}.` }, 429);
+    if (u.appUsed + 1 > u.appLimit) return json({ error: 'budget', message: 'This booklet has reached its monthly ceiling. Ask your administrator.' }, 429);
+
+    const prov = tcap.provider;
+    const apiKey = await keyFor(tcap.provider_id, user.id);
+    if (!apiKey && !isLocalEndpoint(prov.endpoint)) return json({ error: 'no key' }, 503);
+    const { callOnce } = modelCaller(prov, apiKey, tcap.model, cfg.temperature ?? prov.temperature ?? null, cfg.max_tokens ?? prov.max_tokens ?? 4000);
+
+    const run = await db.from('runs').insert({ app_id: APP_ID, subject: user.id, model: tcap.model, requested: 1 }).select('id').single();
+    const started = Date.now();
+    try {
+      const a = parseArabic((await callOnce(arabicPrompt(x))).text, x);
+      if (!a) throw new Error('the reply was not one new Arabic gloss');
+      await db.from('runs').update({ returned: 1, ms: Date.now() - started }).eq('id', run.data!.id);
+      return json({ a });
+    } catch (e: any) {
+      // Not charged for: the reader got nothing.
+      await db.from('runs').update({ error: ('arabic: ' + String(e.message ?? e)).slice(0, 300), ms: Date.now() - started, requested: 0 })
+        .eq('id', run.data!.id);
+      return json({ error: 'model', message: 'No new Arabic this time.' }, 502);
     }
   }
 

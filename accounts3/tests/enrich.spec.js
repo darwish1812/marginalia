@@ -255,3 +255,95 @@ for (const [width, pics] of [[320, true], [375, true], [375, false], [768, true]
     await out(page, 'dossier').click();
     expect(await onList(page)).not.toContain('dossier');
   });
+
+/* One word's Arabic written again, and only its Arabic (December 2026). The reader's own case:
+   meekly came back as "بِخُنُوعٍ — submissively, without resistance", English after the dash.
+   The gateway's answer is lent through testArabic, and comes when the test says. */
+const OLD = 'بِخُنُوعٍ — submissively, without resistance', NEW = 'بِخُنوع — في استسلام ودون مقاومة';
+async function arabicList(page, size = PHONE) {
+  await add(page, { size, words: ['meekly', 'docile'] });
+  await page.evaluate(() => {
+    window.__ar = [];
+    testArabic = word => new Promise(ok => { window.__ar.push(word); window.__arOk = ok; });
+  });
+  await press(page);
+  await answer(page, [{ ...card('meekly'), p: 'adverb', a: OLD }, card('docile')]);
+  await expect(page.locator('#keep')).toHaveText('Keep these 2 words');
+}
+const pvRow = (page, w) => page.locator('.pv-row').filter({ has: page.locator('.pv-w', { hasText: new RegExp('^' + w + '$') }) });
+const again = (page, w) => page.getByRole('button', { name: `Write the Arabic for ${w} again`, exact: true });
+const giveArabic = (page, a) => page.evaluate(a => window.__arOk(a), a);
+
+/* Faults: no way to change one word's Arabic but to send the word again, which rewrote the
+   meaning, the sentence and the picture too; the meaning not sent, so the new Arabic could be
+   for another sense; English passed on as the new Arabic; no way back to the old one; the mark
+   opening the row; a refresh that answered nothing still charged for; and the new Arabic shown
+   but not the one kept. */
+test('one word\'s Arabic is written again, for its meaning, with the old one a press away', async ({ page }) => {
+  await arabicList(page);
+  const r = pvRow(page, 'meekly'), ar = r.locator('.pv-a'), note = r.locator('.pv-arn');
+  await expect(note).toBeHidden();
+  await again(page, 'meekly').click();
+  await expect(note).toHaveText('Writing the Arabic again…');
+  expect(await page.evaluate(() => window.__ar)).toEqual([{ w: 'meekly', p: 'adverb',
+    d: 'The meaning of meekly, said shortly.', e: 'A sentence with *meekly* in it.', a: OLD }]);
+  await giveArabic(page, NEW);
+  await expect(ar).toHaveText(NEW);
+  await expect(note).toHaveText('New Arabic.Bring back the old one');
+  await expect(r, 'the mark opened the row').not.toHaveClass(/open/);
+  expect(await page.evaluate(() => GATEWAY.quota_used)).toBe(2 + 1);
+
+  await r.getByRole('button', { name: 'Bring back the old one' }).click();
+  await expect(ar).toHaveText(OLD);
+  await expect(note).toHaveText('The old Arabic is back.Write it again');
+  await r.getByRole('button', { name: 'Write it again' }).click();
+  await giveArabic(page, 'بِخُنوع — meekly');                    // English after the dash, again
+  await expect(note).toHaveText('No new Arabic this time.');
+  await expect(ar).toHaveText(OLD);
+  expect(await page.evaluate(() => GATEWAY.quota_used), 'charged for no answer').toBe(3);
+
+  await again(page, 'meekly').click();
+  await giveArabic(page, 'بِذُلٍّ ووَداعة');
+  await expect(ar).toHaveText('بِذُلٍّ ووَداعة');
+  await expect(pvRow(page, 'docile').locator('.pv-a')).toHaveText('مجموعة وثائق عن شخص');
+  await page.locator('#keep').click();
+  await expect(page.locator('#mergemsg')).toContainText('Merged 2 words.');
+  expect(await page.evaluate(() => W.find(x => x.w === 'meekly').a)).toBe('بِذُلٍّ ووَداعة');
+});
+
+/* Faults, from the mockup: on a phone the mark beside the Arabic took 33px from the ~167px the
+   Arabic has beside a picture, and docile's went to two lines; so there it stands in the row's
+   right margin, under the ×, and the Arabic is on a line of its own there even when it is
+   short (dire), or the mark would stand on the ×. On a wider screen it sits just before the
+   Arabic, on its line. */
+for (const size of [PHONE, { width: 1280, height: 800 }]) {
+  test(`the mark keeps clear of the Arabic, at ${size.width}`, async ({ page }) => {
+    await add(page, { size, words: ['meekly', 'dire'] });
+    await page.evaluate(() => { testArabic = () => new Promise(() => {}); });
+    await press(page);
+    await answer(page, [{ ...card('meekly'), a: OLD }, { ...card('dire'), a: 'مُريع' }]);
+    for (const w of ['meekly', 'dire']) {
+    const r = pvRow(page, w);
+    const m = await again(page, w).boundingBox(), a = await r.locator('.pv-a').boundingBox(), x = await out(page, w).boundingBox();
+    if (size.width < 720) {
+      expect(m.x, 'the mark is over the Arabic').toBeGreaterThanOrEqual(a.x + a.width);
+      expect(Math.abs((m.x + m.width / 2) - (x.x + x.width / 2)), 'not under the ×').toBeLessThan(4);
+      expect(m.y, 'the mark is on the ×').toBeGreaterThanOrEqual(x.y + x.height - 1);
+      expect(Math.abs(m.y - a.y), 'not level with the Arabic').toBeLessThan(10);
+    } else {
+      expect(m.x + m.width, 'the mark is over the Arabic').toBeLessThanOrEqual(a.x);
+      expect(Math.abs((m.y + m.height / 2) - (a.y + a.height / 2)), 'not on the Arabic\'s line').toBeLessThan(6);
+    }
+    }
+  });
+}
+
+/* Fault to keep out: a mark that can only fail, where nothing could write the Arabic again. */
+test('with nothing to write it, there is no mark', async ({ page }) => {
+  await add(page, { words: ['meekly'] });
+  await press(page);
+  await answer(page, [card('meekly')]);
+  await expect(page.locator('#keep')).toHaveText('Keep this word');
+  await expect(page.locator('.pv-are')).toHaveCount(0);
+  await expect(page.locator('.pv-arn')).toHaveCount(0);
+});

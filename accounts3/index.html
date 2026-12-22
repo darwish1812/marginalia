@@ -1365,6 +1365,23 @@
         border:1px solid currentColor; white-space:nowrap}
   .pv-a{font-family:"Noto Naskh Arabic",serif; font-size:16px; color:var(--ink-2);
         direction:rtl; margin-left:auto; padding-left:14px}
+  /* The Arabic and the mark that writes it again (December 2026). The mark is the picture's
+     own "another one", against the Arabic so which it changes is plain. */
+  .pv-aw{margin-left:auto; display:flex; flex:1 1 auto; justify-content:flex-end; align-items:center; gap:9px;
+         padding-left:14px; min-width:0}
+  .pv-aw .pv-a{margin-left:0; padding-left:0; min-width:0}
+  .pv-a.fading{opacity:.35; transition:opacity .2s}
+  .pv-are{position:relative; flex:none; width:24px; height:24px; padding:0; border:1px solid rgba(241,239,233,.3);
+          border-radius:50%; background:transparent; color:var(--paper); cursor:pointer; display:grid; place-items:center}
+  .pv-are::before{content:""; position:absolute; inset:-10px}          /* a 44px target */
+  .pv-are svg{width:12px; height:12px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round}
+  @media(hover:hover){ .pv-are:hover{background:var(--paper); color:var(--night)} }
+  .pv-are:focus-visible{outline:2px solid var(--ink-1); outline-offset:2px}
+  .pv-are.busy svg{animation:pv-turn .8s linear infinite}
+  @media (prefers-reduced-motion:reduce){ .pv-are.busy svg{animation:none; opacity:.4} }
+  .pv-arn{font:12.5px/1.4 "Archivo",sans-serif; color:var(--dim); margin-top:5px}
+  .pv-arn button{background:none; border:0; padding:0 0 0 5px; font:inherit; color:var(--paper);
+                 text-decoration:underline; text-underline-offset:3px; cursor:pointer; min-height:28px}
   .pv-d{font-size:14px; color:var(--dim); margin-top:4px; line-height:1.5; max-width:78ch}
   /* folded away until the row is opened */
   .pv-more{display:none; margin-top:7px; padding-top:7px; border-top:1px dashed var(--rule)}
@@ -1422,7 +1439,12 @@
   @media(max-width:719px){
     .pv-row.has-slot > .pv-b{display:contents}
     .pv-row.has-slot .pv-top{align-content:center; row-gap:4px}
-    .pv-row.has-slot :is(.pv-d,.pv-more,.pv-miss){grid-column:1/-1}
+    .pv-row.has-slot :is(.pv-d,.pv-more,.pv-miss,.pv-arn){grid-column:1/-1}
+    /* Beside a picture the Arabic has about 167px, and the mark beside it took 33px more:
+       docile's went to two lines. On a phone the mark stands in the row's right margin, under
+       the ×, level with the Arabic's first line, and the Arabic keeps all its width. */
+    .pv-row.can-go .pv-aw{position:relative; gap:0; flex-basis:100%}   /* never on the ×'s line, even short */
+    .pv-row.can-go .pv-are{position:absolute; right:-41px; top:3px}
   }
   /* after the phone rule, which it has to beat: pictures off leaves no column for them */
   body.nopics .pv-row.has-slot{display:block}
@@ -7858,9 +7880,18 @@ function previewRow(x, forceOpen, withSlot){
   tag.setAttribute('aria-haspopup','menu');
   tag.addEventListener('click', ()=> openTagMenu(x, tag));
   head.appendChild(tag);
-  if(x.a){ const a=document.createElement('span'); a.className='pv-a'; a.lang='ar'; a.textContent=x.a; head.appendChild(a); }
+  if(x.a){
+    const aw=document.createElement('span'); aw.className='pv-aw';
+    if(!forceOpen && arabicOn()) aw.appendChild(arabicBtn(x));
+    const a=document.createElement('span'); a.className='pv-a'; a.lang='ar'; a.textContent=x.a;
+    aw.appendChild(a); head.appendChild(aw);
+  }
   body.appendChild(head);
   paintTag(x);
+  if(!forceOpen && x.a && arabicOn()){
+    const n=document.createElement('div'); n.className='pv-arn'; n.hidden=true; n.setAttribute('role','status');
+    body.appendChild(n);
+  }
 
   if(x.d){ const d=document.createElement('div'); d.className='pv-d'; d.textContent=x.d; body.appendChild(d); }
 
@@ -8436,6 +8467,7 @@ function showPreview(arr, madeFields){
   PENDING = {arr, all:arr.slice(), madeFields, takeBad:false, rows:new Map(), art:new Map(), big:new Set(), out:new Set(),
              looking:new Set(), asked:new Set(), missed:new Set(), bare:new Set(), saving:null, kept:false,
              chosen:new Map(), pools:new Map(), phrase:new Map(), says:new Map(), busy:new Set(),
+             arOld:new Map(), arBusy:new Set(), arSays:new Map(),
              home:homeFresh()};
   /* The summary described a list that has now been sent and answered. Left standing it
      read "2 to enrich" above two enriched words waiting to be kept — a sentence about
@@ -8729,6 +8761,81 @@ function picHTML(x){
    the gateway gives no photograph for a word that is not a thing, so a scene's drawing
    stays either way. Twenty words a request, which is the gateway's limit. */
 let testPicture = null;     // a test lends the gateway's answer here
+/* ---------- one word's Arabic, written again ----------
+   Asked for in December 2026: a word that came back with poor Arabic could only be kept with
+   it, or left out and sent again, and sent again the whole entry was rewritten — the meaning,
+   the sentence and the picture the reader had already read could all change. The round mark
+   beside the Arabic asks the gateway's /arabic for the Arabic alone, sending the meaning shown
+   so that the Arabic is for that sense. The new one takes the old one's place, and a line
+   under the word gives the old one back. Mocked three ways (replace with a way back, choose
+   between the two, say first what it should be); the reader chose the first. */
+let testArabic = null;      // a test lends the gateway's answer here
+function arabicOn(){ return photosOn() || !!testArabic; }
+function arabicBtn(x){
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'pv-are';
+  b.title = 'Write the Arabic again';
+  b.setAttribute('aria-label', 'Write the Arabic for ' + x.w + ' again');
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg>';
+  b.addEventListener('click', ()=> arabicAgain(x));
+  return b;
+}
+async function askArabic(x){
+  const word = {w:x.w, p:x.p||'', d:x.d||'', e:x.e||'', a:x.a||''};
+  let a;
+  if(testArabic) a = await testArabic(word);
+  else{
+    const {data:{session}} = await sb.auth.getSession();
+    if(!session) throw Object.assign(new Error('signed out'), {soft:'You are signed out.'});
+    const r = await fetch(FN + '/arabic', {method:'POST',
+      headers:{Authorization:'Bearer ' + session.access_token, 'Content-Type':'application/json'},
+      body: JSON.stringify({word})});
+    const body = await r.json().catch(()=>null);
+    if(!r.ok) throw Object.assign(new Error('HTTP ' + r.status), {soft:(body && body.message) || 'That did not go through.'});
+    a = body && body.a;
+  }
+  /* The gateway checks this too; a reply that is not Arabic, or is the same, is no answer. */
+  a = typeof a === 'string' ? a.trim() : '';
+  return /[\u0600-\u06FF]/.test(a) && !/[A-Za-z<>]/.test(a) && a !== x.a ? a : null;
+}
+async function arabicAgain(x){
+  const P = PENDING;
+  if(!P || P.saving || P.arBusy.has(x)) return;
+  P.arBusy.add(x); P.arSays.delete(x); paintArabic(x);
+  let a = null, say = '';
+  try{ a = await askArabic(x); if(!a) say = 'No new Arabic this time.'; }
+  catch(e){ say = (e && e.soft) || 'The Arabic could not be written again.'; }
+  if(P.saving) await P.saving;
+  P.arBusy.delete(x);
+  if(PENDING!==P) return;                               // kept, or thrown away, while it was asked
+  if(a){
+    if(!P.arOld.has(x)) P.arOld.set(x, x.a);
+    x.a = a;
+    if(GATEWAY){ GATEWAY.quota_used = (GATEWAY.quota_used||0) + 1; showQuota(); }
+  }else P.arSays.set(x, say);
+  paintArabic(x);
+}
+function paintArabic(x){
+  const P = PENDING, row = P && P.rows.get(x);
+  if(!row) return;
+  const busy = P.arBusy.has(x), a = row.querySelector('.pv-a'), b = row.querySelector('.pv-are'), n = row.querySelector('.pv-arn');
+  if(a) a.textContent = x.a;
+  if(b){ b.classList.toggle('busy', busy); b.setAttribute('aria-busy', String(busy)); }
+  if(a) a.classList.toggle('fading', busy);
+  if(!n) return;
+  n.textContent = '';
+  const old = P.arOld.get(x), say = P.arSays.get(x);
+  const link = (text, go)=>{ const k = document.createElement('button'); k.type = 'button'; k.textContent = text;
+                             k.addEventListener('click', go); return k; };
+  if(busy) n.append('Writing the Arabic again…');
+  else if(say) n.append(say);
+  else if(old !== undefined && old === x.a) n.append('The old Arabic is back.', link('Write it again', ()=> arabicAgain(x)));
+  else if(old !== undefined){
+    n.append('New Arabic.', link('Bring back the old one', ()=>{ x.a = old; paintArabic(x); }));
+  }
+  n.hidden = !n.textContent;
+}
+
 function photosOn(){
   return !!testPicture || (ACCOUNTS && store===cloudStore && !!(GATEWAY && GATEWAY.enabled));
 }
