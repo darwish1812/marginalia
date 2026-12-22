@@ -86,7 +86,7 @@ test('a video call is a fourth way of being asked, and only where there is one',
   /* Fault: four buttons on one line ran off a small phone. */
   for (const width of [320, 375]) {
     await page.setViewportSize({ width, height: 740 });
-    const boxes = await page.locator('#fc .seg .btn').evaluateAll(bs => bs.map(b => b.getBoundingClientRect()).map(r => [Math.round(r.top), r.right]));
+    const boxes = await page.locator('#fc .seg[aria-label="How to ask"] .btn').evaluateAll(bs => bs.map(b => b.getBoundingClientRect()).map(r => [Math.round(r.top), r.right]));
     expect(new Set(boxes.map(x => x[0])).size, `two lines at ${width}`).toBe(1);
     expect(Math.max(...boxes.map(x => x[1])), `off the side at ${width}`).toBeLessThanOrEqual(width);
   }

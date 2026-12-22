@@ -1660,6 +1660,11 @@
      phone, where the fields are one, it wrapped "Sounds alike" onto two lines. See
      fcShelf(). */
   .fc-shelf{margin:16px 0 0; padding-top:12px; border-top:1px solid var(--rule)}
+  /* the kind of word: the same two-way switch as "Ask me with", so it reads as a setting of
+     the round and not as one more field */
+  .fc-kind{display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; margin:0 0 12px}
+  .fc-kind .fc-ask{margin:0}
+  .fc-kind-note{flex-basis:100%; margin:0; font:italic 400 13.5px/1.4 "Newsreader",Georgia,serif; color:var(--dim)}
   .fc-shelf-h{font:600 10.5px "Archivo",sans-serif; letter-spacing:.14em; text-transform:uppercase;
               color:var(--dim); margin:0 0 9px}
   .fc-f.extra{border-style:dashed; --c:var(--paper)}
@@ -3903,6 +3908,16 @@ let fcPicks = new Set(), fcPick = null;
 /* Which fields are ticked. Kept out here rather than read off the checkboxes, so that a
    finished round can come back to the picker with the same ones still ticked. -1 is unfiled. */
 let fcSel = new Set();
+/* Which kind of word a round asks: every kind, or the adjectives and adverbs only (December
+   2026). The reader wanted to practise the describing words, to use them, not only know them.
+   Two ways were mocked: one more row on the shelf, "Adjectives & adverbs · 74", beside
+   Slipping; or this, a condition on whatever is ticked, so a field gives only its adjectives.
+   The reader chose this one. Its cost: one more control, and while it is on a field's count
+   means fewer words than it did — the line under it says so. A word tagged with a pair
+   ("verb / adjective") counts as either. */
+let fcKind = 'any';
+function fcDescribing(x){ return /\b(adjective|adverb)\b/i.test(String(x.p || '')); }
+function fcKindOk(x){ return fcKind === 'any' || fcDescribing(x); }
 
 /* the one place a ✓ moves, so the book, the tally and the filter cannot disagree */
 function setLearned(w, on){
@@ -4077,13 +4092,13 @@ const fcShuffle = a=>{ for(let i=a.length-1;i>0;i--){ const j=Math.random()*(i+1
 function fcPool(sel){
   const known = new Set(FIELDS.map(f=>f.id));
   const key = x => (x.f == null || !known.has(x.f)) ? -1 : x.f;
-  const out = W.filter(x => x.d && sel.has(key(x)) && !(fcSkip && done.has(x.w)));
+  const out = W.filter(x => x.d && sel.has(key(x)) && !(fcSkip && done.has(x.w)) && fcKindOk(x));
   /* Slipping deals its words ticked or not: one right answer ticks a word again, but it is
      in the pile until the second day, and leaving it out then would strand it there. */
-  if(sel.has(SLIP_ID)) slipWords().forEach(x=>{ if(!out.includes(x)) out.push(x); });
+  if(sel.has(SLIP_ID)) slipWords().forEach(x=>{ if(fcKindOk(x) && !out.includes(x)) out.push(x); });
   /* Sounds alike too, ticked or not: knowing a word is not the same as keeping it apart
      from the one it sounds like, which is what this row is for. */
-  if(sel.has(SOUND_ID)) soundWords().forEach(x=>{ if(!out.includes(x)) out.push(x); });
+  if(sel.has(SOUND_ID)) soundWords().forEach(x=>{ if(fcKindOk(x) && !out.includes(x)) out.push(x); });
   return out;
 }
 const fcOne = id => fcPool(new Set([id]));         /* one field's count, for the picker */
@@ -4144,7 +4159,10 @@ function fcPickScreen(){
   const rows = fcRows();
   /* a field emptied by the skip setting cannot be tested, so it cannot stay ticked */
   const live = new Set(rows.filter(r=>r.n).map(r=>r.id));
-  const nSlip = slipWords().length, nSound = soundWords().length;
+  const nSlip = slipWords().filter(fcKindOk).length, nSound = soundWords().filter(fcKindOk).length;
+  /* offered only where there is something to narrow to */
+  if(!W.some(x => x.d && fcDescribing(x))) fcKind = 'any';
+  const kinds = W.some(x => x.d && fcDescribing(x));
   if(nSlip) live.add(SLIP_ID);
   if(nSound) live.add(SOUND_ID);
   fcSel.forEach(id=>{ if(!live.has(id)) fcSel.delete(id); });
@@ -4173,6 +4191,11 @@ function fcPickScreen(){
            <button type="button" id="fc-none">None</button>
          </span>
        </div>
+       ${kinds ? `<div class="fc-kind"><span class="fc-ask">Kind of word</span>
+         <span class="seg" role="group" aria-label="Kind of word">${[['any','Every kind'],['describing','Adjectives &amp; adverbs']].map(([k,label])=>
+           `<button class="btn" data-kind="${k}" aria-pressed="${fcKind===k}">${label}</button>`).join('')}</span>
+         ${fcKind === 'describing' ? '<p class="fc-kind-note">Every count below is the adjectives and adverbs only.</p>' : ''}
+       </div>` : ''}
        <div class="fc-fields">${rows.map(r=>{
           const on = fcSel.has(r.id);
           return `<label class="fc-f${r.n ? (on?' on':'') : ' off'}" style="--c:${esc(r.ink)}">
@@ -5725,6 +5748,8 @@ fcBody.addEventListener('click', e=>{
     });
     return fcTotal();
   }
+  const kd = e.target.closest('[data-kind]');
+  if(kd && fcBody.contains(kd)){ fcKind = kd.dataset.kind; return fcPickScreen(); }
   const g = e.target.closest('[data-front]');
   if(g){
     fcFront = g.dataset.front;

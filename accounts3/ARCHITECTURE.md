@@ -701,6 +701,20 @@ end of a round still explain it. Measured with the reader's eight fields: the *W
 block went from 780px to 722px at 375 wide and from 491 to 418 at tablet and laptop width,
 and the first field now starts 38px below its heading.
 
+**The kind of word (December 2026).** The reader wanted to practise the adjectives and
+adverbs, to use them and not only know them. Above the fields a switch, *Kind of word: Every
+kind · Adjectives & adverbs*, the same two-way control as *Ask me with*, so it reads as a
+setting of the round and not as one more field. Turned on, every count is of that kind only —
+each field, Slipping and Sounds alike — a field with none is greyed, and the round deals only
+those words; a line under the switch says the counts have changed. A word tagged with a pair
+("verb / adjective") counts. Not offered in a booklet with no such word. In the reader's 243
+words: 67 adjectives, 4 adverbs and 3 pairs. Two ways were mocked: one more tile on the shelf,
+*Adjectives & adverbs · 74*, beside Slipping; and this. The tile was one press and shorter
+(722px became 776 at 375 wide, against 817 for the switch, whose first field moves from 38px
+to 133px down), but it adds to what else is ticked: with *Character & Temperament* it gives
+all 35 of that field, not its 21 adjectives. The reader chose the switch. **Cost:** one more
+control, and while it is on, a field's tile means fewer words than it did a moment before.
+
 One record a link, `{a, b, kind}`, `a` and `b` the two words' `norm` with `a < b`, so a link
 survives re-enrichment. A link whose other word has gone is not shown, and comes back with
 it. Signed in, and once `supabase/links.sql` has made the table, it is a row of `links`;

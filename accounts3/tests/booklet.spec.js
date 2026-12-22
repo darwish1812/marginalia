@@ -350,9 +350,9 @@ test.describe('the deck', () => {
     await withVoice(page);                 // or there is nothing to ask by ear with
     await stock(page);
     await page.locator('.dest[data-dest="study"]').click();
-    const ask = page.locator('#fc .seg button');
+    const ask = page.locator('#fc .seg[aria-label="How to ask"] button');
     await expect(ask).toHaveCount(2);
-    const seg = await page.locator('#fc .seg').boundingBox();
+    const seg = await page.locator('#fc .seg[aria-label="How to ask"]').boundingBox();
     const btn = await ask.first().boundingBox();
     expect(seg.height, 'the control collapsed and its buttons hang out of it')
       .toBeGreaterThanOrEqual(btn.height);
@@ -371,7 +371,7 @@ test.describe('the deck', () => {
     });
     await stock(page);
     await page.locator('.dest[data-dest="study"]').click();
-    await expect(page.locator('#fc .seg')).toHaveCount(0);
+    await expect(page.locator('#fc .seg[aria-label="How to ask"]')).toHaveCount(0);
     await page.locator('#fc-all').click();
     await expect(page.locator('#fc-go')).toBeEnabled();
     await page.locator('#fc-go').click();
@@ -526,6 +526,53 @@ test.describe('the deck', () => {
       expect(Math.round(slip.height)).toBe(Math.round(lastField.height));
       expect(Math.round(sound.height)).toBe(Math.round(lastField.height));
       expect(Math.round(slip.width)).toBe(Math.round(lastField.width));   // a field's column, not both
+    });
+  }
+
+  /* The kind of word (December 2026): the reader wanted to practise the adjectives and
+     adverbs. Faults: a switch that changes the counts but not the round, or the round but not
+     the counts; a field with none of them still offered; a word tagged with a pair
+     ("verb / adjective") left out; Sounds alike dealing a noun under "adjectives"; the switch
+     offered in a booklet with nothing to narrow to; and a switch too wide for a phone. */
+  for (const [name, size] of [['phone', PHONE], ['laptop', DESKTOP]]) {
+    test(`the kind of word narrows every count and the round with them (${name})`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await stock(page);
+      await page.evaluate(() => { W.find(x => x.w === 'fuss').p = 'noun / adjective'; });
+      await page.evaluate(() => linkSet('blunt', 'backlash', 'sounds', true));
+      await page.locator('.dest[data-dest="study"]').click();
+      const kind = page.locator('.fc-kind'), count = id => page.locator(`.fc-fields input[data-id="${id}"]`).locator('xpath=..').locator('b');
+      await expect(kind.getByRole('button', { name: 'Every kind' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(count(3)).toHaveText('3');
+      await expect(page.locator('#fc-row-sound b')).toHaveText('2');
+      await expect(page.locator('.fc-kind-note')).toHaveCount(0);
+
+      await kind.getByRole('button', { name: 'Adjectives & adverbs' }).click();
+      await expect(page.locator('.fc-kind-note')).toHaveText('Every count below is the adjectives and adverbs only.');
+      await expect(count(4)).toHaveText('3');
+      await expect(count(1)).toHaveText('3');                          // blunt, awkward, and fuss as a pair
+      await expect(page.locator('.fc-fields input[data-id="3"]'), 'a field with none offered').toBeDisabled();
+      await expect(page.locator('#fc-row-sound b')).toHaveText('1');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'wider than the screen').toBe(true);
+      if (name === 'phone') {                                          // and on one line, on the smallest phone
+        await page.setViewportSize({ width: 320, height: 740 });
+        const tops = await kind.locator('.btn').evaluateAll(bs => bs.map(b => Math.round(b.getBoundingClientRect().top)));
+        expect(new Set(tops).size, 'two lines at 320').toBe(1);
+        await page.setViewportSize(size);
+      }
+      await page.locator('#fc-all').click();
+      await expect(page.locator('#fc-go')).toHaveText('Start · 10 words');
+      await page.locator('#fc-go').click();
+      expect(await page.evaluate(() => fcDeck.map(x => x.p).filter(p => !/adjective|adverb/.test(p))), 'another kind dealt').toEqual([]);
+      expect(await page.evaluate(() => fcDeck.length)).toBe(10);
+
+      await page.evaluate(() => fcPickScreen());
+      await kind.getByRole('button', { name: 'Every kind' }).click();
+      await expect(count(4)).toHaveText(String(PACK.words.filter(x => x.f === 4).length));
+      await expect(page.locator('.fc-kind-note')).toHaveCount(0);
+
+      await page.evaluate(() => { W.forEach(x => { x.p = 'noun'; }); fcPickScreen(); });
+      await expect(kind, 'offered with nothing to narrow to').toHaveCount(0);
     });
   }
 
