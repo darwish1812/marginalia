@@ -648,6 +648,41 @@ test.describe('the deck', () => {
     await expect(page.locator(`.card[data-w="${a}"]`)).toBeInViewport();
   });
 
+  /* A shorter opened card (December 2026). Faults: the sentence's speaker on a row of its own
+     under the sentence ("Hear the sentence"), and the linked words' label on a line of its own;
+     together they made an opened card about 50px taller than it needed to be on a phone. The
+     speaker now sits at the sentence's right, level with its first line, with the text kept
+     clear of it; the label shares the first line with the words. Pressing the speaker reads
+     the sentence and does not fold the card. */
+  test('the sentence speaker sits at the sentence right, and the link label shares a line', async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await stock(page);
+    const [a, b] = [PACK.words[0].w, PACK.words[10].w];
+    await linkByHand(page, a, b, 'means');
+    await page.locator('#lensbtn').click();
+    await page.locator('#linksbtn').click();
+    await page.locator('#lensbtn').click();
+    await openCard(page, a);
+    const card = page.locator(`.card[data-w="${a}"]`);
+    const ex = await card.locator('.ex').boundingBox();
+    const sp = await card.locator('.say-ex').boundingBox();
+    /* where any line of the sentence may run to, however it wraps: measuring the words
+       themselves passed with no room kept, because this sentence happened to wrap 4px short */
+    const text = await card.locator('.ex').evaluate(el =>
+      el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight));
+    expect(sp.y + sp.height, 'the speaker is below the sentence').toBeLessThanOrEqual(ex.y + ex.height + 1);
+    expect(Math.round(sp.y - ex.y), 'the speaker is not level with the first line').toBeLessThanOrEqual(4);
+    expect(Math.round(ex.x + ex.width - (sp.x + sp.width)), 'the speaker is not at the right').toBeLessThanOrEqual(1);
+    expect(text, 'the sentence runs under the speaker').toBeLessThanOrEqual(sp.x);
+    const k = await card.locator('.lk-k').boundingBox(), w = await card.locator('.lk-w').first().boundingBox();
+    expect(Math.abs((k.y + k.height / 2) - (w.y + w.height / 2)), 'the label is on a line of its own').toBeLessThan(8);
+
+    await page.evaluate(() => { window.__spoke = []; speak = (t) => { window.__spoke.push(t); }; });
+    await card.locator('.say-ex').click();
+    expect(await page.evaluate(() => window.__spoke)).toEqual([await card.getAttribute('data-ex')]);
+    await expect(card).toHaveClass(/open/);
+  });
+
   /* Fault: unlinking from one card left the link standing on the other. */
   test('unlinking takes the link off both cards', async ({ page }) => {
     await page.setViewportSize(DESKTOP);

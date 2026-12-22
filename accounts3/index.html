@@ -560,15 +560,23 @@
   .say:hover{border-color:var(--c); color:var(--c)}
   .say:focus-visible{outline:2px solid var(--c); outline-offset:2px}
   .say.speaking{background:var(--c); border-color:var(--c); color:var(--paper)}
+  /* The sentence's speaker, at the sentence's right, level with its first line (December 2026).
+     It was a pill on a row of its own under the sentence — "Hear the sentence" — and with the
+     linked words and the Careful note an opened card grew past 430px on a phone. Three places
+     were mocked: after the sentence's last word, which the reader disliked (it hung off the end
+     of the line, and alone on a line when the sentence filled its last); on the ink rule; and
+     beside the word's speaker. The reader chose this one, from a version in which the whole
+     sentence played when pressed, keeping only the icon as the button: pressing the sentence
+     still opens and closes the card, as it always has. The text keeps clear of it by the
+     padding on .ex below. */
   .say-ex{
-    position:relative;
-    display:inline-flex; align-items:center; gap:5px; margin-top:9px; padding:6px 11px;
-    border:1px solid rgba(34,36,63,.16); border-radius:99px; background:transparent; cursor:pointer;
-    font:600 10px/1 "Archivo",sans-serif; letter-spacing:.13em; text-transform:uppercase;
-    color:rgba(34,36,63,.68); transition:all .15s ease;
+    position:absolute; right:0; top:1px;
+    display:grid; place-items:center; width:26px; height:26px; padding:0; margin:0;
+    border:1px solid rgba(34,36,63,.2); border-radius:50%; background:transparent; cursor:pointer;
+    color:rgba(34,36,63,.6); transition:all .15s ease;
   }
-  .say-ex::after{content:""; position:absolute; inset:-10px -6px}
-  .say-ex svg{width:10px; height:10px; fill:currentColor}
+  .say-ex::after{content:""; position:absolute; inset:-9px}       /* a 44px target round a 26px circle */
+  .say-ex svg{width:11px; height:11px; fill:currentColor}
   .say-ex:hover{color:var(--c); border-color:var(--c)}
   .say-ex:focus-visible{outline:2px solid var(--c); outline-offset:2px}
   .say-ex.speaking{background:var(--c); border-color:var(--c); color:var(--paper)}
@@ -582,6 +590,7 @@
   .fc-replay.speaking{background:var(--c,var(--ink-1)); border-color:var(--c,var(--ink-1)); color:var(--paper)}
   #fc-say.speaking{background:rgba(201,146,47,.32); border-color:var(--c,var(--ink-1))}
   body.nosound .say,body.nosound .say-ex{display:none}
+  body.nosound .card .ex{padding-right:0}       /* no speaker to keep clear of */
   /* .card.open .pic outranks body.nopics .pic, so pictures switched off came back on any
      opened card once the picture moved inside it; the switch names the opened card too. */
   body.nopics .pic, body.nopics .card.open .pic{display:none}
@@ -621,7 +630,7 @@
   body:not(.nopics) .card.open .body:has(> .pic){display:grid; grid-template-columns:64px minmax(0,1fr);
                                                column-gap:12px; align-items:start}
   body:not(.nopics) .card.open .body:has(> .pic) > *{grid-column:1 / -1}
-  body:not(.nopics) .card.open .body:has(> .pic) > :is(.say-ex,.filebtn){justify-self:start}
+  body:not(.nopics) .card.open .body:has(> .pic) > .filebtn{justify-self:start}
   body:not(.nopics) .card.open .body:has(> .pic) > .ar{grid-column:2; grid-row:2}
   body:not(.nopics) .card.open .body:has(> .pic) > .pic:not(.big){grid-column:1; grid-row:2}
   /* a word with no Arabic: the thumbnail sits beside the meaning instead */
@@ -671,20 +680,23 @@
      At rest: the word, what it is, what it means, and the speaker - which stays, because
      hearing a word is the point of this booklet and never goes behind a gesture. The
      sentence, the picture, the warning and the Arabic unfold on a press, in place. */
-  .card .ex,.card .say-ex,.card .flag,.card .filebtn{display:none}
+  .card .ex,.card .flag,.card .filebtn{display:none}
   .card.open .ex,.card.open .flag{display:block}
-  .card.open .say-ex,.card.open .filebtn{display:inline-flex}
+  .card.open .filebtn{display:inline-flex}
+  .card .ex:has(> .say-ex){position:relative; padding-right:38px}
   .card.open .ar{display:block}
   /* Linked words, under the example: on the paper, in the card's own ink, because what a word
      is near to is part of the entry. Hidden unless the Linked words switch is on — the reader
      wanted them off by default — and, like the example above them, only on an opened card. On
      a card with none, nothing at all, not an empty rule. */
   .links{display:none}
-  body.links-on .card.open .links:not(:empty){display:grid; gap:7px; margin:14px 0 0; padding-top:11px;
+  body.links-on .card.open .links:not(:empty){display:grid; gap:5px; margin:11px 0 0; padding-top:9px;
                                    border-top:1px solid rgba(34,36,63,.12)}
   .lk{margin:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px}
+  /* The label shares the first line with the words (December 2026): on a line of its own it
+     cost a card 18px for two words of label. */
   .lk-k{font:700 9.5px "Archivo",sans-serif; letter-spacing:.13em; text-transform:uppercase;
-        color:rgba(34,36,63,.62); flex:none; width:100%}
+        color:rgba(34,36,63,.62); flex:none; margin-right:2px}
   .lk-w{font-family:"Fraunces",Georgia,serif; font-weight:600; font-size:15.5px; color:#22243F;
         background:none; border:0; padding:0; cursor:pointer; display:inline-flex; align-items:center; gap:6px;
         text-decoration:underline; text-decoration-color:rgba(34,36,63,.28); text-underline-offset:3px}
@@ -2081,6 +2093,7 @@
     /* pictures are screen-only: they break the two-column pagination and drink ink */
     .nav,.head,.chips,.panel,.gate,.mark,.say,.say-ex,.hint,.pic,
     .splash{display:none!important}
+    .card .ex{padding-right:0!important}        /* its speaker is not printed */
     body.study .body{display:block!important}
     /* The shell is chrome; the printed booklet is the book alone, running down the page. */
     .shell{display:block!important}
@@ -3335,7 +3348,7 @@ shown.forEach(f=>{
         ${x.d?`<p class="def">${esc(x.d)}</p>`:'<p class="def" style="opacity:.6">Captured — not enriched yet.</p>'}
         ${x.a?`<p class="ar" lang="ar" dir="rtl">${esc(x.a)}</p>`:''}
         ${picHTML(x)}
-        ${x.e?`<p class="ex">${ex}</p><button class="say-ex" data-say="ex">${SPK}Hear the sentence</button>`:''}
+        ${x.e?`<p class="ex">${ex}<button class="say-ex" data-say="ex" aria-label="Hear the sentence">${SPK}</button></p>`:''}
         <div class="links">${linksHTML(x)}</div>
         ${x.n?`<p class="flag"><b>Careful:</b> ${esc(x.n)}</p>`:''}
         ${unfiled(x)?`<button class="filebtn">File under ▾</button>`:''}
@@ -4879,13 +4892,25 @@ function aloudQuestion(x, kind){
 const AL_GAP = '\uE000';
 function aloudHint(words, i){
   const x = words[i], kind = aloudKind(words, i), e = String(x.e || '');
-  if(e) return kind === 'name'
+  const near = aloudNear(x);
+  if(e) return (kind === 'name'
     ? `Here is a sentence with the word left out: “${e.replace(/\*(.+?)\*/g, AL_GAP).replace(/\*/g, '')}”`
-    : `Here it is in a sentence: “${e.replace(/\*/g, '')}”`;
+    : `Here it is in a sentence: “${e.replace(/\*/g, '')}”`) + near;
   const pos = String(x.p || '').trim();
-  return kind === 'name'
+  return (kind === 'name'
     ? `It ${pos ? `is a ${pos} and ` : ''}begins with “${x.w.charAt(0)}”.`
-    : pos ? `It is a ${pos}.` : 'Think of where you have met it.';
+    : pos ? `It is a ${pos}.` : 'Think of where you have met it.') + near;
+}
+/* The words the reader linked as close in meaning, said after the hint (December 2026): the
+   reader asked for them in the spoken tests, and only there — the card test has no hint. Safe
+   for both questions: it never names the word being asked. Three at most, because it is said
+   aloud, and brazen has four. Sound-alikes are not offered: "it sounds like flagrant" is a clue
+   to the sound, which the reader already has, and a trap for the meaning. */
+function aloudNear(x){
+  const ws = linksOf(x.w, 'means').map(y => `“${y.w}”`).slice(0, 3);
+  if(!ws.length) return '';
+  const list = ws.length === 1 ? ws[0] : ws.slice(0, -1).join(', ') + ' and ' + ws[ws.length - 1];
+  return ` It is close in meaning to ${list}.`;
 }
 /* The answer, said after a word is missed. English only: the Arabic is on the card that comes up
    with it, and an English voice reading Arabic says nothing anyone could use. */

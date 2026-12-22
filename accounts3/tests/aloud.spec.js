@@ -204,6 +204,30 @@ test.describe('tested aloud', () => {
     expect(await page.evaluate(() => window.__asked.length), 'the Hint button asked the AI').toBe(asked);
   });
 
+  /* Asked for (December 2026): the words a reader linked as close in meaning are said after
+     the hint, in the spoken tests only. Faults: the links left out of the hint; a word with no
+     links given an empty "close in meaning to" ; and a sound-alike offered as if it were near
+     in meaning. */
+  test('the hint names the words linked as close in meaning, and only those', async ({ page }) => {
+    await stock(page);
+    await lend(page);
+    await page.evaluate(() => { linkSet('blunt', 'abrupt', 'means', true); linkSet('blunt', 'smug', 'sounds', true); });
+    await startWith(page, ['blunt', 'gaunt']);
+    await page.locator('[data-al="hint"]').click();
+    await turn(page);
+    const hint = await lastSaid(page);
+    expect(hint).toMatch(/^Here it is in a sentence: “.+” It is close in meaning to “abrupt”\.$/);
+    expect(hint).not.toContain('smug');
+    await expect(page.locator('.al-said')).toContainText('close in meaning to “abrupt”');
+
+    await page.locator('[data-al="tell"]').click();
+    await page.evaluate(() => aloudNext());
+    await turn(page);
+    await page.locator('[data-al="hint"]').click();
+    await turn(page);
+    expect(await lastSaid(page)).not.toContain('close in meaning');
+  });
+
   /* Faults: a wrong first answer marked missed with no hint ever given; a hint given twice; and
      after the hint, a wrong answer left unmarked. And, from the trial: a line written after a
      wrong answer, by a model not told the right one, made a clue up ("you're thinking in the

@@ -652,9 +652,28 @@ going to its card — a search or filter hiding that card is cleared first, beca
 leads nowhere is worse than one that loses your place. They are **off by default**, as the
 reader asked, behind a **Linked words** switch in View beside the Arabic one, and only on an
 opened card. The switch is a class on the body, not on each card, so a card drawn later
-needs nothing done to it. Measured: one kind of link adds 59px to an opened card at 375 and at 768 wide (45px of names, 14 of rule).
+needs nothing done to it. The label (*Close in meaning*) shares the first line with the
+words; on a line of its own, as first built, it cost 18px for two words of label.
 
-The **Sounds alike** row in the picker, under Slipping and drawn the same way, deals every
+**A shorter opened card (December 2026, the same month).** With the links and the Careful
+note an opened card passed 430px on a phone. Measured on *blunt* at 375 wide, the parts an
+opened card adds were: Careful 65px, Arabic 64, the example 59, the links 59, and the
+**Hear the sentence** pill on its own row 32. Three ways were mocked on the reader's own
+cards (*eunuch*, *gelded*, *brazen*): tighten (nothing hidden), the Arabic only with its
+switch, and folding Arabic, Linked and Careful behind labels. The reader chose the first.
+Where the sentence's speaker should go took a second round: after the sentence's last word
+(disliked: it hung off the line's end, and sat alone on a line when the sentence filled its
+last); on the ink rule; beside the word's speaker; and in the sentence's top right corner,
+first with the whole sentence as the button. The reader chose the corner with only the icon
+as the button, so pressing the sentence still opens and closes the card as it always did.
+The speaker is a 26px circle answering a tap 44px across, level with the sentence's first
+line, and `.ex` keeps 38px clear for it. **Measured:** *blunt* opened, with one link and its
+Careful note, went from 430px to 378 at 375 wide, and is 353 at 768 and 1280. **Cost:** the
+sentence's text is 38px narrower, so some sentences take a line more; and "Hear the
+sentence" is no longer written, only drawn — its name is in the button's label for a screen
+reader.
+
+The **Sounds alike** row in the picker, beside Slipping and drawn the same way, deals every
 enriched word with a sound-alike link, ticked or not. Each is asked as a **choice card**: the
 reader's own example sentence with the word taken out, and two buttons, the word and one of
 its sound-alikes. This tests the very mix-up the link records; a meaning card would only show
@@ -1530,7 +1549,13 @@ call with a voice model, and that design is gone. The entries it made wrong are 
   aloud, which was the point. (1) gives up a voice that can reply to anything: it only knows
   how to say the lines the booklet has.
 - **The booklet asks.** Each question, hint and answer is a fixed line built from the card
-  (`aloudQuestion`, `aloudHint`, `aloudAnswer`). It is said in the OpenAI voice, in the
+  (`aloudQuestion`, `aloudHint`, `aloudAnswer`). Since December 2026 the hint ends with the
+  words the reader linked as close in meaning — *"…It is close in meaning to “gelded”."* —
+  three at most, because it is said aloud (`aloudNear`). The reader asked for this in Aloud
+  and Video only; the card test has no hint, and a Hint button mocked there was dropped. It
+  never names the word being asked, so it serves both kinds of question. Sound-alikes are
+  left out: they are a clue to the sound, which the reader has, and a trap for the meaning.
+  The video call is given the same hint text, so it says the same. It is said in the OpenAI voice, in the
   reader's chosen voice or else the console's default, whether or not the natural voice is
   on. (While ElevenLabs reads the cards the reader's choice is one of its voices, so the test
   uses the console's *Voice for spoken tests*.) The lines are sent to `speak`'s `POST /` marked `for: 'aloud'`, which checks the tests'
