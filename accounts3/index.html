@@ -675,6 +675,24 @@
   .card.open .ex,.card.open .flag{display:block}
   .card.open .say-ex,.card.open .filebtn{display:inline-flex}
   .card.open .ar{display:block}
+  /* Linked words, under the example: on the paper, in the card's own ink, because what a word
+     is near to is part of the entry. Hidden unless the Linked words switch is on — the reader
+     wanted them off by default — and, like the example above them, only on an opened card. On
+     a card with none, nothing at all, not an empty rule. */
+  .links{display:none}
+  body.links-on .card.open .links:not(:empty){display:grid; gap:7px; margin:14px 0 0; padding-top:11px;
+                                   border-top:1px solid rgba(34,36,63,.12)}
+  .lk{margin:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px}
+  .lk-k{font:700 9.5px "Archivo",sans-serif; letter-spacing:.13em; text-transform:uppercase;
+        color:rgba(34,36,63,.62); flex:none; width:100%}
+  .lk-w{font-family:"Fraunces",Georgia,serif; font-weight:600; font-size:15.5px; color:#22243F;
+        background:none; border:0; padding:0; cursor:pointer; display:inline-flex; align-items:center; gap:6px;
+        text-decoration:underline; text-decoration-color:rgba(34,36,63,.28); text-underline-offset:3px}
+  .lk-w:hover{text-decoration-color:#22243F}
+  .lk-w i{width:7px; height:7px; border-radius:50%; background:var(--c); display:block; flex:none}
+  /* where a link has taken you: a ring that fades, so the eye finds the card it landed on */
+  .card.flash{box-shadow:0 0 0 3px var(--ink-1), 0 10px 26px rgba(0,0,0,.28)}
+  @media print{ .links{display:none !important} }
   .card:focus-visible{outline:2px solid var(--ink-1); outline-offset:3px}
 
   /* study mode */
@@ -1248,6 +1266,22 @@
   }
   @media(prefers-reduced-motion:reduce){ .ask-sheet,.ask-scrim{transition:none} }
   body.ask-on{overflow:hidden}
+  /* linking a word: the question sheet, with a search and a list in it */
+  .lk-sheet .seg{display:flex; margin:14px 0 0}
+  .lk-sheet .seg .btn{flex:1; width:auto}
+  .lk-find{width:100%; box-sizing:border-box; margin:12px 0 0; padding:11px 13px; border-radius:9px;
+           border:1px solid rgba(241,239,233,.22); background:rgba(0,0,0,.18); color:var(--paper);
+           font:400 15px "Newsreader",Georgia,serif}
+  .lk-cap{font:700 10px "Archivo",sans-serif; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); margin:16px 0 0}
+  .lk-list{list-style:none; margin:6px 0 0; padding:0; max-height:min(260px, 40vh); overflow-y:auto}
+  .lk-list li{display:flex; align-items:center; gap:10px; padding:9px 2px; border-bottom:1px solid var(--rule)}
+  .lk-list .w{font-family:"Fraunces",Georgia,serif; font-size:16.5px; flex:1; display:flex; align-items:center; gap:8px; min-width:0}
+  .lk-list .w i{width:7px; height:7px; border-radius:50%; background:var(--c); flex:none}
+  /* under the word, not beside it: beside it, a long field name ran over the word on a phone */
+  .lk-list .k{display:block; font:400 12.5px/1.3 "Newsreader",Georgia,serif; color:var(--dim)}
+  .lk-list button{font:600 10.5px "Archivo",sans-serif; letter-spacing:.1em; text-transform:uppercase; padding:7px 11px;
+                  border-radius:7px; border:1px solid rgba(241,239,233,.22); background:transparent; color:var(--paper); cursor:pointer; flex:none}
+  .lk-list button.on{border-color:var(--ink-7); color:var(--ink-7)}
 
   /* .cm-confirm and its rules went with the in-card confirmation. What is left is the line
      a failed write leaves on a card, which filing still uses. */
@@ -1608,6 +1642,59 @@
   .fc-f b{margin-left:auto; color:var(--c,var(--ink-1)); font-variant-numeric:tabular-nums}
   .fc-f.on{background:var(--night-2); border-color:var(--c,var(--ink-1))}
   .fc-f.off{opacity:.3; cursor:not-allowed}
+  /* Slipping, the row over the fields: across both columns, a dashed edge because it is a
+     different kind of row, and a sentence under its name. The row is set in capitals like
+     every field; the sentence is not a name, and in capitals it read as a shout. */
+  .fc-f.slip{grid-column:1/-1; border-style:dashed; flex-wrap:wrap; row-gap:2px}
+  .fc-f.slip b{color:var(--paper)}
+  .fc-f.slip .why{flex-basis:100%; padding-left:27px; font:400 13.5px/1.4 "Newsreader",Georgia,serif;
+                  text-transform:none; letter-spacing:0; color:var(--dim)}
+
+  /* Over a turned card: where a slipping word stands. Outside the card, because it is the
+     booklet speaking about the word, not the word. */
+  .fc-slip{width:min(560px,100%); margin:0; flex:none; font:600 10.5px/1.5 "Archivo",sans-serif;
+           letter-spacing:.14em; text-transform:uppercase; color:var(--dim); text-align:center;
+           display:flex; gap:4px 8px; justify-content:center; align-items:center; flex-wrap:wrap}
+  .fc-slip[hidden]{display:none}
+  /* a line of its own: sharing the kicker's line, a flex item shrank it to one word a row */
+  .fc-slip .say{flex-basis:100%; letter-spacing:0; text-transform:none;
+                font:400 14px/1.4 "Newsreader",Georgia,serif; color:var(--paper)}
+  /* Right on how many of the two days: filled is a day it was right. */
+  .pips{display:inline-flex; gap:4px}
+  .pips i{width:9px; height:9px; border-radius:50%; border:1.5px solid var(--ink-7); display:block; box-sizing:border-box}
+  .pips i.on{background:var(--ink-7)}
+
+  /* The choice card, for Sounds alike: the sentence with its gap, the two words, and once one
+     is chosen what both mean. On the card's paper, because it is the card. */
+  .fc-card.pick{text-align:center}
+  .pick-ask{font-family:"Newsreader",Georgia,serif; font-size:19px; line-height:1.5; color:#22243F; margin:4px 0 0}
+  .pick-gap{display:inline-block; min-width:90px; border-bottom:2px solid var(--c); margin:0 3px; vertical-align:baseline}
+  .pick-row{display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin:20px 0 4px}
+  .pick-b{font:600 19px "Fraunces",Georgia,serif; padding:11px 22px; border-radius:10px; cursor:pointer;
+          border:1.5px solid rgba(34,36,63,.25); background:transparent; color:#22243F; min-width:130px}
+  .pick-b:not([disabled]):hover{border-color:#22243F}
+  .pick-b[disabled]{cursor:default; opacity:.55}
+  .pick-b.right{border-color:var(--ink-7); background:rgba(110,158,78,.14); opacity:1}
+  .pick-b.wrong{border-color:var(--ink-3); background:rgba(196,72,92,.1); opacity:1}
+  .pick-say{font-size:15px; line-height:1.5; color:#22243F; margin:12px 0 0; text-align:left}
+  .pick-say p{margin:4px 0 0}
+  .pick-say b{font-family:"Fraunces",Georgia,serif}
+  /* Next wears the plain outline, not I know it's green: after a wrong choice a green button
+     would read as a pass. The verdict is on the two words; the button only moves on. */
+  .fc-body.answering .pick-next{flex:1 1 auto}
+
+  /* The end of a round: what it did to Slipping, word by word. */
+  .slip-end{width:min(560px,100%); margin:6px 0 4px}
+  .slip-end .kick{font:700 10.5px "Archivo",sans-serif; letter-spacing:.16em; text-transform:uppercase;
+                  color:var(--dim); margin:0 0 8px}
+  .slip-end ol{list-style:none; margin:0; padding:0; border-top:1px solid var(--rule)}
+  .slip-end li{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 12px; padding:10px 2px;
+               border-bottom:1px solid var(--rule); align-items:center}
+  .slip-end .w{display:flex; align-items:center; gap:8px; font-family:"Fraunces",Georgia,serif; font-size:17px}
+  .slip-end .ink{width:8px; height:8px; border-radius:50%; background:var(--c); flex:none}
+  .slip-end .what{grid-column:1/-1; font-size:13.5px; color:var(--dim); line-height:1.4}
+  .slip-end li.gone .w{color:var(--dim)}
+  .slip-end .left{font-size:13.5px; color:var(--dim); margin:10px 0 0}
 
   .fc-foot{
     display:flex; align-items:center; gap:16px; margin-top:18px;
@@ -1816,7 +1903,7 @@
   .al-m.m-none{color:var(--dim)}
   .al-why{grid-column:1/-1; font-size:13.5px; color:var(--dim); line-height:1.4}
 
-  /* Still slipping, any field: a button now. The words on this screen show their own results. */
+  /* The Slipping pile, the card test's too: a button here. The words on this screen show their own results. */
   .al-slip{margin:-4px 0 18px}
   /* Each word's last three results, oldest first; this test's is outlined. */
   .al-trail{display:flex; gap:4px; align-self:center}
@@ -2152,6 +2239,7 @@
           <div class="ph">How they read</div>
           <button class="prow" id="study" aria-pressed="false">Study mode<span class="sw"></span></button>
           <button class="prow" id="arabic" aria-pressed="false">Arabic gloss<span class="sw"></span></button>
+          <button class="prow" id="linksbtn" aria-pressed="false">Linked words<span class="sw"></span></button>
         </div>
       </div>
       <div class="chips" id="inkchips"></div>
@@ -2497,6 +2585,23 @@
       <span class="av-ai">AI</span><span class="av-wait"></span></div>
     <div class="fc-body" id="fc-body"></div>
   </section>
+
+  <!-- Linking a word to another, from a card's menu: the question sheet's shape and ink, with
+       a search in it. A sheet of its own rather than the question's, which is built for a
+       sentence and two answers. -->
+  <div class="ask-scrim" id="lkscrim" hidden></div>
+  <div class="ask-sheet lk-sheet" id="lksheet" role="dialog" aria-modal="true" aria-labelledby="lk-q" hidden>
+    <button class="ask-grab" data-lkclose aria-label="Close"></button>
+    <p class="ask-q" id="lk-q"></p>
+    <span class="seg" role="group" aria-label="Which kind of link">
+      <button class="btn" data-lkkind="means" aria-pressed="true">Close in meaning</button>
+      <button class="btn" data-lkkind="sounds" aria-pressed="false">Sounds like</button>
+    </span>
+    <input class="lk-find" id="lkfind" type="search" placeholder="Find one of your words" autocomplete="off" aria-label="Find one of your words">
+    <p class="lk-cap" id="lkcap"></p>
+    <ul class="lk-list" id="lklist"></ul>
+    <div class="ask-row"><button class="btn" data-lkclose>Done</button></div>
+  </div>
 
   <!-- The question, on a phone. Static markup rather than built each time, because a sheet
        has to be in the page before it can be transitioned into it. -->
@@ -3228,6 +3333,7 @@ shown.forEach(f=>{
         ${x.a?`<p class="ar" lang="ar" dir="rtl">${esc(x.a)}</p>`:''}
         ${picHTML(x)}
         ${x.e?`<p class="ex">${ex}</p><button class="say-ex" data-say="ex">${SPK}Hear the sentence</button>`:''}
+        <div class="links">${linksHTML(x)}</div>
         ${x.n?`<p class="flag"><b>Careful:</b> ${esc(x.n)}</p>`:''}
         ${unfiled(x)?`<button class="filebtn">File under ▾</button>`:''}
       </div>
@@ -3384,6 +3490,8 @@ document.querySelector('.seg').addEventListener('click',e=>{
 });
 
 book.addEventListener('click',e=>{
+  const go = e.target.closest('.lk-w');
+  if(go){ e.stopPropagation(); linkGo(go.dataset.go); return; }
   const s = e.target.closest('[data-say]');
   if(s){
     e.stopPropagation();
@@ -3514,6 +3622,11 @@ function openCardMenu(card, btn){
   const x = W.find(y=>y.w===w);
   const menu = fieldMenu(x ? x.f : null, 'Send back to Unfiled');
   menu.appendChild(menuSep());
+  /* only an enriched word: a bare capture has no meaning to be near anything yet */
+  if(x && x.d){
+    const lk = menuItem('Link to a word'); lk.dataset.link = '1'; menu.appendChild(lk);
+    menu.appendChild(menuSep());
+  }
   const rm=menuItem('Remove this word'); rm.className='cm-item hot'; rm.dataset.remove='1';
   menu.appendChild(rm);
 
@@ -3525,6 +3638,7 @@ function openCardMenu(card, btn){
     const f = e.target.closest('[data-file]');
     if(f){ const v=f.dataset.file; closeCardMenu(); fileWord(w, v===''?null:+v); return; }
     if(e.target.closest('[data-remove]')){ confirmRemove(card); }
+    if(e.target.closest('[data-link]')){ closeCardMenu(); linkSheetOpen(w, card.querySelector('.more')); }
   });
 
   showMenu(menu, btn, btn || card.querySelector('.more'));
@@ -3548,6 +3662,73 @@ function showMenu(menu, btn, at, fromLeft){
    the one under the Arabic reads as more card, whatever it says. It is one dialog now, and
    the same one at every width — rising from the bottom edge on a phone, standing in the
    middle on anything wider. See askOpen(). */
+/* ---------- linking, by hand ----------
+   From a card's ⋯ menu. The sheet lists the word's links of the chosen kind; typing finds
+   any other enriched word. Link and Unlink say what the press will do, and the list says
+   what is linked now, so the state is never only in a button's colour. Each press is saved
+   at once and repaints both cards: there is no Save, and Done only closes. */
+let LK = null;                       /* {w, kind, back}: the sheet's word, while it is up */
+function linkSheetOpen(w, back){
+  const sheet = document.getElementById('lksheet'), scrim = document.getElementById('lkscrim');
+  LK = {w, kind:'means', back: back || null};
+  document.getElementById('lk-q').replaceChildren('Link ', Object.assign(document.createElement('i'), {textContent:w}), ' to');
+  const find = document.getElementById('lkfind');
+  find.value = '';
+  linkSheetPaint();
+  scrim.hidden = false; sheet.hidden = false;
+  document.body.classList.add('ask-on');
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{ scrim.classList.add('on'); sheet.classList.add('up'); }));
+  /* not the search on a phone: the keyboard would cover the links already made */
+  if(!matchMedia('(pointer: coarse)').matches) find.focus();
+  else sheet.querySelector('[data-lkkind][aria-pressed="true"]').focus();
+}
+function linkSheetClose(){
+  const sheet = document.getElementById('lksheet'), scrim = document.getElementById('lkscrim');
+  if(!LK) return;
+  const back = LK.back; LK = null;
+  sheet.classList.remove('up'); scrim.classList.remove('on');
+  document.body.classList.remove('ask-on');
+  setTimeout(()=>{ if(!LK){ sheet.hidden = true; scrim.hidden = true; } }, 300);
+  if(back) back.focus();
+}
+function linkSheetPaint(){
+  if(!LK) return;
+  const {w, kind} = LK, q = document.getElementById('lkfind').value.trim().toLowerCase();
+  document.querySelectorAll('[data-lkkind]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lkkind === kind)));
+  const now = linksOf(w, kind);
+  const rows = q ? W.filter(x => x.d && x.w !== w && x.w.toLowerCase().includes(q))
+                    .sort((a, b) => a.w.toLowerCase().indexOf(q) - b.w.toLowerCase().indexOf(q) || a.w.localeCompare(b.w)).slice(0, 12)
+                 : now;
+  document.getElementById('lkcap').textContent = q ? `Your words with “${q}”`
+    : now.length ? (kind === 'means' ? 'Close in meaning now' : 'Sounding like it now')
+    : 'Nothing linked this way yet. Find a word above.';
+  const field = x => FIELDS.find(f => f.id === x.f);
+  document.getElementById('lklist').innerHTML = rows.map(x => {
+    const on = linked(w, x.w, kind), f = field(x);
+    return `<li><span class="w" style="--c:${esc(aloudInk(x))}"><i aria-hidden="true"></i><span>${esc(x.w)}
+        <span class="k">${esc(f ? f.name : 'Unfiled')}</span></span></span>
+      <button data-lktie="${esc(x.w)}" class="${on ? 'on' : ''}" aria-label="${on ? 'Unlink' : 'Link'} ${esc(x.w)}">${on ? 'Unlink' : 'Link'}</button></li>`;
+  }).join('');
+}
+document.getElementById('lkfind').addEventListener('input', linkSheetPaint);
+document.getElementById('lkscrim').addEventListener('click', linkSheetClose);
+document.getElementById('lksheet').addEventListener('click', e=>{
+  if(!LK) return;
+  if(e.target.closest('[data-lkclose]')) return linkSheetClose();
+  const k = e.target.closest('[data-lkkind]');
+  if(k){ LK.kind = k.dataset.lkkind; return linkSheetPaint(); }
+  const t = e.target.closest('[data-lktie]');
+  if(t){
+    const other = t.dataset.lktie;
+    linkSet(LK.w, other, LK.kind, !linked(LK.w, other, LK.kind));
+    paintLinks(LK.w, other);
+    linkSheetPaint();
+    const again = document.querySelector(`[data-lktie="${CSS.escape(other)}"]`);
+    if(again) again.focus();
+  }
+});
+document.addEventListener('keydown', e=>{ if(LK && e.key === 'Escape'){ e.stopPropagation(); linkSheetClose(); } }, true);
+
 function confirmRemove(card){
   closeCardMenu();
   const w = card.dataset.w;
@@ -3648,6 +3829,15 @@ arBtn.addEventListener('click',()=>{
   arBtn.setAttribute('aria-pressed', String(!on));
   keepStill(topCard(), ()=>setArabicAll(!on));
 });
+/* Linked words: off until asked for, as the reader wanted, and like the Arabic one switch for
+   the whole book. A class on the body rather than on each card, so a card drawn later — after
+   an add, or a link made — needs nothing doing to it. */
+const lkBtn = document.getElementById('linksbtn');
+lkBtn.addEventListener('click',()=>{
+  const on = lkBtn.getAttribute('aria-pressed')==='true';
+  lkBtn.setAttribute('aria-pressed', String(!on));
+  keepStill(topCard(), ()=>document.body.classList.toggle('links-on', !on));
+});
 
 /* speech speed */
 const RATES=[0.6,0.75,0.9,1], RKEY='vocab-rate';
@@ -3683,8 +3873,17 @@ sBtn.addEventListener('click',()=>{
    By ear is offered only where the device has a voice to say it with. */
 const fcEl   = document.getElementById('fc'),    fcBody  = document.getElementById('fc-body'),
       fcCount= document.getElementById('fc-count'), fcBar = document.getElementById('fc-bar');
-let fcDeck = [], fcAt = 0, fcTurned = false, fcMissed = 0, fcKnown = 0,
+let fcDeck = [], fcAt = 0, fcTurned = false, fcKnown = 0,
     fcSkip = true, fcInk = 'var(--ink-1)', fcFront = 'word';
+/* The words missed in this round. A miss unticks the word, and it stays unticked until a
+   later test, even if it comes round again in this one and is answered right: by then the
+   answer was on screen a minute ago, and remembering the card is not knowing the word. */
+let fcHeld = new Set();
+/* What this round did to Slipping, word by word, for its end screen. */
+let fcSlipLog = new Map();
+/* The words this round asks as a choice (the Sounds alike row), and the one being asked:
+   {x, other, right, chosen}. A word dealt by a field as well is still asked as a choice. */
+let fcPicks = new Set(), fcPick = null;
 /* Which fields are ticked. Kept out here rather than read off the checkboxes, so that a
    finished round can come back to the picker with the same ones still ticked. -1 is unfiled. */
 let fcSel = new Set();
@@ -3701,6 +3900,157 @@ function setLearned(w, on){
   paint(); save(w, on); applyFilters();
 }
 
+/* ---------- the words that slip (December 2026) ----------
+   A word the reader had ticked and then misses, in either test, goes into Slipping and loses
+   its ✓. It comes out after right answers on two different days: right twice in one sitting
+   is remembering the card, not the word. A miss while it is in there starts it again.
+
+   The reader asked for this because ticked words were being forgotten with nothing to show
+   for it. The spoken test already had a "still slipping" list with another rule — not right
+   first time in two of its last three tests — and two meanings of one word on two screens
+   would be worse than either, so that rule is gone and both tests use this pile. What that
+   gave up: a word never ticked but missed again and again is no longer called slipping. It
+   is in Not yet, where it always was. Three designs were weighed: this pile, a flag the
+   reader sets by hand (it relies on noticing, which is the part that fails), and spaced
+   repetition (it changes what a ✓ means). The reader chose this one.
+
+   One record a word: {since, right, last}, dates as YYYY-MM-DD in the reader's own day.
+   right is 0 or 1 — at 2 the word is out and the record goes. Signed in, and once
+   slipping.sql has added the column, it is on the word's row, so a phone and a laptop
+   agree; otherwise on the device. */
+const SLIP_ID = -2;     /* the Slipping row among fcSel: fields are positive, -1 is Unfiled */
+const SOUND_ID = -3;    /* and the Sounds alike row */
+function slipToday(){
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function slipKey(){
+  let uid = null; try{ uid = ACCOUNTS && cloudStore.uid; }catch(e){}
+  return 'vocab-slipping' + (uid ? '-' + uid : '');
+}
+function slipInAccount(){ return store === cloudStore && cloudStore.slipCol; }
+function slipDevice(){
+  try{ const s = JSON.parse(localStorage.getItem(slipKey()) || '{}');
+       return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; }catch(e){ return {}; }
+}
+function slipAll(){ return slipInAccount() ? cloudStore.slips : slipDevice(); }
+function slipOf(w){ const s = slipAll()[w]; return s && typeof s === 'object' ? s : null; }
+/* Only words still in the booklet and with a meaning to test: a word removed since leaves
+   nothing to deal. Longest in the pile first. */
+function slipWords(){
+  const s = slipAll();
+  return W.filter(x => x.d && s[x.w]).sort((a, b) => String(s[a.w].since).localeCompare(String(s[b.w].since)));
+}
+function slipPut(w, s){
+  if(slipInAccount()) return cloudStore.saveSlip(w, s);
+  const all = slipDevice();
+  if(s) all[w] = s; else delete all[w];
+  try{ localStorage.setItem(slipKey(), JSON.stringify(all)); }catch(e){}
+}
+/* A miss. Says what it did, for the end of a round: 'new', 'again' or nothing. */
+function slipMiss(w, wasTicked){
+  const s = slipOf(w);
+  if(s){ slipPut(w, {since:s.since, right:0, last:null}); return 'again'; }
+  if(!wasTicked) return '';
+  slipPut(w, {since:slipToday(), right:0, last:null});
+  return 'new';
+}
+/* A right answer: 'right', 'left', 'today' (today already counted), or nothing. */
+function slipRight(w){
+  const s = slipOf(w), t = slipToday();
+  if(!s) return '';
+  if(s.last === t) return 'today';
+  if(s.right >= 1){ slipPut(w, null); return 'left'; }
+  slipPut(w, {since:s.since, right:1, last:t});
+  return 'right';
+}
+/* ---------- words that belong together (December 2026) ----------
+   Two of the reader's words can be linked as close in meaning, or as sounding alike. Asked
+   for because words that are near each other, often filed in different fields, were being
+   learned apart; seeing them side by side anchors them. On the card the links sit under the
+   example, hidden until the "Linked words" switch is on, as the reader asked. The Sounds
+   alike row in the picker deals the second kind as a choice between the two words.
+
+   The links are made by hand, from a card's ⋯ menu. The mockup also had the model suggest
+   them when words are added, and sound-alikes from outside the booklet with a gloss; the
+   reader set that aside as not important for now, so neither is built.
+
+   One record a link: {a, b, kind}, a and b being norm()s, so a link survives a word being
+   re-enriched (a new row, the same norm). Written with a before b; read either way round.
+   A link whose other end has left the booklet is simply not shown. Signed in, and once
+   links.sql has made the table, in the account; otherwise on the device, carried up the
+   first time the table is there. */
+const LINK_KINDS = {means:'Close in meaning', sounds:'Sounds like'};
+function linkKey(){
+  let uid = null; try{ uid = ACCOUNTS && cloudStore.uid; }catch(e){}
+  return 'vocab-links' + (uid ? '-' + uid : '');
+}
+function linkInAccount(){ return store === cloudStore && cloudStore.linkTable; }
+function linkDevice(){
+  try{ const l = JSON.parse(localStorage.getItem(linkKey()) || '[]'); return Array.isArray(l) ? l : []; }catch(e){ return []; }
+}
+function linkAll(){ return linkInAccount() ? cloudStore.links : linkDevice(); }
+function linkPair(a, b){ const x = norm(a), y = norm(b); return x < y ? [x, y] : [y, x]; }
+const linkIs = (l, x, y, k) => l.kind === k && ((l.a === x && l.b === y) || (l.a === y && l.b === x));
+function linked(a, b, k){ const [x, y] = linkPair(a, b); return linkAll().some(l => linkIs(l, x, y, k)); }
+/* The other ends of a word's links of one kind, as words still in the booklet. */
+function linksOf(w, k){
+  const n = norm(w), by = new Map(W.map(x => [norm(x.w), x]));
+  return linkAll().filter(l => l.kind === k && (l.a === n || l.b === n))
+    .map(l => by.get(l.a === n ? l.b : l.a)).filter(x => x && x.w !== w)
+    .sort((p, q) => p.w.localeCompare(q.w, 'en', {sensitivity:'base'}));
+}
+function linkSet(a, b, k, on){
+  const [x, y] = linkPair(a, b);
+  if(x === y || on === linked(a, b, k)) return;
+  if(linkInAccount()) return cloudStore.saveLink(x, y, k, on);
+  const all = linkDevice().filter(l => !linkIs(l, x, y, k));
+  if(on) all.push({a:x, b:y, kind:k});
+  try{ localStorage.setItem(linkKey(), JSON.stringify(all)); }catch(e){}
+}
+/* The words the Sounds alike row can ask about: enriched, and linked to another that is. */
+const soundWords = () => W.filter(x => x.d && linksOf(x.w, 'sounds').some(y => y.d));
+
+/* What a card shows, under its example. Each linked word is a button that goes to its card. */
+function linksHTML(x){
+  return Object.keys(LINK_KINDS).map(k => {
+    const ys = linksOf(x.w, k);
+    return ys.length ? `<p class="lk"><span class="lk-k">${LINK_KINDS[k]}</span>${ys.map(y =>
+      `<button class="lk-w" data-go="${esc(y.w)}" style="--c:${esc(aloudInk(y))}"><i aria-hidden="true"></i>${esc(y.w)}</button>`).join('')}</p>` : '';
+  }).join('');
+}
+/* A link is made from one card and shows on two, so both are repainted. */
+function paintLinks(...ws){
+  ws.forEach(w => {
+    const el = book.querySelector(`.card[data-w="${CSS.escape(w)}"] .links`);
+    const x = W.find(y => y.w === w);
+    if(el && x) el.innerHTML = linksHTML(x);
+  });
+}
+/* To a linked word's card, wherever it is filed. A search or a filter that hides it is
+   cleared first: a link that leads nowhere is worse than one that loses your place. */
+function linkGo(w){
+  let card = book.querySelector(`.card[data-w="${CSS.escape(w)}"]`);
+  if(!card) return;
+  if(card.style.display === 'none' || card.closest('.sec').style.display === 'none'){
+    qBox.value = '';
+    const all = document.querySelector('[data-filter="all"]');
+    if(all && all.getAttribute('aria-pressed') !== 'true') all.click();
+    /* not setField(): it scrolls to the top of the book, and would fight the scroll below */
+    if(fieldFilter !== null){ fieldFilter = null; renderIndex(); }
+    applyFilters();
+  }
+  book.querySelectorAll('.card.open').forEach(c => { if(c !== card) c.classList.remove('open'); });
+  card.classList.add('open');
+  card.scrollIntoView({block:'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+  card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+  setTimeout(() => card.classList.remove('flash'), 1600);
+}
+
+const slipDay = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', {day:'numeric', month:'short'});
+const slipPips = s => `<span class="pips" aria-label="Right on ${s.right} of 2 days">${[0,1].map(i =>
+  `<i${i < s.right ? ' class="on"' : ''}></i>`).join('')}</span>`;
+
 const fcShuffle = a=>{ for(let i=a.length-1;i>0;i--){ const j=Math.random()*(i+1)|0;
                        [a[i],a[j]]=[a[j],a[i]]; } return a; };
 
@@ -3711,7 +4061,14 @@ const fcShuffle = a=>{ for(let i=a.length-1;i>0;i--){ const j=Math.random()*(i+1
 function fcPool(sel){
   const known = new Set(FIELDS.map(f=>f.id));
   const key = x => (x.f == null || !known.has(x.f)) ? -1 : x.f;
-  return W.filter(x => x.d && sel.has(key(x)) && !(fcSkip && done.has(x.w)));
+  const out = W.filter(x => x.d && sel.has(key(x)) && !(fcSkip && done.has(x.w)));
+  /* Slipping deals its words ticked or not: one right answer ticks a word again, but it is
+     in the pile until the second day, and leaving it out then would strand it there. */
+  if(sel.has(SLIP_ID)) slipWords().forEach(x=>{ if(!out.includes(x)) out.push(x); });
+  /* Sounds alike too, ticked or not: knowing a word is not the same as keeping it apart
+     from the one it sounds like, which is what this row is for. */
+  if(sel.has(SOUND_ID)) soundWords().forEach(x=>{ if(!out.includes(x)) out.push(x); });
+  return out;
 }
 const fcOne = id => fcPool(new Set([id]));         /* one field's count, for the picker */
 
@@ -3743,6 +4100,32 @@ function fcTotal(){
   go.disabled = !n;
 }
 
+/* Slipping, over the fields: it gathers from all of them, so it wears no field's ink — a red
+   or gold row would read as News & Opinion or Conversation. Shown with nothing in it too,
+   greyed, so the pile can be found before it is needed. The line under it says what it
+   holds and how a word leaves; without it the leaving rule is nowhere to be seen. */
+function fcSlipRow(n){
+  const on = n && fcSel.has(SLIP_ID);
+  return `<label class="fc-f slip${n ? (on ? ' on' : '') : ' off'}" id="fc-row-slip">
+      <input type="checkbox" data-id="${SLIP_ID}"${on ? ' checked' : ''}${n ? '' : ' disabled'}>
+      Slipping <b>${n}</b>
+      <span class="why">${n ? 'Words you had learned and then missed, from every field. Each one leaves after two right answers, on two different days.'
+                             : 'Nothing yet. A word you had ticked and then miss comes here, from every field.'}</span>
+    </label>`;
+}
+
+/* Sounds alike, under Slipping and drawn the same way: it too gathers from every field. Its
+   words are asked as a choice between the word and its sound-alike — see fcDrawPick(). */
+function fcSoundRow(n){
+  const on = n && fcSel.has(SOUND_ID);
+  return `<label class="fc-f slip${n ? (on ? ' on' : '') : ' off'}" id="fc-row-sound">
+      <input type="checkbox" data-id="${SOUND_ID}"${on ? ' checked' : ''}${n ? '' : ' disabled'}>
+      Sounds alike <b>${n}</b>
+      <span class="why">${n ? 'Words you linked as sounding alike, from every field. Each is asked as a choice between the two.'
+                             : 'Nothing yet. Link two words that sound alike, from a card’s ⋯ menu, and they come here.'}</span>
+    </label>`;
+}
+
 function fcPickScreen(){
   fcCount.textContent = ''; fcBar.style.width = '0';
   fcEl.style.removeProperty('--c');
@@ -3750,6 +4133,9 @@ function fcPickScreen(){
   const rows = fcRows();
   /* a field emptied by the skip setting cannot be tested, so it cannot stay ticked */
   const live = new Set(rows.filter(r=>r.n).map(r=>r.id));
+  const nSlip = slipWords().length, nSound = soundWords().length;
+  if(nSlip) live.add(SLIP_ID);
+  if(nSound) live.add(SOUND_ID);
   fcSel.forEach(id=>{ if(!live.has(id)) fcSel.delete(id); });
   if(fcFront === 'ear' && !fcCanHear()) fcFront = 'word';
   if(fcFront === 'video' && !videoWith()) fcFront = 'aloud';
@@ -3776,7 +4162,7 @@ function fcPickScreen(){
            <button type="button" id="fc-none">None</button>
          </span>
        </div>
-       <div class="fc-fields">${rows.map(r=>{
+       <div class="fc-fields">${fcSlipRow(nSlip)}${fcSoundRow(nSound)}${rows.map(r=>{
           const on = fcSel.has(r.id);
           return `<label class="fc-f${r.n ? (on?' on':'') : ' off'}" style="--c:${esc(r.ink)}">
                     <input type="checkbox" data-id="${r.id}"${on?' checked':''}${r.n?'':' disabled'}>
@@ -3816,7 +4202,8 @@ function fcStart(){
   fcInk = only ? only.ink : 'var(--ink-1)';
   fcEl.style.setProperty('--c', fcInk);
   fcDeck = fcShuffle(fcPool(fcSel).slice());
-  fcAt = 0; fcMissed = 0; fcKnown = 0;
+  fcAt = 0; fcKnown = 0; fcHeld = new Set(); fcSlipLog = new Map();
+  fcPicks = new Set(fcSel.has(SOUND_ID) ? soundWords().map(x=>x.w) : []);
   fcDeck.length ? fcDraw() : fcPickScreen();
 }
 
@@ -3829,6 +4216,8 @@ function fcDraw(){
   /* a sliver even at the start, so the field's ink is on screen from the first card —
      it is the only thing here that says which field you are in */
   fcBar.style.width = Math.max(2, fcAt / fcDeck.length * 100) + '%';
+  fcPick = null;
+  if(fcPicks.has(x.w) && linksOf(x.w, 'sounds').some(y=>y.d)) return fcDrawPick(x);
 
   const face = fcFront === 'ear'
     ? `<button class="fc-ear" id="fc-say" aria-label="Hear the word">${SPK}</button>
@@ -3842,8 +4231,13 @@ function fcDraw(){
        <p class="fc-tap" id="fc-tap">${fcTapText()}</p>`;
 
   const ex = esc(x.e || '').replace(/\*(.+?)\*/g, '<span class="t">$1</span>');
+  /* The Slipping line is the deck's sibling, not inside it: the deck lays its children out in
+     a row on a laptop, and the mockup's first build put the line beside the card. It is there
+     only for a slipping word, and hidden until the card is turned — before that, saying where
+     the word stands would be a hint about it. */
   fcBody.innerHTML =
-    `<div class="fc-deck">
+    `${slipOf(x.w) ? '<p class="fc-slip" id="fc-slip" hidden></p>' : ''}
+     <div class="fc-deck">
        <article class="fc-card${fcFront==='ear'?' ear':''}" id="fc-card" style="--c:${esc(fcInk)}">
          <span class="fc-stamp again" id="fc-s-again">Again</span>
          <span class="fc-stamp know"  id="fc-s-know">Know</span>
@@ -3930,6 +4324,8 @@ function fcReveal(){
      "I know it" quietly turned the card instead. A control that does something other than
      its label is worse than a control that waits its turn, so they arrive with the answer. */
   ['fc-a','fc-k'].forEach(id=>{ const b=document.getElementById(id); if(b) b.disabled = false; });
+  const slip = document.getElementById('fc-slip');
+  if(slip){ slip.innerHTML = fcSlipLine(fcDeck[fcAt]); slip.hidden = false; }
   const hint = document.querySelector('.fc-hint');
   if(hint) hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Swipe to answer' : '';
 
@@ -3955,7 +4351,7 @@ function fcReveal(){
    swaps its face while it is invisible, and completes the turn from the other side. The
    change of size happens at 90°, where there is nothing to see. */
 function fcTurn(){
-  if(fcTurned) return;
+  if(fcTurned || fcPick) return;            /* a choice card has no back to turn to */
   fcTurned = true;
   const card = document.getElementById('fc-card');
   if(!card) return fcReveal();
@@ -4002,8 +4398,20 @@ function fcAnswer(knew){
 function fcNext(knew){
   if(!fcTurned){ fcTurn(); return; }
   const x = fcDeck[fcAt];
-  if(knew){ fcKnown++; setLearned(x.w, true); }
-  else    { fcMissed++; fcDeck.push(x); }        // to the back of the pile, not gone
+  /* Was: Again only sent the card to the back of the pile, so a word already ticked, dealt
+     because "leave out the ticked words" was off, kept its ✓ through a miss. I know it
+     ticked and Again did nothing, so a test could only ever raise the tally. */
+  const note = k=>{ if(k) fcSlipLog.set(x.w, k); };
+  if(knew){ if(!fcHeld.has(x.w)){ fcKnown++; setLearned(x.w, true); note(slipRight(x.w)); } }
+  else {
+    if(!fcHeld.has(x.w)){
+      fcHeld.add(x.w);
+      const was = done.has(x.w);
+      if(was) setLearned(x.w, false);
+      note(slipMiss(x.w, was));
+    }
+    fcDeck.push(x);                              // to the back of the pile, not gone
+  }
   fcAt++;
   fcDraw();
 }
@@ -4061,13 +4469,102 @@ function fcDrag(card){
   card.addEventListener('pointercancel', ()=>{ if(down){ down = false; reset(); } });
 }
 
+/* ---------- the choice card: Sounds alike ----------
+   The reader's own example sentence with the word taken out, and two words to fill it: the
+   word and one it sounds like. It tests the very mix-up the link records; a card asking
+   for the meaning would only show the sound-alike afterwards. Both are offered in their
+   plain form, even where the sentence uses another (transpired): offering the one inflected
+   and the other not would give the answer away. A word with no marked example is asked by
+   its meaning instead. Chosen, the card says what both words mean, and Next — or Space,
+   Enter, → — goes on with the verdict the choice gave: right is I know it, wrong is Again. */
+function fcDrawPick(x){
+  const others = linksOf(x.w, 'sounds').filter(y=>y.d);
+  const other = others[Math.random() * others.length | 0];
+  const marked = /\*[^*]+\*/.test(x.e || '');
+  const ask = marked
+    ? esc(x.e).replace(/\*(.+?)\*/, '<span class="pick-gap" aria-label="a missing word"></span>').replace(/\*/g, '')
+    : `Which word means: ${esc(x.d)}`;
+  fcPick = {x, other, right:false, chosen:null};
+  fcBody.innerHTML =
+    `${slipOf(x.w) ? '<p class="fc-slip" id="fc-slip" hidden></p>' : ''}
+     <div class="fc-deck">
+       <article class="fc-card pick" id="fc-card" style="--c:${esc(fcInk)}">
+         <p class="pick-ask">${ask}</p>
+         <div class="pick-row">${fcShuffle([x, other]).map(y=>
+           `<button class="pick-b" data-pick="${esc(y.w)}">${esc(y.w)}</button>`).join('')}</div>
+         <div class="pick-say" id="pick-say" hidden></div>
+       </article>
+     </div>
+     <div class="fc-acts"><button class="fc-again pick-next" id="fc-next" hidden>Next</button></div>
+     <p class="fc-keys">Choose the word that fits · then Space or → for the next</p>`;
+  const card = document.getElementById('fc-card');
+  card.addEventListener('click', e=>{ const b = e.target.closest('[data-pick]'); if(b) fcPickChoose(b.dataset.pick); });
+  document.getElementById('fc-next').addEventListener('click', ()=> fcAnswer(fcPick ? fcPick.right : false));
+}
+function fcPickChoose(w){
+  const P = fcPick;
+  if(!P || P.chosen) return;
+  P.chosen = w; P.right = w === P.x.w;
+  fcTurned = true;                          /* answered: fcAnswer() may send it on its way */
+  document.querySelectorAll('[data-pick]').forEach(b=>{
+    b.disabled = true;
+    if(b.dataset.pick === P.x.w) b.classList.add('right');
+    else if(b.dataset.pick === w) b.classList.add('wrong');
+  });
+  const say = document.getElementById('pick-say');
+  say.innerHTML = `<p><b>${esc(P.x.w)}</b> — ${esc(P.x.d)}</p><p><b>${esc(P.other.w)}</b> — ${esc(P.other.d)}</p>`;
+  say.hidden = false;
+  const slip = document.getElementById('fc-slip');
+  if(slip){ slip.innerHTML = fcSlipLine(P.x); slip.hidden = false; }
+  const next = document.getElementById('fc-next');
+  next.hidden = false; next.focus({preventScroll:true});
+}
+
+/* Where a slipping word stands, over the turned card: the rule for leaving said at the one
+   moment it can be acted on. */
+function fcSlipLine(x){
+  const s = x && slipOf(x.w);
+  if(!s) return '';
+  const say = fcHeld.has(x.w) ? 'Missed this round. Right on two different days and it leaves.'
+    : !s.right ? 'Right on two different days and it leaves.'
+    : s.last === slipToday() ? 'Right once already today. Once more on another day and it leaves.'
+    : `Right on ${slipDay(s.last)}. Know it today and it leaves.`;
+  return `Slipping ${slipPips(s)} <span class="say">${say}</span>`;
+}
+/* What the round did to Slipping, the words going in first. Nothing moved, nothing said. */
+const FC_SLIP_SAY = {
+  new:   'You had ticked it. In Slipping now, and unticked.',
+  again: 'Missed again, so it starts again: two right answers, on two days.',
+  left:  'Right on two different days. Out of Slipping, and ticked.',
+  right: 'Right today. Once more, on another day, and it leaves.',
+  today: 'Right again today. Today already counted, so it waits for another day.',
+};
+function fcSlipEnd(){
+  if(!fcSlipLog.size) return '';
+  const order = Object.keys(FC_SLIP_SAY);
+  const moved = [...fcSlipLog].sort((a, b) => order.indexOf(a[1]) - order.indexOf(b[1]));
+  const still = slipWords().length;
+  return `<div class="slip-end">
+     <p class="kick">Slipping</p>
+     <ol>${moved.map(([w, k])=>{
+        const x = W.find(y=>y.w === w), s = slipOf(w);
+        return `<li class="${k === 'left' ? 'gone' : ''}" style="--c:${esc(x ? aloudInk(x) : 'var(--ink-0)')}">
+          <span class="w"><span class="ink" aria-hidden="true"></span>${esc(w)}</span>
+          ${s ? slipPips(s) : '<span></span>'}
+          <span class="what">${FC_SLIP_SAY[k]}</span></li>`;
+      }).join('')}</ol>
+     <p class="left">${still ? `${still} word${still === 1 ? '' : 's'} in Slipping now.` : 'Nothing left in Slipping.'}</p>
+   </div>`;
+}
+
 function fcDone(){
   fcCount.textContent = ''; fcBar.style.width = '100%';
   fcBody.classList.remove('answering');
   fcBody.innerHTML =
-    `<p class="fc-h">${fcKnown ? (fcSel.size > 1 ? 'That is the lot.' : 'That is the field.')
+    `<p class="fc-h">${fcKnown ? (fcSel.size > 1 || fcSel.has(SLIP_ID) || fcSel.has(SOUND_ID) ? 'That is the lot.' : 'That is the field.')
                                : 'Nothing ticked this time.'}</p>
-     <p class="fc-sub">${fcKnown} marked learned${fcMissed ? `, ${fcMissed} to come back to` : ''}.</p>
+     <p class="fc-sub">${fcKnown} marked learned${fcHeld.size ? `, ${fcHeld.size} left unticked for another test` : ''}.</p>
+     ${fcSlipEnd()}
      <div class="fc-acts">
        <button class="fc-again" id="fc-more">Test more words</button>
        <button class="fc-know" id="fc-close2">Back to the book</button>
@@ -5041,6 +5538,18 @@ function aloudHistory(){
 function aloudRecord(a){
   if(a.recorded) return;
   a.recorded = true;
+  /* Slipping, as the card test keeps it: right first time counts towards leaving, and a hint
+     or a miss on a ticked word puts it in and takes its ✓. Until December 2026 the spoken
+     test only ever added ticks, through its Tick button, so a word it found slipping kept
+     its ✓ and the book went on calling it learned. */
+  a.words.forEach(x=>{
+    const m = a.marks[x.w];
+    if(!m) return;
+    if(m === 'got') return slipRight(x.w);
+    const was = done.has(x.w);
+    if(was) setLearned(x.w, false);
+    slipMiss(x.w, was);
+  });
   const h = aloudHistory(), mine = {};
   a.before = {};
   a.words.forEach(x=>{
@@ -5061,15 +5570,6 @@ function aloudRecord(a){
     if(ok) try{ localStorage.removeItem(aloudHistKey()); }catch(e){}
   });
 }
-/* Not right first time in two of the last three tests. One bad test is a bad day; it takes
-   two to call a word slipping. Words no longer in the booklet drop out. Worst first. */
-function aloudSlipping(){
-  const h = aloudHistory();
-  const bad = w => (Array.isArray(h[w]) ? h[w] : []).filter(m=>m !== 'got').length;
-  return Object.keys(h).filter(w => bad(w) >= 2)
-    .map(w => W.find(x=>x.w === w && x.d)).filter(Boolean)
-    .sort((x, y) => bad(y.w) - bad(x.w));
-}
 function aloudInk(x){
   const f = FIELDS.find(f=>f.id === x.f);
   return f ? f.ink : 'var(--ink-0)';
@@ -5077,7 +5577,10 @@ function aloudInk(x){
 /* The words still slipping are a button now, not a list: each word on the screen above
    already shows its last three results, which is what the list was there to show. */
 function aloudSlipBlock(){
-  const slip = aloudSlipping();
+  /* The one Slipping pile, the card test's too. It had its own rule here — not right first
+     time in two of the last three spoken tests — and two meanings of "slipping" on two
+     screens was the reason to drop it. */
+  const slip = slipWords();
   if(!slip.length) return '';
   const most = aloudMost(), n = Math.min(slip.length, most);
   const label = slip.length > most ? `Test ${n} of the ${slip.length} still slipping`
@@ -5111,7 +5614,7 @@ function aloudChange(a, x, anyBefore){
 }
 /* The finished test is hung up first: its goodbye would otherwise arrive as the new test's. */
 function aloudAgain(){
-  const words = aloudSlipping();
+  const words = slipWords();
   aloudStop();
   aloudStart(fcShuffle(words.slice()));
 }
@@ -5212,6 +5715,13 @@ document.addEventListener('keydown', e=>{
   if(fcEl.hidden) return;
   if(e.key === 'Escape'){ fcClose(); return; }
   if(!document.getElementById('fc-card')) return;
+  /* A choice card is answered by choosing. Before that no key answers it — the arrows would
+     grade a word not yet chosen — and after it, any of the three goes on with the verdict
+     the choice gave, never the one the arrow points to. */
+  if(fcPick){
+    if(fcPick.chosen && (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight')){ e.preventDefault(); fcAnswer(fcPick.right); }
+    return;
+  }
   if(e.key === ' '){ e.preventDefault(); fcFront==='ear' && !fcTurned ? fcSpeak() : fcTurn(); }
   else if(e.key === 'ArrowRight') fcAnswer(true);
   else if(e.key === 'ArrowLeft')  fcAnswer(false);
@@ -5519,21 +6029,28 @@ const cloudStore = {
   async load(seed){
     let words, corrections, fields;
     try{
-      const [a,b,c] = await Promise.all([
+      /* The links are read beside the rest but may not exist yet: a missing table is an
+         error on that one request only, and it means "keep the links on the device". */
+      const [a,b,c,l] = await Promise.all([
         sb.from('words').select('*').order('created_at'),
         sb.from('corrections').select('*').order('created_at'),
-        sb.from('fields').select('*').order('sort')
+        sb.from('fields').select('*').order('sort'),
+        sb.from('links').select('a,b,kind')
       ]);
       if(a.error) throw a.error;
       if(b.error) throw b.error;
       if(c.error) throw c.error;
       words = a.data; corrections = b.data; fields = c.data;
+      this.takeLinks(l);
       this.writeCache({words, corrections, fields, at:Date.now()});
       offline = false;
     }catch(e){
       const cached = this.readCache();
       if(!cached) throw e;              // nothing to fall back to — let boot() say so
       words = cached.words; corrections = cached.corrections;
+      this.takeLinks(null);
+      try{ const lc = JSON.parse(localStorage.getItem(this.linkCacheKey()) || 'null');
+           if(Array.isArray(lc)){ this.linkTable = true; this.links = lc; } }catch(e){}
       /* a cache written before fields were per-account has no fields in it; the file's
          own are the right answer there, and the next good load replaces them */
       fields = cached.fields || seed.fields || [];
@@ -5544,6 +6061,7 @@ const cloudStore = {
        the column. Until then the rows have no `tested` key, and the results stay on the
        device as they did: a write naming a missing column would fail every result in it. */
     this.takeTested(words);
+    this.takeSlips(words, offline);
     return {
       words: words.map(rowToWord),
       corrections: corrections.map(c=>({wrong:c.wrong, right:c.right, hint:c.hint||undefined})),
@@ -5633,6 +6151,57 @@ const cloudStore = {
       if(err) throw asError(err);
     }catch(e){ syncNote('Those test results did not reach your account — ' + errText(e)); return false; }
     await this.refreshCache();
+    return true;
+  },
+  /* Slipping, once slipping.sql has added the column; until then the rows have no `slip`
+     key and the pile stays on the device, as the spoken results did. Whatever this device
+     gathered before the column existed is carried up the first time, then let go: a pile
+     does not empty itself because it moved. */
+  takeSlips(rows, offline){
+    this.slipCol = rows.length > 0 && 'slip' in rows[0];
+    this.slips = {};
+    if(!this.slipCol) return;
+    rows.forEach(r=>{ if(r.slip && typeof r.slip === 'object') this.slips[r.w] = r.slip; });
+    if(offline) return;              /* rows from the cache: a carry now would only fail */
+    const dev = slipDevice();
+    Object.keys(dev).forEach(w=>{
+      if(!this.slips[w] && rows.some(r=>r.w === w)) this.saveSlip(w, dev[w]);
+    });
+    try{ localStorage.removeItem(slipKey()); }catch(e){}
+  },
+  /* Optimistic, as a tick is: the screen has already moved on. Never throws. */
+  async saveSlip(w, s){
+    if(s) this.slips[w] = s; else delete this.slips[w];
+    try{
+      const {error} = await sb.from('words').update({slip:s}).eq('norm', norm(w));
+      if(error) throw asError(error);
+    }catch(e){ syncNote('That word\'s place in Slipping did not reach your account — ' + errText(e)); return false; }
+    await this.refreshCache();
+    return true;
+  },
+  /* Links, from load(). Offline there is no answer, and the last one this device saw is
+     used. Whatever this device gathered before the table existed is carried up once. */
+  linkCacheKey(){ return 'vocab-links-cache-' + this.uid; },
+  takeLinks(res){
+    this.linkTable = false; this.links = [];
+    if(!res || res.error) return;
+    this.linkTable = true; this.links = (res.data || []).slice();
+    try{ localStorage.setItem(this.linkCacheKey(), JSON.stringify(this.links)); }catch(e){}
+    const dev = linkDevice();
+    dev.forEach(l => { if(!this.links.some(m => linkIs(m, l.a, l.b, l.kind))) this.saveLink(l.a, l.b, l.kind, true); });
+    if(dev.length) try{ localStorage.removeItem(linkKey()); }catch(e){}
+  },
+  /* Optimistic, as a tick is: both cards have already changed. Never throws. */
+  async saveLink(a, b, kind, on){
+    this.links = this.links.filter(l => !linkIs(l, a, b, kind));
+    if(on) this.links.push({a, b, kind});
+    try{ localStorage.setItem(this.linkCacheKey(), JSON.stringify(this.links)); }catch(e){}
+    try{
+      const {error} = on
+        ? await sb.from('links').upsert({user_id:this.uid, a, b, kind}, {onConflict:'user_id,a,b,kind', ignoreDuplicates:true})
+        : await sb.from('links').delete().eq('a', a).eq('b', b).eq('kind', kind);   /* always written a < b */
+      if(error) throw asError(error);
+    }catch(e){ syncNote('That link did not reach your account — ' + errText(e)); return false; }
     return true;
   },
   /* As the test results are: one update a word, all tried, one note if any did not arrive. */
@@ -6684,6 +7253,7 @@ function lensLabel(){
   const extra = [];
   if(document.body.classList.contains('study')) extra.push('study');
   if(arBtn.getAttribute('aria-pressed')==='true') extra.push('عربي');
+  if(lkBtn.getAttribute('aria-pressed')==='true') extra.push('linked');
   document.getElementById('lenslabel').textContent =
     'View · ' + name + (extra.length ? ' · ' + extra.join(' · ') : '');
 }

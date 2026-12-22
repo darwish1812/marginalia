@@ -688,29 +688,44 @@ test.describe('still slipping', () => {
     expect((await history(page))[w0]).toEqual(['got', 'hint', 'missed']);
   });
 
-  /* Faults: one bad test called slipping, which would offer half the booklet after a bad day;
-     a word deleted from the booklet still offered, with nothing to test it on; and the worst
-     words not first, so a long list loses them past the cap of eight. */
-  test('two bad results in three make a word slipping, worst first, and test them again', async ({ page }) => {
+  /* Since December 2026 the spoken test shares the card test's Slipping pile. Faults: it kept
+     its own rule (two bad results in three tests), so "slipping" meant one thing here and
+     another in the picker; a ticked word it found slipping kept its ✓, because this test only
+     ever added ticks; and a word never ticked was called slipping, when it is only not
+     learned yet. A hint counts as a miss: it was not right first time. */
+  test('a ticked word hinted goes into Slipping and loses its tick; one never ticked does not', async ({ page }) => {
     await stock(page);
     await lend(page);
-    const [a, b, c] = await page.evaluate(() => W.filter(x => x.d).slice(0, 3).map(x => x.w));
-    await page.evaluate(({ a, b, c }) => localStorage.setItem('vocab-aloud-history', JSON.stringify({
-      [c]: ['hint', 'got', 'hint'],            // two bad: slipping, after a
-      [a]: ['missed', 'hint', 'missed'],       // three bad: slipping, first
-      [b]: ['got', 'got', 'missed'],           // one bad: a bad day, not slipping
-      'no-longer-in-the-booklet': ['missed', 'missed'],
-    })), { a, b, c });
-    expect(await page.evaluate(() => aloudSlipping().map(x => x.w))).toEqual([a, c]);
-    const d = await page.evaluate(() => W.filter(x => x.d)[3].w);
-    await startWith(page, [d]);
+    const [a, b] = await page.evaluate(() => W.filter(x => x.d).slice(0, 2).map(x => x.w));
+    await page.locator(`.card[data-w="${a}"] .mark`).click();
+    await startWith(page, [a, b]);
+    await mark(page, 'hint');
+    await page.evaluate(() => aloudNext());
+    await turn(page);
+    await mark(page, 'missed');
+    await page.evaluate(() => aloudNext());
+    await expect(page.locator('.al-res')).toBeVisible();
+    expect(await page.evaluate(() => slipWords().map(x => x.w))).toEqual([a]);
+    await expect(page.locator(`.card[data-w="${a}"] .mark`)).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('[data-al="again"]')).toHaveText('Test the one still slipping again');
+    await page.locator('[data-al="again"]').click();
+    await turn(page);
+    expect(await page.evaluate(() => A.words.map(x => x.w))).toEqual([a]);
+  });
+
+  /* Fault: right first time in the spoken test did not count towards leaving the pile, so a
+     word could only ever leave it through the cards. */
+  test('right first time counts towards leaving Slipping', async ({ page }) => {
+    await stock(page);
+    await lend(page);
+    const a = await page.evaluate(() => W.filter(x => x.d)[0].w);
+    await page.evaluate(a => localStorage.setItem('vocab-slipping',
+      JSON.stringify({ [a]: { since: '2026-01-01', right: 0, last: null } })), a);
+    await startWith(page, [a]);
     await mark(page, 'got');
     await page.evaluate(() => aloudNext());
     await expect(page.locator('.al-res')).toBeVisible();
-    await expect(page.locator('[data-al="again"]')).toHaveText('Test the 2 still slipping again');
-    await page.locator('[data-al="again"]').click();
-    await turn(page);
-    expect(await page.evaluate(() => A.words.map(x => x.w).sort().join())).toBe([a, c].sort().join());
+    expect(await page.evaluate(a => slipOf(a).right, a)).toBe(1);
   });
 
   /* Fault: a reader's first test told about a "last time" there never was, or every word

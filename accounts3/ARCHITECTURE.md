@@ -604,9 +604,82 @@ and `fcNext()` turns a face-down card instead of recording an answer — answeri
 looking is how a reader fools themselves. The first ten pixels of a drag decide whether the
 gesture is a swipe or a scroll and it stays decided, because a slightly diagonal flick that
 both scrolls and answers is unusable; `touch-action: pan-y` leaves the vertical to the
-browser. **I know it** writes through `setLearned()` — the one place a ✓ moves — so the
+browser. **I know it** and **Again** write through `setLearned()` — the one place a ✓ moves — so the
 book's card, the tally and the *Not yet* filter update together and cannot drift apart.
-**Again** pushes the word to the back of the deck rather than dropping it.
+**Again** pushes the word to the back of the deck rather than dropping it, and takes its ✓
+off. Until December 2026 it did only the first: a word already ticked — dealt because *leave
+out the words I have already ticked* was off — kept its ✓ through a miss, so a test could
+only ever raise the tally. A missed word is held unticked for the rest of the round
+(`fcHeld`): when it comes round again and is known, it is not ticked, because its answer was
+on screen a minute earlier and remembering the card is not knowing the word. The cost is
+that a word honestly known the second time waits for a later test to be ticked. The end
+screen counts the held words as *left unticked for another test*.
+
+**Slipping (December 2026).** A word the reader had ticked and then misses — *Again* here, a
+hint or a miss in the spoken test — goes into Slipping and loses its ✓. It comes out after
+right answers on **two different days**: right twice in one sitting is remembering the card.
+A miss while it is in the pile starts it again. The reader asked for it because ticked words
+were being forgotten with nothing to show for it. Three designs were weighed: this automatic
+pile; a flag the reader sets by hand, which relies on noticing, the very thing that fails;
+and spaced repetition, which changes what a ✓ means. A clickable mockup was approved before
+any of it was built; mockups are not kept in the repository.
+
+It shows in three places. The picker has a **Slipping** row over the fields, across both
+columns, dashed and in no field's ink because it gathers from all of them, with a sentence
+saying what it holds and how a word leaves; it is shown greyed when empty, so the pile can be
+found before it is needed. It deals its words ticked or not — one right answer ticks a word
+again, and leaving it out then would strand it. Over a turned slipping card, outside the card
+because it is the booklet speaking about the word, a line says where it stands (*Right on 18
+Dec. Know it today and it leaves.*); it waits for the turn, because before that it would be a
+hint. The end of a round lists what moved, going in first. Measured at 375×812 the row adds
+112px to a 581px picker, 94px of 364 at tablet and laptop width.
+
+One record a word, `{since, right, last}` — `right` 0 or 1, `last` the day of that right
+answer so a second one the same day is recognised. The logic is `slipMiss()` and
+`slipRight()`, which both tests call. Signed in, and once `supabase/slipping.sql` has run, it
+is the word's `slip` column; until then, and signed out, it is on the device, carried up the
+first time the column appears. **Not verified in a browser:** the account path, since the
+tests run signed out; it mirrors `tested`, which is.
+
+**Words that belong together (December 2026).** Two of the reader's words can be linked as
+*close in meaning* or as *sounding alike*. Asked for because near words, often filed in
+different fields, were being learned apart, and because some pairs (*flagrant*, *fragrant*)
+are confused by ear. A link is made by hand: **Link to a word** in a card's ⋯ menu opens a
+sheet with the two kinds, a search over the reader's enriched words, and Link / Unlink on
+each row. Each press is saved at once and repaints both cards; Done only closes.
+
+On the card the links sit under the example, as small names in their own field's ink, each
+going to its card — a search or filter hiding that card is cleared first, because a link that
+leads nowhere is worse than one that loses your place. They are **off by default**, as the
+reader asked, behind a **Linked words** switch in View beside the Arabic one, and only on an
+opened card. The switch is a class on the body, not on each card, so a card drawn later
+needs nothing done to it. Measured: one kind of link adds 59px to an opened card at 375 and at 768 wide (45px of names, 14 of rule).
+
+The **Sounds alike** row in the picker, under Slipping and drawn the same way, deals every
+enriched word with a sound-alike link, ticked or not. Each is asked as a **choice card**: the
+reader's own example sentence with the word taken out, and two buttons, the word and one of
+its sound-alikes. This tests the very mix-up the link records; a meaning card would only show
+the other word afterwards. Both choices are in their plain form even where the sentence
+inflects (*rodents*): offering one inflected and the other not would give the answer away. A
+word with no marked example is asked by its meaning. No key answers before a choice — the
+arrows would grade a word not yet chosen — and after it Space, Enter or → goes on with the
+verdict the choice gave, whichever arrow is pressed. A right choice is *I know it*, a wrong
+one *Again*, with the same ✓ and Slipping rules. **Next** is the plain outline, not the green
+of *I know it*: after a wrong choice a green button read as a pass. Measured at 375×812 the
+row is 104px (93 in the mockup, whose sentence was shorter).
+
+One record a link, `{a, b, kind}`, `a` and `b` the two words' `norm` with `a < b`, so a link
+survives re-enrichment. A link whose other word has gone is not shown, and comes back with
+it. Signed in, and once `supabase/links.sql` has made the table, it is a row of `links`;
+until then, and signed out, it is on the device under `vocab-links`, carried up the first
+time the table is found. Offline, the last list this device saw is used.
+
+**Cost, and what was left out.** The approved mockup also had the model suggest links when
+words are added, and sound-alikes from outside the booklet with a short gloss (*egregious* —
+*gregarious*, "sociable"). The reader set the suggestions aside as not important for now, so
+neither is built: every link is made by hand, and a sound-alike must be a word in the
+booklet. Building them means a change to the `enrich` function and its template. **Not
+verified in a browser:** the account path, since the tests run signed out.
 
 Every way of answering goes through `fcAnswer()`, which sends the card off the screen and
 then calls `fcNext()`. The buttons used to call `fcNext()` directly, so a card answered by
@@ -1674,7 +1747,12 @@ call with a voice model, and that design is gone. The entries it made wrong are 
   enough. The box is hidden until the column exists, because a save naming a missing column
   fails every setting in the save. **Not verified:** that the model keeps the new rules. Only
   a real session shows that.
-- **Still slipping (December 2026).** The words that were not right first time in two of
+- **Still slipping (December 2026) — the rule below was replaced the same month.** The
+  spoken test now uses the card test's Slipping pile (§3.6b): a word goes in when it was
+  ticked and is then missed, and comes out after right answers on two different days. Two
+  meanings of "slipping" on two screens was the reason. What the change gave up: a word never
+  ticked but missed again and again is no longer called slipping; it is in *Not yet*. The
+  button stays, reading from the pile. The original rule, for the record: the words that were not right first time in two of
   their last three tests, from any field, worst first. One bad test is a bad day; two in three
   is a pattern. Results are written once per test, when it ends, and a word never asked gets
   nothing, so finishing early does not make words nobody was tested on look slipping. It was
@@ -1914,6 +1992,9 @@ A word, in all three of its homes:
 | `i` | `i` | A picture — a path in `img/`, a `data:` URI produced by `artToSrc()`, or a photograph as JSON `{src, by, lic, page}` from Wikimedia Commons, read by `picOf()`. |
 | — | `norm` | `norm(w)`. Carries the uniqueness constraint. Never leaves the database. |
 | — | `done` | The ✓ mark. Per account, which is what makes a tick on the iPad show on the laptop. |
+| — | `tested` | The last three spoken-test results, oldest first: `got`, `hint` or `missed`. From `aloud-results.sql`. |
+| — | `slip` | In Slipping: `{since, right, last}`, or `null`. From `slipping.sql`; until it has run, on the device. |
+| — | *(table `links`)* | Not a column: one row a link, `(user_id, a, b, kind)`, `a`/`b` the two words' `norm`, `kind` `means` or `sounds`. From `links.sql`; until it has run, on the device. |
 | — | `id`, `user_id`, `created_at` | Bookkeeping. Dropped by `rowToWord`. |
 
 Two conventions are worth knowing because code depends on them:

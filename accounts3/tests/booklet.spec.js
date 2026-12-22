@@ -457,6 +457,225 @@ test.describe('the deck', () => {
     expect((await page.locator('#fc-k').boundingBox()).width).toBe(210);
   });
 
+  /* The fault: Again sent the card to the back of the pile and did nothing else, so a word
+     already ticked kept its ✓ through a miss — a test could only ever raise the tally. And
+     the rule agreed with the reader: a word missed once stays unticked for the rest of that
+     round, even when it comes back and is known, because by then its answer was on screen
+     a minute ago. Every word is ticked first, so the one missed is one that had a ✓ to lose. */
+  test('a miss unticks the word, and it stays unticked for the round', async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await page.emulateMedia({ reducedMotion: 'reduce' });  // no throw, so no waiting on it
+    await stock(page);
+    const marks = page.locator('.card .mark');
+    for (let i = 0; i < SEED; i++) await marks.nth(i).click();
+    await expect(page.locator('#tally b')).toHaveText(String(SEED));
+
+    await page.locator('.dest[data-dest="study"]').click();
+    await page.locator('#fc-skip').uncheck();               // the ticked words are the point
+    await page.locator('#fc-all').click();
+    await page.locator('#fc-go').click();
+
+    await page.locator('#fc-card').click();
+    const missed = (await page.locator('#fc-card .fc-w').textContent()).trim();
+    await page.locator('#fc-a').click();
+    const book = page.locator(`.card[data-w="${missed}"] .mark`);
+    await expect(book).toHaveAttribute('aria-pressed', 'false');
+
+    /* Know everything that is left, the missed word included when it comes round again. */
+    for (let i = 0; i < SEED; i++) {
+      await page.locator('#fc-card').click();
+      await page.locator('#fc-k').click();
+    }
+    await expect(page.locator('.fc-sub')).toHaveText(`${SEED - 1} marked learned, 1 left unticked for another test.`);
+    await expect(book).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('#tally b')).toHaveText(String(SEED - 1));
+  });
+
+  /* Slipping (December 2026): a word the reader had ticked and then misses goes into a pile of
+     its own, and comes out after right answers on two different days. These three stand for
+     the faults the rule exists to prevent: forgetting a learned word leaving no trace; one
+     sitting of right answers, seconds apart, passing for having learned it again; and a miss
+     while in the pile being forgiven. */
+  const slipSeed = (page, w, s) => page.evaluate(([w, s]) =>
+    localStorage.setItem('vocab-slipping', JSON.stringify({ [w]: s })), [w, s]);
+  async function dealSlipping(page) {
+    await page.locator('.dest[data-dest="study"]').click();
+    await page.locator('#fc-none').click();
+    await page.locator('#fc-row-slip input').check();
+    await page.locator('#fc-go').click();
+  }
+
+  test('a ticked word missed goes into Slipping, and the picker deals it', async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await stock(page);
+    const { w, f } = PACK.words[0];
+    await page.locator(`.card[data-w="${w}"] .mark`).click();
+    await page.locator('.dest[data-dest="study"]').click();
+    await expect(page.locator('#fc-row-slip')).toHaveClass(/off/);       // there, and empty
+    await page.locator('#fc-skip').uncheck();
+    await page.locator(`.fc-fields input[data-id="${f}"]`).check();
+    await page.locator('#fc-go').click();
+    let missed = false;
+    while (await page.locator('#fc-card').count()) {
+      await page.locator('#fc-card').click();
+      const cur = (await page.locator('#fc-card .fc-w').textContent()).trim();
+      if (cur === w && !missed) { missed = true; await page.locator('#fc-a').click(); }
+      else await page.locator('#fc-k').click();
+    }
+    await expect(page.locator('.slip-end li')).toHaveCount(1);
+    await expect(page.locator('.slip-end li')).toContainText(w);
+    await expect(page.locator('.slip-end li .what')).toHaveText('You had ticked it. In Slipping now, and unticked.');
+    await page.locator('#fc-more').click();
+    await expect(page.locator('#fc-row-slip b')).toHaveText('1');
+    await page.locator('#fc-none').click();
+    await page.locator('#fc-row-slip input').check();
+    await expect(page.locator('#fc-go')).toHaveText('Start · 1 word');
+  });
+
+  test('a slipping word leaves after right answers on two different days, not two in one', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-22T10:00:00'));
+    await page.setViewportSize(DESKTOP);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await stock(page);
+    const { w } = PACK.words[0];
+    await slipSeed(page, w, { since: '2026-12-20', right: 0, last: null });
+    const round = async (line, after) => {
+      await page.locator('#fc-card').click();
+      await expect(page.locator('#fc-slip')).toContainText(line);
+      await page.locator('#fc-k').click();
+      await expect(page.locator('.slip-end li .what')).toHaveText(after);
+    };
+    await dealSlipping(page);
+    await round('Right on two different days and it leaves.', 'Right today. Once more, on another day, and it leaves.');
+    await page.locator('#fc-more').click();
+    await page.locator('#fc-go').click();
+    await round('Right once already today.', 'Right again today. Today already counted, so it waits for another day.');
+    await page.clock.setFixedTime(new Date('2026-12-23T10:00:00'));
+    await page.locator('#fc-more').click();
+    await page.locator('#fc-go').click();
+    await round('Right on 22 Dec. Know it today and it leaves.', 'Right on two different days. Out of Slipping, and ticked.');
+    await expect(page.locator('.slip-end .left')).toHaveText('Nothing left in Slipping.');
+    await expect(page.locator(`.card[data-w="${w}"] .mark`)).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#fc-more').click();
+    await expect(page.locator('#fc-row-slip')).toHaveClass(/off/);
+  });
+
+  test('a miss while slipping starts it again', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-22T10:00:00'));
+    await page.setViewportSize(DESKTOP);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await stock(page);
+    const { w } = PACK.words[0];
+    await slipSeed(page, w, { since: '2026-12-10', right: 1, last: '2026-12-21' });
+    await dealSlipping(page);
+    await page.locator('#fc-card').click();
+    await expect(page.locator('#fc-slip')).toContainText('Right on 21 Dec. Know it today and it leaves.');
+    await page.locator('#fc-a').click();
+    /* back round in the same pile: known now, but the miss holds for the round */
+    await page.locator('#fc-card').click();
+    await expect(page.locator('#fc-slip')).toContainText('Missed this round.');
+    await page.locator('#fc-k').click();
+    await expect(page.locator('.slip-end li .what')).toHaveText('Missed again, so it starts again: two right answers, on two days.');
+    await expect(page.locator('.slip-end .pips i.on')).toHaveCount(0);
+  });
+
+  /* Words that belong together (December 2026): links made by hand from a card's ⋯ menu,
+     shown under the example only once the Linked words switch is on, and the Sounds alike
+     row asking each linked word as a choice between it and its sound-alike. */
+  async function linkByHand(page, from, to, kind) {
+    await page.locator(`.card[data-w="${from}"] .more`).click();
+    await page.locator('.card-menu [data-link]').click();
+    await expect(page.locator('#lksheet')).toBeVisible();
+    if (kind === 'sounds') await page.locator('[data-lkkind="sounds"]').click();
+    await page.locator('#lkfind').fill(to);
+    await page.locator(`[data-lktie="${to}"]`).click();
+    await expect(page.locator(`[data-lktie="${to}"]`)).toHaveText('Unlink');
+    await page.locator('#lksheet .ask-row [data-lkclose]').click();
+    await expect(page.locator('#lksheet')).toBeHidden();
+  }
+  const openCard = (page, w) => page.locator(`.card[data-w="${w}"] .word`).click();
+
+  /* Faults: a link written on one card only, when it is a fact about two words; links on
+     show when the reader asked for them hidden by default; a link that survives only until
+     the page is reloaded; and a linked word that cannot be followed to its card. */
+  test('a link shows on both cards, only with Linked words on, and leads to the other card', async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await stock(page);
+    const [a, b] = [PACK.words[0].w, PACK.words[10].w];   // two different fields
+    await linkByHand(page, a, b, 'means');
+    await openCard(page, a);
+    await expect(page.locator(`.card[data-w="${a}"] .links`)).toBeHidden();
+    await page.locator('#lensbtn').click();
+    await page.locator('#linksbtn').click();
+    await page.locator('#lensbtn').click();
+    await expect(page.locator(`.card[data-w="${a}"] .links`)).toContainText('Close in meaning');
+    await expect(page.locator(`.card[data-w="${a}"] .lk-w`)).toHaveText(b);
+
+    await page.reload();
+    await expect(page.locator('.card').first()).toBeVisible();
+    await page.locator('#lensbtn').click();
+    await page.locator('#linksbtn').click();
+    await page.locator('#lensbtn').click();
+    await openCard(page, b);
+    await expect(page.locator(`.card[data-w="${b}"] .lk-w`)).toHaveText(a);
+    await page.locator(`.card[data-w="${b}"] .lk-w`).click();
+    await expect(page.locator(`.card[data-w="${a}"]`)).toHaveClass(/open/);
+    await expect(page.locator(`.card[data-w="${a}"]`)).toBeInViewport();
+  });
+
+  /* Fault: unlinking from one card left the link standing on the other. */
+  test('unlinking takes the link off both cards', async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await stock(page);
+    const [a, b] = [PACK.words[0].w, PACK.words[1].w];
+    await linkByHand(page, a, b, 'sounds');
+    await page.locator(`.card[data-w="${b}"] .more`).click();
+    await page.locator('.card-menu [data-link]').click();
+    await page.locator('[data-lkkind="sounds"]').click();
+    await expect(page.locator('#lkcap')).toHaveText('Sounding like it now');
+    await page.locator(`[data-lktie="${a}"]`).click();
+    await page.locator('#lksheet .ask-row [data-lkclose]').click();
+    expect(await page.evaluate(([a, b]) => [linksOf(a, 'sounds').length, linksOf(b, 'sounds').length], [a, b])).toEqual([0, 0]);
+    await expect(page.locator(`.card[data-w="${a}"] .lk-w`)).toHaveCount(0);
+  });
+
+  /* Faults: the arrow keys grading a choice card before anything was chosen; a wrong choice
+     counted as known; and the right one not told apart from the wrong one afterwards. */
+  test('Sounds alike asks a choice, and the choice is the answer', async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await stock(page);
+    const [a, b] = [PACK.words[0].w, PACK.words[1].w];
+    await page.evaluate(([a, b]) => localStorage.setItem('vocab-links',
+      JSON.stringify([{ a: a < b ? a : b, b: a < b ? b : a, kind: 'sounds' }])), [a, b]);
+    await page.reload();
+    await page.locator('.dest[data-dest="study"]').click();
+    await expect(page.locator('#fc-row-sound b')).toHaveText('2');
+    await page.locator('#fc-none').click();
+    await page.locator('#fc-row-sound input').check();
+    await page.locator('#fc-go').click();
+    await expect(page.locator('.fc-card.pick .pick-gap')).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('#fc-count')).toHaveText('1 / 2');      // nothing chosen, nothing graded
+
+    const first = await page.evaluate(() => fcPick.x.w);
+    const wrong = first === a ? b : a;
+    await page.locator(`[data-pick="${wrong}"]`).click();
+    await expect(page.locator('.pick-b.wrong')).toHaveText(wrong);
+    await expect(page.locator('.pick-b.right')).toHaveText(first);
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('#fc-count')).toHaveText('2 / 3');      // missed: back of the pile
+
+    while (await page.locator('.fc-card.pick').count()) {
+      const w = await page.evaluate(() => fcPick.x.w);
+      await page.locator(`[data-pick="${w}"]`).click();
+      await page.locator('#fc-next').click();
+    }
+    await expect(page.locator('.fc-sub')).toHaveText('1 marked learned, 1 left unticked for another test.');
+    await expect(page.locator(`.card[data-w="${first}"] .mark`)).toHaveAttribute('aria-pressed', 'false');
+  });
+
   /* Was: a swipe begun anywhere but the top of a card started a text selection instead. */
   test('a card can be thrown from its lower half', async ({ page }) => {
     await page.setViewportSize(DESKTOP);
