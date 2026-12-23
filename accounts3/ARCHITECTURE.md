@@ -1645,6 +1645,35 @@ streams, and closes. What that cost, and what was decided:
   - **Not verified:** any sound from ElevenLabs through this code. The key it was built with could
     not make speech. The requests follow its documentation and are tested against a stand-in, so
     how it reads one word alone, and how long it takes, are not known.
+- **A voice is heard before it is chosen (December 2026).** The console's voices were a
+  `<select>`, and choosing one saved it at once as every new reader's first voice; *Say it* spoke
+  only the voice saved. So the only way to hear Ash was to make Ash everyone's voice, listen, and
+  put Cedar back. Three ways were mocked: a list of our own over the page with a ▶ on each voice,
+  the browser's list with a *Keep / Back to* bar after a choice, and every voice laid out. The
+  administrator chose the third, folded: a box the size of the old list shows the voice chosen
+  (*Bella · Bright, American*), and pressed, every voice opens in place under it, each with a ▶.
+  ▶ plays and chooses nothing; a name chooses, saves as before, and folds the list.
+  - *Why in place and not over the page:* the list over the page ran off a small phone unless it
+    opened upward, needed the keys and screen-reader behaviour of a list built by hand, and in
+    the mockup shut under a press of its own ▶, because swapping the ▶ for a ■ took the pressed
+    element out of the page and the list read the click as one outside it. Here both marks are
+    drawn and CSS shows one, and the voices are ordinary buttons.
+  - *What ▶ says:* the word in *Try it*, or *fealty*, through the same `/test` as *Say it*
+    (`sayWord`), so voices are compared on the word being tried. Each press is one word on our key,
+    and a word that comes through marks the voice tested, as *Say it* does.
+  - *Each list from its own provider.* While ElevenLabs reads the cards, the tests' list is
+    OpenAI's and sits under *Says the question*. `/test` always used the cards' provider, so an
+    OpenAI voice tried there went to ElevenLabs, which spoke its own default under the name asked
+    for. `/test` now takes `for: 'aloud'`, as a spoken line does, and then earns only the tests'
+    mark: the cards' provider was not asked.
+  - *What it costs:* opened, a list pushes the page down: ElevenLabs' seven, with what each is
+    like, take 262px on a tablet or laptop and 526px on a 375px phone; OpenAI's ten in the tests'
+    row 254px on a laptop and 397px on a phone. Folded it is the old list's height. Choosing folds
+    it, so comparing again means opening it again. The booklet's *Reading voice* keeps its
+    `<select>`, which plays a voice as it is chosen: a device can hold thirty voices, too many to lay
+    out, and a reader's choice is theirs alone, undone by choosing again. ElevenLabs offers a
+    recorded sample of each voice that ▶ could play at no cost; not used, and not checked
+    against our account.
 - **Billing is in tokens now**, about twenty audio tokens a second at $20 a million, and a
   ceiling of 4,096 output tokens per call bounds a model that starts talking. `tts_log` still
   counts characters; a quota written against it would bill the wrong unit.

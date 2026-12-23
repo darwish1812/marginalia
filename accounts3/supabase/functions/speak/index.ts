@@ -188,8 +188,10 @@ Deno.serve(async (req) => {
   const t0 = Date.now();
   const speaking = (route === '/' || route === '/test' || route === '/aloud/answer' || route === '/aloud/face') && req.method === 'POST';
   // Read before the lookups, because it says which key to look up: a line of a spoken test may
-  // be another company's to say than a card is.
-  const line = route === '/' && req.method === 'POST' ? await req.json().catch(() => null) : null;
+  // be another company's to say than a card is. So may a voice tried in the console: while
+  // ElevenLabs reads the cards, a test voice tried there went to ElevenLabs, which spoke its own
+  // default under the OpenAI name asked for (the voice lists, December 2026).
+  const line = (route === '/' || route === '/test') && req.method === 'POST' ? await req.json().catch(() => null) : null;
   const forTest = line?.for === 'aloud' || route.startsWith('/aloud');
   // Each lookup's own time, for Server-Timing. One test showed 3.2 s of ours before OpenAI was
   // asked anything, and nothing said which lookup it was.
@@ -201,7 +203,7 @@ Deno.serve(async (req) => {
     Promise.resolve(p).finally(() => { took[name] = Date.now() - t0; });
   // The console's voice test always reads afresh: it is how the administrator checks a change
   // they have just made, and a minute-old key would test the wrong thing.
-  if (route === '/test') { keptConfig.forget(); keptKey.cards.forget(); }
+  if (route === '/test') { keptConfig.forget(); keptKey[forTest ? 'tests' : 'cards'].forget(); }
   // A call is let in on the switch as it stands. A minute-old answer would turn away the test
   // call made straight after spoken tests were turned on, and let in one after they were off.
   if (route === '/aloud/face' || route === '/aloud/call') keptConfig.forget();
@@ -350,15 +352,17 @@ Deno.serve(async (req) => {
   // nothing. Readers can never reach it — isAdmin says so first.
   if (route === '/test' && req.method === 'POST') {
     if (!(await isAdmin(userId))) return json({ error: 'not an administrator' }, 403);
-    const body = await req.json().catch(() => null);
+    const body = line;
     const text = typeof body?.text === 'string' && body.text.trim() ? body.text.trim() : 'fealty';
     const voice = typeof body?.voice === 'string' ? body.voice : '';
     if (!text || !TEXT.test(text)) return json({ error: 'bad request' }, 400);
     // Ordinary speed: the test is of the voice, not of a reader's setting. It earns the mark of
     // the cards, and of the spoken tests too when it was the tests' own provider that answered.
+    // A voice tried for the tests earns only the tests' mark: the cards' provider was not asked.
     return answer(text, voice, 1, wantsStream(body), async (by) => {
       const at = new Date().toISOString();
-      await db.from('app_config').update({ tts_tested_at: at, ...(by.adapter === 'openai' ? { aloud_tested_at: at } : {}) }).eq('app_id', APP_ID);
+      const marks = forTest ? { aloud_tested_at: at } : { tts_tested_at: at, ...(by.adapter === 'openai' ? { aloud_tested_at: at } : {}) };
+      await db.from('app_config').update(marks).eq('app_id', APP_ID);
       keptConfig.forget();
     });
   }

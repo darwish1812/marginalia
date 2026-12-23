@@ -211,6 +211,42 @@
   .seg{width:max-content; max-width:100%}
   .seg button{min-height:38px; letter-spacing:0; text-transform:none; font-size:13px; font-weight:500}
   .short{max-width:340px}
+  /* A voice list (December 2026): a box that shows the voice chosen, and opened, every voice in
+     place under it, each with a ▶ to hear it. It replaced a <select>, where the only way to hear a
+     voice was to choose it, and choosing saved it as every new reader's first voice. It opens in
+     the page rather than over it: a list over the page ran off a small phone, and in the mockup
+     shut under a press of ▶. */
+  #ttsvoicewrap{display:block}
+  .vpick{min-width:0}
+  /* a grid item grows to fit its content unless allowed to shrink: three voices a line held the
+     setting at 492px on a 375px phone, and the page ran off the side */
+  .setting > div{min-width:0}
+  .vp-btn{width:100%; max-width:340px; display:flex; align-items:center; justify-content:space-between; gap:8px;
+    text-transform:none; letter-spacing:0; font:13px/1.45 system-ui,sans-serif; color:var(--paper);
+    background:var(--night-2); padding:8px 10px; white-space:normal; text-align:left}
+  .vp-btn svg{width:12px; height:12px; stroke:currentColor; fill:none; stroke-width:1.6; flex:none; transition:transform .15s}
+  .vp-btn[aria-expanded="true"]{border-color:var(--ochre)}
+  .vp-btn[aria-expanded="true"] svg{transform:rotate(180deg)}
+  .vp-btn small, .vp-name small{color:var(--dim); font-size:11.5px}
+  .vp-btn small{margin-left:6px}
+  .vp-all{display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:6px; max-width:520px; margin-top:8px}
+  .vp-all.about{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+  .vp-all[hidden]{display:none}
+  .vp-v{display:flex; align-items:center; gap:4px; border:1px solid var(--rule); border-radius:6px; padding:3px; min-width:0}
+  .vp-v[aria-checked="true"]{border-color:var(--verd); background:rgba(63,154,133,.12)}
+  /* centred: a phone gives every button a taller box, and the name sat at the top of it */
+  .vp-name{flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:2px; text-align:left; border:0;
+    padding:6px 4px; text-transform:none; letter-spacing:0; font:13px/1.2 system-ui,sans-serif; color:var(--paper); white-space:normal}
+  .vp-name:hover:not(:disabled){color:var(--paper)}
+  /* the play mark: both drawn, one shown. Swapping the mark took the pressed element out of the
+     page mid-click, which a list that shuts on a click outside it read as one. */
+  .vp-play{width:30px; height:30px; padding:0; display:inline-grid; place-items:center; flex:none; letter-spacing:0; border-color:transparent}
+  .vp-play:hover:not(:disabled){border-color:var(--rule)}
+  .vp-play svg{width:12px; height:12px; fill:currentColor; grid-area:1/1}
+  .vp-play .st, .vp-play[aria-pressed="true"] .pl{display:none}
+  .vp-play[aria-pressed="true"] .st{display:block}
+  .vp-play[aria-pressed="true"]{color:var(--ochre); border-color:var(--ochre)}
+  .vp-play.loading{animation:pulse 1s ease-in-out infinite}
   .sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
   .nums{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; max-width:560px}
   .nums > div{display:flex; flex-direction:column; justify-content:flex-end}
@@ -233,6 +269,11 @@
   .step .what{font-size:13px; color:var(--dim)}
   .step .by{display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; min-width:0; overflow-wrap:anywhere; font-size:13.5px}
   .step .by select{width:auto; max-width:100%; min-width:0}
+  /* the tests' voice list, when it is in Says the question: on a line of its own under the model at
+     every width. Beside it, a flex item would not shrink below its content (opened, its voices held
+     the line wider than a phone), and on a laptop the label and the model sank to the middle of
+     the open list. */
+  .step .by .c:has(.vpick){flex:1 1 100%; min-width:0}
   .step .t:empty, .step .k:empty, .step .go:empty{display:none}
   .step .k{grid-column:2; display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; font-size:13px; color:var(--ox)}
   .step .go .plain{min-height:0; font-size:12.5px; color:var(--dim)}
@@ -445,15 +486,16 @@ on conflict do nothing;</div>
             <div class="doers" id="ttsdoers"></div>
             <p class="note">Only the cards.<span id="alsotests"></span></p></div></div>
           <div class="setting"><div class="l">First voice</div><div>
-            <div id="elevenbox" hidden><select id="elevenvoice" class="short" aria-label="First voice for the cards"></select></div>
-            <div id="ttsvoicehome"><span id="ttsvoicewrap"><label for="ttsvoice" id="ttsvoicel" class="sr">First voice</label><select id="ttsvoice" class="short"></select></span></div>
+            <div id="elevenbox" hidden><div class="vpick" id="elevenvoice" data-label="First voice for the cards"></div></div>
+            <div id="ttsvoicehome"><span id="ttsvoicewrap"><span id="ttsvoicel" class="sr">First voice</span><div class="vpick" id="ttsvoice" data-labelledby="ttsvoicel"></div></span></div>
             <p class="note">What a new reader hears. Each reader can choose another.</p></div></div>
           <!-- Always open now: the press that spends money is Say it, and it was one press
                further away, behind Test voice, for no saving. -->
           <div class="setting"><div class="l">Try it</div><div id="ttstester">
             <div class="say"><input id="ttsword" maxlength="100" autocomplete="off" placeholder="fealty" aria-label="Word to say"><button class="go" id="ttssay">Say it</button></div>
             <p class="note">Left blank it says <b>fealty</b>. One word goes to the provider and is
-              played here, so a silence is heard rather than inferred.</p></div></div>
+              played here, so a silence is heard rather than inferred. The ▶ beside each voice says
+              this word too.</p></div></div>
           <div class="setting" id="voicehow"><div class="l"><label for="ttsinstructions" style="margin:0; font-size:inherit">How it sounds</label></div><div>
             <textarea id="ttsinstructions" spellcheck="false" rows="5" maxlength="1000"
               placeholder="How the voice delivers — e.g. clear and unhurried, British, warm but not theatrical…"></textarea>
@@ -1432,10 +1474,75 @@ function testsProv(held){
   return (STATE.providers||[]).find(p=>p.id === STATE.tests_provider_id) || null;
 }
 
+/* A voice list (see .vp-btn). It keeps the two habits of the <select> it replaced that the page
+   relies on, a value and a change event when a voice is chosen, so what saves a voice did not
+   change. ▶ says the word in Try it through the same test as Say it, so voices are compared on the
+   word that matters; it chooses nothing. `tests` says whether the list is the spoken tests' own,
+   heard from their provider rather than the cards'. */
+const VP_MARKS = '<svg class="pl" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z"/></svg><svg class="st" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="8" height="8"/></svg>';
+let hearing = null;   /* the voice being heard, one at a time: {btn, audio} */
+function stopHearing(){
+  if(!hearing) return;
+  if(hearing.audio) hearing.audio.pause();
+  hearing.btn.setAttribute('aria-pressed','false'); hearing.btn.classList.remove('loading');
+  hearing = null;
+}
+function voiceList(el, voices, tests, note){
+  if(el.vp) return el.vp;
+  const about = voices.some(v=>v[2]);
+  /* the box is named by its label and its voice together: "First voice, Cedar" */
+  let lab = el.dataset.labelledby;
+  if(!lab){ lab = el.id + '-l'; el.insertAdjacentHTML('beforebegin', '<span class="sr" id="' + lab + '">' + esc(el.dataset.label) + '</span>'); }
+  el.innerHTML = '<button class="vp-btn" type="button" aria-expanded="false" aria-controls="' + el.id + '-all" aria-labelledby="' + lab + ' ' + el.id + '-now">'
+    + '<span id="' + el.id + '-now"></span><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4"/></svg></button>'
+    + '<div class="vp-all' + (about ? ' about' : '') + '" id="' + el.id + '-all" role="radiogroup" aria-labelledby="' + lab + '" hidden>'
+    + voices.map(([v, n, t])=>'<div class="vp-v" data-v="' + v + '" aria-checked="false">'
+      + '<button class="vp-play" type="button" data-play="' + v + '" aria-pressed="false" aria-label="Hear ' + esc(n) + '">' + VP_MARKS + '</button>'
+      + '<button class="vp-name" type="button" role="radio" aria-checked="false" data-pick="' + v + '">' + esc(n) + (t ? '<small>' + esc(t) + '</small>' : '') + '</button></div>').join('')
+    + '</div>';
+  const btn = el.querySelector('.vp-btn'), all = el.querySelector('.vp-all');
+  let value = voices[0][0];
+  const paint = ()=>{
+    const [, n, t] = voices.find(x=>x[0] === value) || voices[0];
+    btn.firstElementChild.innerHTML = esc(n) + (t ? '<small>' + esc(t) + '</small>' : '');
+    all.querySelectorAll('.vp-v').forEach(x=>{ const on = String(x.dataset.v === value);
+      x.setAttribute('aria-checked', on); x.querySelector('.vp-name').setAttribute('aria-checked', on); });
+  };
+  const fold = on=>{ all.hidden = !on; btn.setAttribute('aria-expanded', String(on)); if(!on && hearing && el.contains(hearing.btn)) stopHearing(); };
+  Object.defineProperty(el, 'value', {get: ()=>value, set: v=>{ value = String(v); paint(); }});
+  Object.defineProperty(el, 'disabled', {get: ()=>btn.disabled, set: d=>{ el.querySelectorAll('button').forEach(b=>{ b.disabled = !!d; }); }});
+  btn.onclick = ()=> fold(all.hidden);
+  el.addEventListener('keydown', e=>{ if(e.key === 'Escape' && !all.hidden){ fold(false); btn.focus(); } });
+  all.onclick = async e=>{
+    const k = e.target.closest('[data-pick]'), p = e.target.closest('[data-play]');
+    /* a name chooses, folds the list, and is saved by the page's change handler, as before */
+    if(k){
+      fold(false); btn.focus();
+      if(k.dataset.pick !== value){ value = k.dataset.pick; paint(); el.dispatchEvent(new Event('change', {bubbles:true})); }
+      return;
+    }
+    if(!p) return;
+    const again = hearing && hearing.btn === p; stopHearing(); if(again) return;
+    const h = hearing = {btn: p, audio: null};
+    p.setAttribute('aria-pressed','true'); p.classList.add('loading');
+    try{
+      const {url} = await sayWord($('ttsword').value.trim() || 'fealty', p.dataset.play, tests());
+      if(hearing !== h) return;          /* stopped, or another pressed, while it was coming */
+      p.classList.remove('loading');
+      h.audio = new Audio(url);
+      h.audio.onended = ()=>{ if(hearing === h) stopHearing(); };
+      await h.audio.play();
+      /* a word that came through marks the voice tested, as Say it does: show it */
+      refresh().catch(()=>{});
+    }catch(err){ if(hearing === h) stopHearing(); say(note(), 'The voice did not answer — ' + err.message, 'bad'); }
+  };
+  return el.vp = {paint};
+}
+
 let VMISS = [];   /* what the voice still needs, as last painted */
 function paintVoice(c){
   const sel = $('ttsvoice');
-  if(!sel.options.length) sel.innerHTML = TTS_VOICES.map(v=>'<option value="'+v+'">'+voiceName(v)+'</option>').join('');
+  voiceList(sel, TTS_VOICES.map(v=>[v, voiceName(v), '']), ()=> elevenReads(), ()=> elevenReads() ? 'aloudnote' : 'ttsnote');
   sel.value = TTS_VOICES.includes(c.tts_voice) ? c.tts_voice : 'cedar';
   fill('ttsinstructions', c.tts_instructions || '');
   syncTtsCount();
@@ -1458,7 +1565,7 @@ function paintVoice(c){
      the question, while ElevenLabs reads the cards. The instructions are OpenAI's to follow
      and no other's. */
   const eleven = elevenReads(), tests = testsProv(prov), ev = $('elevenvoice');
-  if(!ev.options.length) ev.innerHTML = ELEVEN_VOICES.map(([v, t])=>'<option value="'+v+'">'+v+' — '+t+'</option>').join('');
+  voiceList(ev, ELEVEN_VOICES.map(([v, t])=>[v, v, t.charAt(0).toUpperCase() + t.slice(1)]), ()=> false, ()=> 'ttsnote');
   ev.value = ELEVEN_VOICES.some(v=>v[0] === c.eleven_voice) ? c.eleven_voice : 'Bella';
   $('elevenbox').hidden = !eleven;
   $('ttsvoicel').textContent = eleven ? 'Voice for spoken tests' : 'First voice';
@@ -1814,7 +1921,46 @@ $('ttsinstructions').addEventListener('input', syncTtsCount);
 /* The test speaks one real word through the whole chain — key, endpoint, voice —
    and plays it here, so a silent failure is heard rather than inferred. It calls
    the admin-only /test route, which bypasses the tested gate on purpose: passing
-   is what marks the voice tested and offers it to readers. */
+   is what marks the voice tested and offers it to readers.
+
+   Shared by Say it and by the ▶ beside each voice (voice lists, below). `tests` asks for the
+   spoken tests' own provider: while ElevenLabs reads the cards, an OpenAI voice sent to the
+   cards' provider came back as an ElevenLabs voice under another name. */
+async function sayWord(text, voice, tests){
+  const t0 = performance.now();
+  const {data:{session}} = await sb.auth.getSession();
+  if(!session) throw new Error('you are not signed in');
+  const r = await fetch(FN_SPK + '/test', {
+    method: 'POST',
+    headers: {Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json'},
+    /* stream: this page reads the sound piece by piece; see the reading below. */
+    body: JSON.stringify({text, voice, stream: true, ...(tests ? {for: 'aloud'} : {})}),
+  });
+  if(!r.ok){
+    let said = ''; try{ said = (await r.json())?.error || ''; }catch(_){}
+    throw new Error(said || ('it answered ' + r.status));
+  }
+  /* A Realtime voice now arrives as a stream of bare sound, so readers hear the first word
+     while the rest is still being made. Read here whole and given a WAV header, because the
+     point of this button is to hear the whole word; but the moment the first piece arrived
+     is noted, since that is when a reader would have started hearing it. */
+  const full = (r.headers.get('Content-Type') || 'audio/mpeg');
+  const type = full.split(';')[0];
+  const reader = r.body.getReader(), parts = [];
+  let first = 0;
+  for(;;){
+    const {value, done} = await reader.read();
+    if(done) break;
+    if(!first) first = performance.now();
+    parts.push(value);
+  }
+  const end = performance.now();
+  let bytes = new Uint8Array(parts.reduce((n,p)=>n+p.length,0));
+  { let o = 0; for(const p of parts){ bytes.set(p, o); o += p.length; } }
+  if(type === 'audio/pcm') bytes = pcmWav(bytes, parseInt((/rate=(\d+)/.exec(full)||[])[1],10) || 24000);
+  const url = URL.createObjectURL(new Blob([bytes], {type: type === 'audio/pcm' ? 'audio/wav' : type}));
+  return {r, url, type, t0, first, end};
+}
 $('ttssay').addEventListener('click', async ()=>{
   const btn = $('ttssay');
   if(btn.disabled) return;
@@ -1823,40 +1969,9 @@ $('ttssay').addEventListener('click', async ()=>{
   const text = $('ttsword').value.trim() || 'fealty';
   btn.disabled = true; btn.classList.add('loading'); btn.setAttribute('aria-busy','true');
   btn.textContent = 'Saying…';
-  const t0 = performance.now();
   say('ttsnote','Saying \u201c' + text + '\u201d…');
   try{
-    const {data:{session}} = await sb.auth.getSession();
-    if(!session) throw new Error('you are not signed in');
-    const r = await fetch(FN_SPK + '/test', {
-      method: 'POST',
-      headers: {Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json'},
-      /* stream: this page reads the sound piece by piece; see the reading below. */
-      body: JSON.stringify({text, voice, stream: true}),
-    });
-    if(!r.ok){
-      let said = ''; try{ said = (await r.json())?.error || ''; }catch(_){}
-      throw new Error(said || ('it answered ' + r.status));
-    }
-    /* A Realtime voice now arrives as a stream of bare sound, so readers hear the first word
-       while the rest is still being made. Read here whole and given a WAV header, because the
-       point of this button is to hear the whole word; but the moment the first piece arrived
-       is noted, since that is when a reader would have started hearing it. */
-    const full = (r.headers.get('Content-Type') || 'audio/mpeg');
-    const type = full.split(';')[0];
-    const reader = r.body.getReader(), parts = [];
-    let first = 0;
-    for(;;){
-      const {value, done} = await reader.read();
-      if(done) break;
-      if(!first) first = performance.now();
-      parts.push(value);
-    }
-    const end = performance.now();
-    let bytes = new Uint8Array(parts.reduce((n,p)=>n+p.length,0));
-    { let o = 0; for(const p of parts){ bytes.set(p, o); o += p.length; } }
-    if(type === 'audio/pcm') bytes = pcmWav(bytes, parseInt((/rate=(\d+)/.exec(full)||[])[1],10) || 24000);
-    const url = URL.createObjectURL(new Blob([bytes], {type: type === 'audio/pcm' ? 'audio/wav' : type}));
+    const {r, url, type, t0, first, end} = await sayWord(text, voice, false);
     await new Audio(url).play();
     await refresh();
     /* refresh() repaints the Voice note with the new "Last tested" stamp; the timing goes
@@ -2215,7 +2330,9 @@ function testSteps(first, inCall){
   const sayer = {what:first, prov:t, nobody:'Nobody can say it yet: it needs OpenAI, with a voice model.',
                  text: t ? t.name + ' · ' + (t.voice_model || 'no voice model yet') : ''};
   if(t && !inCall){
-    if(elevenReads()){ sayer.text += ' ·'; sayer.el = 'ttsvoicewrap'; }
+    /* no dot after the model: it joined a select beside it, and the voice list that replaced the
+       select takes a line of its own on a phone, where the dot was left hanging */
+    if(elevenReads()) sayer.el = 'ttsvoicewrap';
     else { sayer.text += ' · ' + voiceName(TTS_VOICES.includes(c.tts_voice) ? c.tts_voice : 'cedar') + ', as on the cards'; sayer.go = ['voice', 'Change it in Natural voice']; }
   }
   return [sayer,

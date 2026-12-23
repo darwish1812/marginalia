@@ -36,6 +36,8 @@ const STATE = {
    there to press, and a case that pressed it through the DOM would pass against a page whose
    row never opens. */
 const show = (page, id) => page.evaluate(id => openRow(id), id);
+/* A voice is chosen as a reader of the page chooses it: the list opened, then the name. */
+const pickVoice = async (page, id, v) => { await page.locator(`#${id} .vp-btn`).click(); await page.locator(`#${id} [data-pick="${v}"]`).click(); };
 
 async function console_(page) {
   await page.goto('/admin.html');
@@ -358,7 +360,7 @@ test('a default voice that no longer exists shows as Cedar', async ({ page }) =>
   await console_(page);
   const r = await page.evaluate(() => ({
     value: document.getElementById('ttsvoice').value,
-    options: [...document.getElementById('ttsvoice').options].map(o => o.value),
+    options: [...document.querySelectorAll('#ttsvoice [data-pick]')].map(o => o.dataset.pick),
   }));
   expect(r.options).not.toContain('nova');
   expect(r.options).toHaveLength(10);
@@ -994,7 +996,7 @@ test('while ElevenLabs reads the cards, OpenAI goes on running the tests', async
   await expect(page.locator('#aloudby')).toContainText('OpenAI');
   await expect(page.locator('#videostate')).toHaveText('Only me');
   await expect(page.locator('#alsotests')).toContainText('OpenAI says the spoken tests whichever reads them');
-  await expect(page.locator('#elevenvoice')).toHaveValue('George');
+  await expect(page.locator('#elevenvoice .vp-btn')).toContainText('George');
   await expect(page.locator('#ttsinstructions'), 'directions nobody follows').toBeHidden();
   /* OpenAI's voice goes on choosing how the tests sound, and is in the tests' own row now */
   await show(page, 'aloud');
@@ -1022,7 +1024,7 @@ test('the voice tested and the voice saved are the ones on the page', async ({ p
   const asked = await videoConsole(page, reads());
   await page.evaluate(() => { window.Audio = function () { return { play: async () => {} }; }; });
   await show(page, 'voice');
-  await page.locator('#elevenvoice').selectOption('Lily');
+  await pickVoice(page, 'elevenvoice', 'Lily');
   await expect.poll(() => posts(page)).toEqual([{ config: { eleven_voice: 'Lily' } }]);
   await page.locator('#ttssay').click();
   await expect.poll(() => asked.length).toBe(1);
@@ -1030,9 +1032,110 @@ test('the voice tested and the voice saved are the ones on the page', async ({ p
   await expect(page.locator('#ttsnote')).toContainText('Readers would hear it after');
   /* each voice is kept as it is chosen, and only itself */
   await show(page, 'aloud');
-  await page.locator('#ttsvoice').selectOption('marin');
+  await pickVoice(page, 'ttsvoice', 'marin');
   await expect.poll(async () => (await posts(page)).at(-1)).toEqual({ config: { tts_voice: 'marin' } });
   await expect(page.locator('#ttsnote')).toHaveText('Marin is the voice the spoken tests are said in.');
+});
+
+/* ---- the voice lists (December 2026) ----
+   Faults: the only way to hear a voice was to choose it, and choosing saved it as every new
+   reader's first voice; the mockup's list over the page shut under a press of its own ▶ (the
+   mark was swapped out from under the click); and a voice heard on some other word than the one
+   being tried. Folded, the list shows the voice chosen; opened, ▶ plays and chooses nothing. */
+const hearOnly = page => page.evaluate(() => {
+  window.__played = [];
+  window.Audio = function (u) { return { play: async () => { window.__played.push(u); }, pause() {} }; };
+});
+test('a voice is heard without being chosen, on the word in Try it, and a name chooses it', async ({ page }) => {
+  const asked = await videoConsole(page);
+  await hearOnly(page);
+  await show(page, 'voice');
+  const box = page.locator('#ttsvoice .vp-btn'), all = page.locator('#ttsvoice .vp-all');
+  await expect(box, 'the box does not show the voice chosen').toHaveText('Cedar');
+  await expect(all, 'the voices are not folded at rest').toBeHidden();
+  await box.click();
+  await expect(all.locator('.vp-v')).toHaveCount(10);
+  await expect(all.locator('[aria-checked="true"].vp-v')).toHaveAttribute('data-v', 'cedar');
+  /* pressed on the triangle itself, where the mockup's list shut */
+  await all.locator('[data-play="ash"] svg.pl').dispatchEvent('click');
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0]).toMatchObject({ path: '/test', voice: 'ash', text: 'fealty' });
+  expect(asked[0].for, 'the cards\' voice asked for as the tests\'').toBeUndefined();
+  await expect.poll(() => page.evaluate(() => window.__played.length)).toBe(1);
+  await expect(all, 'the list shut under ▶').toBeVisible();
+  await expect(box, 'hearing a voice chose it').toHaveText('Cedar');
+  expect(await posts(page), 'hearing a voice saved it').toEqual([]);
+  /* the word typed to try is the word heard */
+  await page.locator('#ttsword').fill('quixotic');
+  await all.locator('[data-play="coral"]').click();
+  await expect.poll(() => asked.length).toBe(2);
+  expect(asked[1]).toMatchObject({ voice: 'coral', text: 'quixotic' });
+  /* a name chooses, saves only itself, and folds the list */
+  await all.locator('[data-pick="sage"]').click();
+  await expect.poll(() => posts(page)).toEqual([{ config: { tts_voice: 'sage' } }]);
+  await expect(all).toBeHidden();
+  await expect(box).toHaveText('Sage');
+  await expect(page.locator('#ttsnote')).toHaveText('Sage is the voice a new reader hears first.');
+});
+
+/* Fault: while ElevenLabs reads the cards, the tests' voice tried from the console went to
+   ElevenLabs, which answered in its own default under the OpenAI name. The tests' list asks for
+   the tests' provider; the cards' list does not, and says what each of its voices is like. */
+test('each list is heard from its own provider, and ElevenLabs says what each voice is like', async ({ page }) => {
+  const asked = await videoConsole(page, reads());
+  await hearOnly(page);
+  await show(page, 'voice');
+  await expect(page.locator('#elevenvoice .vp-btn')).toHaveText('GeorgeWarm, British');
+  await page.locator('#elevenvoice .vp-btn').click();
+  await expect(page.locator('#elevenvoice [data-pick="Lily"]')).toHaveText('LilyVelvety, British');
+  await page.locator('#elevenvoice [data-play="Lily"]').click();
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0]).toMatchObject({ path: '/test', voice: 'Lily' });
+  expect(asked[0].for).toBeUndefined();
+  await show(page, 'aloud');
+  await page.locator('#ttsvoice .vp-btn').click();
+  await page.locator('#ttsvoice [data-play="marin"]').click();
+  await expect.poll(() => asked.length).toBe(2);
+  expect(asked[1], 'the tests\' voice asked of the cards\' provider').toMatchObject({ path: '/test', voice: 'marin', for: 'aloud' });
+  expect(await posts(page)).toEqual([]);
+});
+
+/* Fault this guards: the gateway's side of the above. /test read its own body after the key was
+   chosen, so nothing in it could choose the key; and a voice tried for the tests must not mark
+   the cards' provider tested, which was never asked. Neither runs here without a key; this reads it. */
+test('the voice test can be asked of the tests\' provider, and then marks only the tests', () => {
+  const speak = readFileSync(fileURLToPath(new URL('../supabase/functions/speak/index.ts', import.meta.url)), 'utf8');
+  expect(speak).toMatch(/const line = \(route === '\/' \|\| route === '\/test'\) && req\.method === 'POST'/);
+  expect(speak).toMatch(/const marks = forTest \? \{ aloud_tested_at: at \} :/);
+});
+
+/* Fault: the mockup's list opened over the page and could run off a phone. This one opens in
+   place: opened at each size, nothing is off the side and no name is cut. */
+test('the voice lists open in place and fit a phone, a tablet and a laptop', async ({ page }) => {
+  await videoConsole(page, reads());
+  for (const width of [375, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const r = await page.evaluate(() => {
+      const out = [];
+      for (const [row, id] of [['voice', 'elevenvoice'], ['aloud', 'ttsvoice']]) {
+        openRow(row);
+        const el = document.getElementById(id); el.querySelector('.vp-btn').click();
+        const tiles = [...el.querySelectorAll('.vp-v')].map(t => t.getBoundingClientRect());
+        out.push({ id, open: !el.querySelector('.vp-all').hidden,
+          side: document.documentElement.scrollWidth - innerWidth,
+          off: tiles.filter(t => t.right > innerWidth || t.left < 0).length,
+          cut: [...el.querySelectorAll('.vp-name')].filter(b => b.scrollWidth > b.clientWidth + 1).length });
+        el.querySelector('.vp-btn').click();
+      }
+      return out;
+    });
+    for (const x of r) {
+      expect(x.open, `${x.id} at ${width}px`).toBe(true);
+      expect(x.side, `${x.id} at ${width}px runs off the side`).toBeLessThanOrEqual(0);
+      expect(x.off, `${x.id} at ${width}px`).toBe(0);
+      expect(x.cut, `${x.id} at ${width}px cuts a name`).toBe(0);
+    }
+  }
 });
 
 /* Faults: deleting the voice's provider announced as the end of enrichment, which went on; and
@@ -1068,7 +1171,10 @@ test('ElevenLabs fits a phone, a tablet and a laptop', async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     /* each measured in the row it is in, open, since a closed row has no width to measure */
     const r = await page.evaluate(() => {
-      const cuts = id => { const s = document.getElementById(id), c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(s).font;
+      /* a select's longest option against its width; a voice list opened, each name against its box */
+      const cuts = id => { const s = document.getElementById(id);
+        if (s.vp) { s.querySelector('.vp-btn').click(); const cut = [...s.querySelectorAll('.vp-name, .vp-btn')].some(b => b.scrollWidth > b.clientWidth + 1); s.querySelector('.vp-btn').click(); return cut; }
+        const c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(s).font;
         return Math.max(...[...s.options].map(o => c.measureText(o.text).width)) > s.clientWidth - 34; };
       const cut = [], side = [];
       for (const [row, id] of [['provs', 'elevenmodel'], ['voice', 'elevenvoice'], ['voice', 'voiceprov'], ['aloud', 'ttsvoice']]) {
