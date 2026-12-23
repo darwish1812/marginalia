@@ -700,11 +700,28 @@ reader's own example sentence with the word taken out, and two buttons, the word
 its sound-alikes. This tests the very mix-up the link records; a meaning card would only show
 the other word afterwards. Both choices are in their plain form even where the sentence
 inflects (*rodents*): offering one inflected and the other not would give the answer away. A
-word with no marked example is asked by its meaning. No key answers before a choice — the
-arrows would grade a word not yet chosen — and after it Space, Enter or → goes on with the
-verdict the choice gave, whichever arrow is pressed. A right choice is *I know it*, a wrong
-one *Again*, with the same ✓ and Slipping rules. **Next** is the plain outline, not the green
-of *I know it*: after a wrong choice a green button read as a pass.
+word with no marked example is asked by its meaning. After a choice, Space, Enter or → goes
+on with the verdict the choice gave, whichever arrow is pressed. A right choice is *I know it*,
+a wrong one *Again*, with the same ✓ and Slipping rules. **Next** is the plain outline, not the
+green of *I know it*: after a wrong choice a green button read as a pass.
+
+**The arrows choose, before a choice (December 2026, correcting the above).** This card first
+let no key answer before a choice, because the arrows mean *Again* and *I know it* everywhere
+else and would have graded a word not yet chosen. That reasoning was right about grading, but
+it left the arrows doing nothing at all here, so a reader moving through the test by keyboard
+had to take the mouse on every Sounds-alike card. Now, while the card is unanswered, ← chooses
+the left word and → the right one. They choose and never grade: the card stays, showing both
+meanings, until Space, Enter or → goes on. Left and right are the order the two buttons are
+drawn in; the card always offers exactly two, and they stay side by side even on a phone. The
+key hint (shown from 1200px, like every key hint) reads *← or → chooses the word that fits ·
+then Space or → for the next*.
+
+What it costs: a stray arrow used to be ignored here and now answers the card for good, with no
+undo. → pressed twice quickly is choose-then-go-on, which is the point, but means a reader
+going too fast can pass a verdict without reading it. A held key's repeats are ignored on this
+card for that reason: without that, holding → chose and went straight past the verdict. ← never
+went back a card anywhere in the test, so nothing that worked before is lost; on the other
+cards the arrows still mean *Again* and *I know it*.
 
 **The shelf: Slipping and Sounds alike under the fields (December 2026, corrected the same
 month).** Both rows were first built over the fields, across both columns, each with a

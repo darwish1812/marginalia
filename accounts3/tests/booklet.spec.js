@@ -336,6 +336,24 @@ test.describe('the View lens', () => {
   });
 });
 
+/* Two words linked as sounding alike, and a test of only those: every card is a choice. */
+async function soundsAlikeDeck(page) {
+  await page.setViewportSize(DESKTOP);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await stock(page);
+  const [a, b] = [PACK.words[0].w, PACK.words[1].w];
+  await page.evaluate(([a, b]) => localStorage.setItem('vocab-links',
+    JSON.stringify([{ a: a < b ? a : b, b: a < b ? b : a, kind: 'sounds' }])), [a, b]);
+  await page.reload();
+  await page.locator('.dest[data-dest="study"]').click();
+  await expect(page.locator('#fc-row-sound b')).toHaveText('2');
+  await page.locator('#fc-none').click();
+  await page.locator('#fc-row-sound input').check();
+  await page.locator('#fc-go').click();
+  await expect(page.locator('.fc-card.pick .pick-gap')).toBeVisible();
+  return [a, b];
+}
+
 test.describe('the deck', () => {
   /* Was: .seg dresses both the mark filter and this control, and a global redefinition
      collapsed "the word / by ear" into two grey lines.
@@ -746,25 +764,11 @@ test.describe('the deck', () => {
     await expect(page.locator(`.card[data-w="${a}"] .lk-w`)).toHaveCount(0);
   });
 
-  /* Faults: the arrow keys grading a choice card before anything was chosen; a wrong choice
-     counted as known; and the right one not told apart from the wrong one afterwards. */
+  /* Faults: a wrong choice counted as known; and the right one not told apart from the
+     wrong one afterwards. (This test also once held that an arrow did nothing on a card not
+     yet chosen. Since December 2026 an arrow chooses there: the test below covers it.) */
   test('Sounds alike asks a choice, and the choice is the answer', async ({ page }) => {
-    await page.setViewportSize(DESKTOP);
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await stock(page);
-    const [a, b] = [PACK.words[0].w, PACK.words[1].w];
-    await page.evaluate(([a, b]) => localStorage.setItem('vocab-links',
-      JSON.stringify([{ a: a < b ? a : b, b: a < b ? b : a, kind: 'sounds' }])), [a, b]);
-    await page.reload();
-    await page.locator('.dest[data-dest="study"]').click();
-    await expect(page.locator('#fc-row-sound b')).toHaveText('2');
-    await page.locator('#fc-none').click();
-    await page.locator('#fc-row-sound input').check();
-    await page.locator('#fc-go').click();
-    await expect(page.locator('.fc-card.pick .pick-gap')).toBeVisible();
-    await page.keyboard.press('ArrowRight');
-    await expect(page.locator('#fc-count')).toHaveText('1 / 2');      // nothing chosen, nothing graded
-
+    const [a, b] = await soundsAlikeDeck(page);
     const first = await page.evaluate(() => fcPick.x.w);
     const wrong = first === a ? b : a;
     await page.locator(`[data-pick="${wrong}"]`).click();
@@ -780,6 +784,75 @@ test.describe('the deck', () => {
     }
     await expect(page.locator('.fc-sub')).toHaveText('1 marked learned, 1 left unticked for another test.');
     await expect(page.locator(`.card[data-w="${first}"] .mark`)).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  /* Fault: a reader moving through the test by keyboard had to take the mouse on every
+     Sounds-alike card, because the arrows did nothing until a word was chosen. ← now
+     chooses the left word and → the right one. Choosing must not also grade: the card has
+     to stay, showing its verdict, until the reader goes on. */
+  test('on a choice card not yet answered, ← chooses the left word and → the right', async ({ page }) => {
+    await soundsAlikeDeck(page);
+    const words = page.locator('.pick-b');
+    const [left, right] = await words.allTextContents();
+    let x = await page.evaluate(() => fcPick.x.w);
+    await page.keyboard.press('ArrowLeft');
+    /* What a reader sees: the left word marked as the one chosen. Chosen right it is the
+       only one marked; chosen wrong it is the one marked wrong. */
+    if (left === x) {
+      await expect(words.nth(0)).toHaveClass(/right/);
+      await expect(page.locator('.pick-b.wrong')).toHaveCount(0);
+    } else {
+      await expect(words.nth(0)).toHaveClass(/wrong/);
+    }
+    await expect(page.locator('#pick-say')).toBeVisible();
+    await expect(page.locator('#fc-count')).toHaveText('1 / 2');      // chosen, not yet graded
+    await page.keyboard.press('ArrowLeft');                            // ← once chosen does nothing
+    await expect(page.locator('#fc-count')).toHaveText('1 / 2');
+    await expect(words.nth(1)).not.toHaveClass(/wrong/);
+
+    /* Fault this guards: once answered, → must still go to the next card, with the verdict
+       the choice gave — not choose again, and not grade as "I know it". */
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('#fc-count')).toHaveText(left === x ? '2 / 2' : '2 / 3');
+
+    /* A held key repeats. A repeat that chose and then went on would skip the verdict
+       unread, so a repeat does nothing on a choice card. */
+    await expect(page.locator('.fc-card.pick .pick-gap')).toBeVisible();
+    await page.evaluate(() => document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', repeat: true, bubbles: true })));
+    await expect(page.locator('#pick-say')).toBeHidden();
+
+    const second = await words.allTextContents();
+    x = await page.evaluate(() => fcPick.x.w);
+    await page.keyboard.press('ArrowRight');
+    if (second[1] === x) {
+      await expect(words.nth(1)).toHaveClass(/right/);
+      await expect(page.locator('.pick-b.wrong')).toHaveCount(0);
+    } else {
+      await expect(words.nth(1)).toHaveClass(/wrong/);
+    }
+    await expect(page.locator('#pick-say')).toBeVisible();
+  });
+
+  /* Fault this guards: the arrows taught to choose on a choice card reaching the other
+     cards. On a plain card → is still "I know it" and ← still "Again". */
+  test('a card that is not a choice keeps its arrows', async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await stock(page);
+    await page.locator('.dest[data-dest="study"]').click();
+    await page.locator('#fc-all').click();
+    await page.locator('#fc-go').click();
+    await expect(page.locator('#fc-card')).toBeVisible();
+    await expect(page.locator('.fc-card.pick')).toHaveCount(0);
+    const n = +(await page.locator('#fc-count').textContent()).split('/')[1].trim();
+    await page.keyboard.press('ArrowRight');                           // face down: turns it
+    await expect(page.locator('#fc-count')).toHaveText(`1 / ${n}`);
+    await page.keyboard.press('ArrowRight');                           // I know it
+    await expect(page.locator('#fc-count')).toHaveText(`2 / ${n}`);
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowLeft');                            // Again: back of the pile
+    await expect(page.locator('#fc-count')).toHaveText(`3 / ${n + 1}`);
   });
 
   /* Was: a swipe begun anywhere but the top of a card started a text selection instead. */

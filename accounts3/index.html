@@ -4545,8 +4545,9 @@ function fcDrag(card){
    for the meaning would only show the sound-alike afterwards. Both are offered in their
    plain form, even where the sentence uses another (transpired): offering the one inflected
    and the other not would give the answer away. A word with no marked example is asked by
-   its meaning instead. Chosen, the card says what both words mean, and Next — or Space,
-   Enter, → — goes on with the verdict the choice gave: right is I know it, wrong is Again. */
+   its meaning instead. A word is chosen by a click, or by ← for the left one and → for the
+   right. Chosen, the card says what both words mean, and Next — or Space, Enter, → — goes
+   on with the verdict the choice gave: right is I know it, wrong is Again. */
 function fcDrawPick(x){
   const others = linksOf(x.w, 'sounds').filter(y=>y.d);
   const other = others[Math.random() * others.length | 0];
@@ -4566,7 +4567,7 @@ function fcDrawPick(x){
        </article>
      </div>
      <div class="fc-acts"><button class="fc-again pick-next" id="fc-next" hidden>Next</button></div>
-     <p class="fc-keys">Choose the word that fits · then Space or → for the next</p>`;
+     <p class="fc-keys">← or → chooses the word that fits · then Space or → for the next</p>`;
   const card = document.getElementById('fc-card');
   card.addEventListener('click', e=>{ const b = e.target.closest('[data-pick]'); if(b) fcPickChoose(b.dataset.pick); });
   document.getElementById('fc-next').addEventListener('click', ()=> fcAnswer(fcPick ? fcPick.right : false));
@@ -5855,11 +5856,27 @@ document.addEventListener('keydown', e=>{
   if(fcEl.hidden) return;
   if(e.key === 'Escape'){ fcClose(); return; }
   if(!document.getElementById('fc-card')) return;
-  /* A choice card is answered by choosing. Before that no key answers it — the arrows would
-     grade a word not yet chosen — and after it, any of the three goes on with the verdict
-     the choice gave, never the one the arrow points to. */
+  /* A choice card is answered by choosing, and after that Space, Enter or → goes on with
+     the verdict the choice gave, never the one the arrow points to.
+     Before the choice, ← chooses the left word and → the right one (December 2026). Until
+     then the arrows did nothing here, so a reader moving through the test by keyboard had
+     to take the mouse on every Sounds-alike card. They choose; they never grade. The first
+     version of this card refused the arrows because they would have graded a word not yet
+     chosen, and that stays true. The cost: one stray arrow now answers the card for good,
+     where before it was ignored. A held key repeats, and a repeat would choose and then at
+     once go past the verdict unread, so repeats do nothing on this card. The card always
+     offers exactly two words; left and right are the order they are drawn in. */
   if(fcPick){
-    if(fcPick.chosen && (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight')){ e.preventDefault(); fcAnswer(fcPick.right); }
+    if(e.repeat) return;
+    if(!fcPick.chosen){
+      if(e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const bs = document.querySelectorAll('#fc-card [data-pick]');
+      const b = bs[e.key === 'ArrowLeft' ? 0 : bs.length - 1];
+      if(b) fcPickChoose(b.dataset.pick);
+      return;
+    }
+    if(e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight'){ e.preventDefault(); fcAnswer(fcPick.right); }
     return;
   }
   if(e.key === ' '){ e.preventDefault(); fcFront==='ear' && !fcTurned ? fcSpeak() : fcTurn(); }
