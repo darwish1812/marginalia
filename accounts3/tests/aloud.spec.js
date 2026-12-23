@@ -136,8 +136,9 @@ test.describe('tested aloud', () => {
     await page.locator('#fc-go').click();
     await page.locator('[data-al="begin"]').click();
     await turn(page);
-    const hello = await opens(page, 'hello');
-    expect(hello).toContain((await said(page))[0]);
+    /* the opener, and since December 2026 the count after it (aloudCount, tested in aloudCount.spec) */
+    const hello = await opens(page, 'hello'), first = (await said(page))[0];
+    expect(hello.some(h => first.startsWith(h + ' ')), `not an opener: ${first}`).toBe(true);
     expect(await said(page)).toHaveLength(2);
     /* and only once */
     await page.locator('[data-al="finish"]').click();

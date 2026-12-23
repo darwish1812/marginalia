@@ -15,10 +15,12 @@
 //
 // Kept apart from index.ts so it can be tested without a database or a key.
 
-// Answers a reader a day, counted from midnight UTC. Provisional, like the ten sessions a day it
-// replaced: eight words, two answers a word, ten tests. What an answer costs has not been
-// measured against a real bill; this is what bounds it until it has.
-export const PER_DAY = 160;
+// Answers a reader a day, counted from midnight UTC: two answers a word, ten tests. It was 160,
+// fixed, for tests that were fixed at eight words; since the console sets the length
+// (aloud-words.sql, December 2026) it follows it, so a longer test does not run out on the
+// eighth test of the day and a shorter one does not leave room for thirty. Provisional: what an
+// answer costs has not been measured against a real bill; this is what bounds it until it has.
+export const perDay = (words: number): number => words * 2 * 10;
 
 // A held answer is let go at a minute (AL_LONGEST in the booklet). Compressed speech is a few
 // hundred kilobytes a minute; five megabytes is room for any browser's encoding and a ceiling

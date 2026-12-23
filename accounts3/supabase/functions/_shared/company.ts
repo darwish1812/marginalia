@@ -7,6 +7,14 @@ export type Manner = typeof MANNERS[number];
 export const mannerOf = (cfg: any): Manner =>
   (MANNERS as readonly string[]).includes(cfg?.aloud_manner) ? cfg.aloud_manner : 'warm';
 
+// How many words a spoken test asks (aloud-words.sql), and a Simli call with it. Eight before the
+// column is there, which is what it was when it was fixed in the booklet. At most twelve: past
+// that the squares at the top of a test are too narrow to tell apart on a small phone.
+export const ALOUD_WORDS_MOST = 12;
+export const hasAloudWords = (n: unknown): n is number =>
+  typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= ALOUD_WORDS_MOST;
+export const aloudWordsOf = (cfg: any): number => (hasAloudWords(cfg?.aloud_words) ? cfg.aloud_words : 8);
+
 // The eight faces chosen for the test, out of some thirty Simli lends. A face is asked for by
 // name and looked up here: an id taken from a request would let anyone signed in call any face
 // Simli has on our key.

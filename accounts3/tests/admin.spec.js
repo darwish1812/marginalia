@@ -1187,6 +1187,37 @@ test('what is typed survives another choice, and each group saves only itself', 
   await expect.poll(async () => (await posts(page)).at(-1)).toEqual({ config: { max_tokens: 4000, batch_size: 20, temperature: null } });
 });
 
+/* Fault: how many words a spoken test asks was fixed at eight in the booklet and the gateway, and
+   could not be set here (December 2026). It is on the tests' own row now, shows its value with the
+   row closed, says what it means for the answers a day as it is typed, refuses what the squares at
+   the top of a test cannot hold, and saves only itself. */
+test('the spoken test\'s length is on its row, says what it means, and saves only itself', async ({ page }) => {
+  await videoConsole(page);                       // no aloud_words: before aloud-words.sql
+  await expect(page.locator('#aloudby'), 'the length is not said with the row closed').toContainText('· 8 words');
+  await show(page, 'aloud');
+  await expect(page.locator('#aloudwords')).toHaveValue('8');
+  await expect(page.locator('#lengthnote')).toContainText('Each reader can answer 160 times a day');
+  await page.locator('#aloudwords').fill('5');
+  await expect(page.locator('#lengthnote')).toContainText('Each reader can answer 100 times a day');
+  await expect(page.locator('#aloudby')).toHaveText('Not saved yet');
+  await page.locator('#aloudwords').fill('13');
+  await expect(page.locator('#lengthnote')).toContainText('A whole number from 1 to 12');
+  await page.locator('#keep-length button', { hasText: 'Save' }).click();
+  await expect(page.locator('#keep-length')).toContainText('Not saved.');
+  await expect(page.locator('#keep-length'), 'the reason is said twice').not.toContainText('1 to 12');
+  expect(await posts(page), 'a length the test cannot show was sent').toEqual([]);
+  await page.locator('#aloudwords').fill('5');
+  await page.locator('#keep-length button', { hasText: 'Save' }).click();
+  await expect(page.locator('#keep-length')).toHaveText(/Saved/);
+  expect(await posts(page)).toEqual([{ config: { aloud_words: 5 } }]);
+  await expect(page.locator('#aloudby')).toContainText('· 5 words');
+  /* Undo puts back what is kept, and the note with it */
+  await page.locator('#aloudwords').fill('11');
+  await page.locator('#keep-length button', { hasText: 'Undo' }).click();
+  await expect(page.locator('#aloudwords')).toHaveValue('5');
+  await expect(page.locator('#lengthnote')).toContainText('Each reader can answer 100 times a day');
+});
+
 /* Who does it: every step named with its company and model, including the ones the gateway fixes,
    and the key a step is missing said in the step. Fault: the rows said a feature was on and not
    who ran it, so which model a spoken test or a video call used could not be found on the page. */

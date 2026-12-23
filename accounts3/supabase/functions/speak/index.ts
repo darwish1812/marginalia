@@ -23,13 +23,13 @@ import { voiceFor } from '../_shared/voices.ts';
 import { elevenVoiceFor, testsProvider } from '../_shared/eleven.ts';
 import { elevenSpeech } from './eleven.ts';
 import { keepFor } from './keep.ts';
-import { audioName, cleanCard, hearForm, judgePrompt, KINDS, MAX_AUDIO, PER_DAY, readVerdict, type Kind } from './aloud.ts';
+import { audioName, cleanCard, hearForm, judgePrompt, KINDS, MAX_AUDIO, perDay, readVerdict, type Kind } from './aloud.ts';
 import { LINES_PER_DAY, linePrompt, MANNER } from './lines.ts';
 import { facePass } from './face.ts';
 import { anamPass, notesFor, TRY_SECONDS } from './anam.ts';
 import { tavusPass } from './tavus.ts';
 import { modelCaller } from '../_shared/model.ts';
-import { FACES, faceOf, hasFace, mannerOf, videoBy, videoFor } from '../_shared/company.ts';
+import { aloudWordsOf, FACES, faceOf, hasFace, mannerOf, videoBy, videoFor } from '../_shared/company.ts';
 import { anamFaceOf, anamLengthOf, anamVoiceOf, hasAnamFace, hasAnamVoice } from '../_shared/anam.ts';
 import { hasTavusFace, tavusFaceOf, tavusLengthOf } from '../_shared/tavus.ts';
 
@@ -419,8 +419,9 @@ Deno.serve(async (req) => {
     const since = new Date(); since.setUTCHours(0, 0, 0, 0);
     const { count } = await db.from('tts_log').select('id', { count: 'exact', head: true })
       .eq('subject', userId).eq('kind', 'aloud').is('error', null).gte('started_at', since.toISOString());
-    if ((count ?? 0) >= PER_DAY) {
-      return json({ error: `that is today's ${PER_DAY} spoken answers — more tomorrow` }, 429);
+    const most = perDay(aloudWordsOf(cfg));
+    if ((count ?? 0) >= most) {
+      return json({ error: `that is today's ${most} spoken answers — more tomorrow` }, 429);
     }
 
     // One row an answer; a failure is logged too but does not count against the reader.

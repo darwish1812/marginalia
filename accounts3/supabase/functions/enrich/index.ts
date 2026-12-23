@@ -24,7 +24,7 @@ import {
 import { cleanLoose, MAX_FIELDS, MAX_LOOSE, parseSuggestion, shelve, suggestPrompt } from './suggest.ts';
 import { arabicPrompt, cleanSense, parseArabic } from './arabic.ts';
 import { modelCaller } from '../_shared/model.ts';
-import { CALL_FROM, faceOf, hasFace, MANNERS, mannerOf, VIDEO_BY, VIDEO_FOR, videoBy, videoChange, videoFor } from '../_shared/company.ts';
+import { aloudWordsOf, CALL_FROM, faceOf, hasAloudWords, hasFace, MANNERS, mannerOf, VIDEO_BY, VIDEO_FOR, videoBy, videoChange, videoFor } from '../_shared/company.ts';
 import { anamFaceOf, anamLengthOf, hasAnamFace, hasAnamLength, hasAnamVoice } from '../_shared/anam.ts';
 import { hasTavusFace, hasTavusLength, tavusFaceOf, tavusLengthOf } from '../_shared/tavus.ts';
 import { VOICES } from '../_shared/voices.ts';
@@ -338,6 +338,9 @@ Deno.serve(async (req) => {
         && !!(tcap?.enabled && tcap.provider_id && tcap.model && tcap.tested_at),
       // How the test is, so the booklet's own opening words are in the same manner.
       manner: mannerOf(cfg),
+      // How many words a test asks, and a Simli call with it (aloud-words.sql). Eight before it was
+      // set here; the booklet falls back to eight too, for a gateway that does not send it yet.
+      words: aloudWordsOf(cfg),
       // Whether the test may also be taken as a video call, by whom, and in which voice: the
       // face's, not the reader's, because a voice belongs to a face and does not to a booklet.
       // Run by Anam or Tavus it has no voice of ours to name, and how many words fit its minutes instead.
@@ -780,7 +783,7 @@ Deno.serve(async (req) => {
         // How the spoken test is, and who may take it as a video call. Each is one of a short
         // list, and anything else is refused rather than quietly written as the first of them.
         for (const [k, ok] of [
-          ['aloud_manner', (v: any) => MANNERS.includes(v)], ['video_for', (v: any) => VIDEO_FOR.includes(v)],
+          ['aloud_manner', (v: any) => MANNERS.includes(v)], ['aloud_words', hasAloudWords], ['video_for', (v: any) => VIDEO_FOR.includes(v)],
           ['eleven_voice', hasElevenVoice], ['video_face', hasFace], ['video_voice', (v: any) => VOICES.has(v)],
           ['video_by', (v: any) => VIDEO_BY.includes(v)], ['anam_face', hasAnamFace], ['anam_voice', hasAnamVoice], ['anam_length', hasAnamLength],
           ['tavus_face', hasTavusFace], ['tavus_length', hasTavusLength],

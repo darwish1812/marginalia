@@ -30,7 +30,7 @@ export const MANNER: Record<Manner, { way: string; voice: string }> = {
   },
 };
 
-// Lines a reader a day. A test has ten or so, and ten tests is the day's answers (PER_DAY in
+// Lines a reader a day. A test has ten or so, and ten tests is the day's answers (perDay in
 // aloud.ts). Past it the test goes on without them, so it is never worth telling anyone.
 export const LINES_PER_DAY = 200;
 

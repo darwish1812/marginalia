@@ -2072,6 +2072,57 @@ call with a voice model, and that design is gone. The entries it made wrong are 
 - **Nothing is ticked unless asked.** The results list every word with its mark and the
   examiner's reason; *Tick the N I got* ticks only the first-time answers, through
   `setLearned()`. A hint is not a ✓.
+- **How long the test is: said, and a square a word (December 2026).** A reader asked: the
+  test began at once, and they did not know how many words there were or how long it would
+  last. Only the first-run notice said the count, and the bar at the top said how far, thinly.
+  The AI's half of the greeting (`lines.ts`) is told the count but not asked to say it, and is
+  not said when it comes late, so the count was heard only sometimes. Now the booklet says it
+  with the opener, in the manner's own words (`aloudCount`: *We have eight words today.*,
+  *Eight words today. Let's see what you've got.*, *Eight words.*), and the AI's line is sent
+  that opener as already said. A call Anam or Tavus runs already had its person say it
+  (`opening()` in `speak/anam.ts`). And the bar gives way, for the spoken test only, to a
+  square a word (`.fc-steps`, `aloudSteps`): the word being asked outlined, each marked one in
+  the end screen's colours for got it, with a hint and missed, so the two screens mean the
+  same thing. The deck keeps its bar; it can be fifty cards. A list or timeline of the words
+  themselves was not offered, because it would show the words before they are asked. The
+  mockup ran the real app beside today's, at four sizes.
+
+  Measured: the top row is 32px high at 320, 375, 834 and 1280px, as before. Eight squares
+  take 138px. On a 320px phone the bar has 94, and at 12px in the mockup they ran 28px under
+  Close; they shrink there, square still, to 8.3px, 16px clear. On a laptop the row sits at
+  the left, where the bar ran 1,054px.
+
+  What it costs: four or five more words before the first question (not timed). A missed word
+  stays red at the top for the rest of the test, which some readers may find discouraging.
+  The squares are for the eyes; a screen reader still hears *4 / 8*. And they hold only so
+  many: about twelve stay readable on a phone. *Corrected below:* this said eight was fixed and
+  not set from the console; the next entry made it a setting, up to twelve.
+- **How many words a test asks is set in the console (December 2026, correcting the above).**
+  Eight was set with the first spoken test, as a bound on spend when a live voice was paid by
+  the second; that design is gone, and eight stayed, in the booklet (`ALOUD_MAX`) and in the
+  gateway's daily allowance (`PER_DAY`, 160, worked out from it by hand). Asked why, and
+  whether it could be set, the answer was that nothing but habit held it. Now the Spoken tests
+  row has *Length · Words in one test* (`aloud-words.sql`: `aloud_words`, 1 to 12, eight by
+  default), `/me` sends it as `tts.words`, and `perDay` in `speak/aloud.ts` works the allowance
+  out from it: two answers a word, ten tests. The note under the box says the allowance as it
+  is typed, and the closed row says the length beside the manner. A Simli call asks the same
+  number; a call Anam or Tavus runs keeps its own, from its minutes. A limit on video minutes
+  was mocked with it (three ways: a cap per reader, a monthly pot, both) and set aside while
+  the call's provider is still being chosen.
+
+  Why words and not minutes, as a call has: the booklet runs this test word by word, and what
+  it spends is answers judged, which follow the words. Why twelve: twelve squares on a 320px
+  phone are 4.1px wide, so past eight they stop being square and stay 8px tall, a bar in
+  segments, 16px clear of Close; the colours still tell apart, and past twelve they would not.
+  Eight are as before. The booklet keeps eight for a gateway that does not send a length, and
+  refuses one outside 1 to 12, as the gateway and the database do (`aloudCount.spec.js`
+  checks the four agree).
+
+  Measured: the setting adds 182px to the open row on a 375px phone and 130px on a tablet and
+  a laptop, the mockup's numbers. What it costs: a longer test is a longer allowance, set by
+  someone who may not think of it as spend; the note says the number for that reason. And
+  nothing has measured what an answer costs on a real bill, so 20 a word a day is still a
+  guess, now one the console multiplies.
 - **The wait before the first question is a circle that wakes.** *Replaced: there is no call to connect; the first question is said straight after Start.* It was one word,
   *Connecting*, which hid the one wait the reader controls: the phone asking for the
   microphone. A list of three ticked steps replaced it and was itself replaced the same day as

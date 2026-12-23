@@ -483,6 +483,14 @@ on conflict do nothing;</div>
               <button role="radio" data-manner="strict">Strict</button>
             </div>
             <p class="note" id="mannernote">The video call has the same manner. It changes from the next test.</p></div></div>
+          <!-- How long a test is (December 2026). It was eight, fixed in the booklet and the gateway.
+               Words, not minutes: the booklet runs this test word by word, and what it spends is
+               answers judged, which follow the words. A call Anam or Tavus runs keeps its own,
+               from its minutes, under Video call. -->
+          <div class="setting"><div class="l">Length</div><div>
+            <div class="nums"><div><label for="aloudwords">Words in one test</label><input id="aloudwords" type="number" min="1" max="12"></div></div>
+            <div class="keep" id="keep-length" role="status" hidden><button class="go">Save</button><button>Undo</button><span></span></div>
+            <p class="note" id="lengthnote"></p></div></div>
         </div>
       </div>
 
@@ -899,6 +907,8 @@ function paint(d){
   fill('peruser', c.monthly_per_user);
   fill('perrun', c.max_per_run);
   fill('budget', c.app_budget);
+  fill('aloudwords', c.aloud_words ?? 8);   /* eight before aloud-words.sql, as the gateway says */
+  lengthNote();
   fill('template', c.template || '');
   paintVoice(c);
   /* Painted with nothing, on purpose: READERS is still null until the row is opened. */
@@ -1904,11 +1914,25 @@ const GROUPS = {
        is 0, which is a perfectly valid temperature and not at all what was meant */
     config: ()=>({max_tokens: Number($('tokens').value), batch_size: Number($('batch').value),
                   temperature: $('temp').value.trim() === '' ? null : Number($('temp').value)})},
+  length: {row:'aloud', boxes:['aloudwords'],
+    /* the note under the box already says why, as it is typed; saying it again here put the same
+       sentence twice, one above the other, on a phone */
+    check: ()=> whole('aloudwords',1) && Number($('aloudwords').value) <= 12 ? '' : 'Not saved.',
+    config: ()=>({aloud_words: Number($('aloudwords').value)})},
   sound: {row:'voice', boxes:['ttsinstructions'],
     check: ()=> $('ttsinstructions').value.length > 1000 ? 'At most 1,000 characters.' : '',
     config: ()=>({tts_instructions: $('ttsinstructions').value.trim().slice(0, 1000)})},
 };
 const groupTyped = g => GROUPS[g].boxes.some(typedIn);
+/* What the length means, said as it is typed: the answers a day follow it (perDay in speak/aloud.ts,
+   two a word, ten tests), and twelve is the most because the squares at the top of a test hold no
+   more on a small phone. */
+function lengthNote(){
+  const v = $('aloudwords').value.trim(), n = Number(v), ok = /^\d+$/.test(v) && n >= 1 && n <= 12;
+  say('lengthnote', !ok ? 'A whole number from 1 to 12. Twelve is the most the top of a test can show on a phone.'
+    : `Each reader can answer ${n * 20} times a day: two tries a word, ten tests. A video call by Simli asks the same; Anam and Tavus ask as many as fit their minutes.`, ok ? '' : 'warn');
+}
+$('aloudwords').addEventListener('input', lengthNote);
 function paintKeep(g){
   const bar = $('keep-' + g), [go, undo, said] = bar.children, d = groupTyped(g);
   if(d){ bar.hidden = false; go.hidden = undo.hidden = false; bar.className = 'keep'; if(!go.disabled) said.textContent = 'Not saved yet'; }
@@ -1918,7 +1942,7 @@ function paintKeep(g){
 for(const g in GROUPS){
   const bar = $('keep-' + g), [go, undo, said] = bar.children;
   GROUPS[g].boxes.forEach(id=> $(id).addEventListener('input', ()=>{ bar.className = 'keep'; paintKeep(g); }));
-  undo.addEventListener('click', ()=>{ GROUPS[g].boxes.forEach(id=>{ $(id).value = $(id).dataset.kept; }); if(g === 'sound') syncTtsCount(); paintKeep(g); $(GROUPS[g].boxes[0]).focus(); });
+  undo.addEventListener('click', ()=>{ GROUPS[g].boxes.forEach(id=>{ $(id).value = $(id).dataset.kept; }); if(g === 'sound') syncTtsCount(); if(g === 'length') lengthNote(); paintKeep(g); $(GROUPS[g].boxes[0]).focus(); });
   go.addEventListener('click', async ()=>{
     const bad = GROUPS[g].check();
     if(bad){ bar.className = 'keep bad'; said.textContent = bad; return; }
@@ -2320,7 +2344,9 @@ function paintRows(){
   $('ttsby').innerHTML = groupTyped('sound') ? UNSAVED
     : esc(v ? v.name + ' · ' + (elevenReads() ? $('elevenvoice').value : voiceName($('ttsvoice').value || 'cedar')) : 'Nobody reads them yet');
   const manner = {warm:'Warm', playful:'Playful', strict:'Strict'}[c.aloud_manner || 'warm'] || 'Warm';
-  $('aloudby').textContent = (firms(steps('aloud')) || 'Nobody yet') + ' · ' + manner + ' manner';
+  /* the length at rest, beside the manner: a setting shows its value without being opened */
+  if(groupTyped('length')) $('aloudby').innerHTML = UNSAVED;
+  else $('aloudby').textContent = (firms(steps('aloud')) || 'Nobody yet') + ' · ' + manner + ' manner · ' + (c.aloud_words ?? 8) + ' words';
   $('videoby').textContent = (firms(steps('video')) || WAYS[wayNow()].name) + ' · ' + videoKept().face;
   const noKey = (STATE.providers||[]).filter(p=>!hasKey(p)).map(p=>p.name);
   $('provsum').textContent = (STATE.providers||[]).length + ' · ' + (noKey.length ? andList(noKey) + (noKey.length > 1 ? ' have' : ' has') + ' no key' : 'each has its key');

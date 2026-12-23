@@ -1620,6 +1620,23 @@
      carries no information is just decoration. The bar earns it — it is the one thing on
      screen that is about this field rather than this word. */
   .fc-prog i{display:block; height:100%; width:0; background:var(--c,var(--ink-1)); transition:width .22s ease}
+  /* The spoken test's place in the bar's stead: a square a word (December 2026). The bar said how
+     far, and only to a reader who looked closely; it never said how many were left or how it was
+     going. The squares are the end screen's own (.al-trail), shape and colours, so they mean the
+     same thing: moss got it, ochre with a hint, oxblood missed. The word being asked is outlined.
+     Eight take 138px; on a 320px phone the bar has 94, and in the mockup they ran 28px under Close,
+     so they may shrink, square still. Since the console sets the length, up to twelve (ALOUD_MOST),
+     twelve on that phone leave 4px each: under 8px wide they stop being squares and stay 8px tall,
+     a bar in segments, which still shows each colour. [hidden] is spelled out: display:flex would
+     otherwise beat it. */
+  .fc-steps{flex:1; display:flex; gap:6px; align-items:center; min-width:0}
+  .fc-steps[hidden]{display:none}
+  .fc-steps:not([hidden]) + .fc-prog{display:none}
+  .fc-steps i{flex:0 1 12px; aspect-ratio:1; min-width:0; min-height:8px; border-radius:3px; background:rgba(241,239,233,.16)}
+  .fc-steps i.now{background:transparent; box-shadow:inset 0 0 0 2px var(--paper)}
+  .fc-steps .t-got{background:var(--ink-7)} .fc-steps .t-hint{background:var(--ink-1)}
+  .fc-steps .t-missed{background:var(--ink-3)}
+  @media(max-width:359px){ .fc-steps{gap:4px} .fc-steps i{border-radius:2px} }
 
   .fc-body{flex:1; display:flex; flex-direction:column; align-items:center;
            justify-content:center; gap:18px; min-height:0; position:relative}
@@ -2619,6 +2636,7 @@
   <section class="fc" id="fc" hidden aria-label="Flash cards">
     <div class="fc-top">
       <span class="fc-count" id="fc-count"></span>
+      <span class="fc-steps" id="fc-steps" aria-hidden="true" hidden></span>
       <span class="fc-prog" aria-hidden="true"><i id="fc-bar"></i></span>
       <button class="btn" id="fc-x">Close</button>
     </div>
@@ -3928,7 +3946,8 @@ sBtn.addEventListener('click',()=>{
    the word itself. Both turn over into the same full card, so there is one thing to learn.
    By ear is offered only where the device has a voice to say it with. */
 const fcEl   = document.getElementById('fc'),    fcBody  = document.getElementById('fc-body'),
-      fcCount= document.getElementById('fc-count'), fcBar = document.getElementById('fc-bar');
+      fcCount= document.getElementById('fc-count'), fcBar = document.getElementById('fc-bar'),
+      fcSteps= document.getElementById('fc-steps');
 let fcDeck = [], fcAt = 0, fcTurned = false, fcKnown = 0,
     fcSkip = true, fcInk = 'var(--ink-1)', fcFront = 'word';
 /* The words missed in this round. A miss unticks the word, and it stays unticked until a
@@ -4161,7 +4180,7 @@ function fcTotal(){
   /* Aloud takes eight at a time, and says so before you press: "Start · 20 words" would be a
      promise the session does not keep. */
   go.textContent = !n ? 'Start'
-    : fcSpoken() && n > ALOUD_MAX ? `Start · ${ALOUD_MAX} of ${n} words`
+    : fcSpoken() && n > aloudMost() ? `Start · ${aloudMost()} of ${n} words`
     : `Start · ${n} word${n===1?'':'s'}`;
   go.disabled = !n;
 }
@@ -4188,7 +4207,7 @@ const fcShelf = (nSlip, nSound) =>
    </div>`;
 
 function fcPickScreen(){
-  fcCount.textContent = ''; fcBar.style.width = '0';
+  fcCount.textContent = ''; fcBar.style.width = '0'; aloudSteps(null);
   fcEl.style.removeProperty('--c');
   fcBody.classList.remove('answering');
   const rows = fcRows();
@@ -4258,7 +4277,7 @@ function fcSubline(){
   return fcFront === 'video'
     ? `${videoWith().name} asks about each word, face to face, and listens to your answer. ${aloudMost()} words at a time.`
     : fcFront === 'aloud'
-    ? `A voice asks about each word and listens to your answer. ${ALOUD_MAX} words at a time.`
+    ? `A voice asks about each word and listens to your answer. ${aloudMost()} words at a time.`
     : 'Shuffled together. Turn each card over, then say whether you had it.';
 }
 
@@ -4672,7 +4691,16 @@ function fcDone(){
 
    No swipe. In the deck a swipe is the reader's verdict, Know or Again; here the verdict is the
    judge's, and the same gesture meaning something else would be a trap. */
-const ALOUD_MAX = 8;
+/* How many words a test asks. Fixed here at eight until December 2026, set with the first spoken
+   test as a bound on spend when a live voice was paid by the second; that design is gone, and the
+   number stayed. Now the console sets it (aloud-words.sql) and /me sends it as tts.words; eight
+   is kept for a gateway that does not send it yet. Twelve at most, for the squares (.fc-steps). A
+   call Anam or Tavus runs has its own, from its minutes (aloudMost). */
+const ALOUD_MAX = 8, ALOUD_MOST = 12;
+function aloudWords(){
+  const n = GATEWAY && GATEWAY.tts && GATEWAY.tts.words;
+  return Number.isInteger(n) && n >= 1 && n <= ALOUD_MOST ? n : ALOUD_MAX;
+}
 let aloudPause = 4000;          /* the moment with a card before the next word; tests shorten it */
 const ALOUD_CAP = 15 * 60 * 1000;   /* a test that runs this long is ended, whatever it is doing */
 /* The notice is read once per device. Two of the names are new since the microphone stays on: who
@@ -4709,7 +4737,7 @@ function aloudOn(){
    whether there is one and for whom (enrich /me, tts.video). */
 function videoWith(){ return aloudOn() && GATEWAY && GATEWAY.tts && GATEWAY.tts.video || null; }
 /* Words in one test. Fewer on a call Anam or Tavus runs, which has only so many minutes. */
-function aloudMost(){ const v = fcFront === 'video' && videoWith(); return v && v.words || ALOUD_MAX; }
+function aloudMost(){ const v = fcFront === 'video' && videoWith(); return v && v.words || aloudWords(); }
 
 /* From the picker, the fields ticked there; from the end screen, the words still slipping. */
 function aloudStart(chosen){
@@ -4738,7 +4766,7 @@ function aloudNotice(){
   /* not "answering": between tablet and laptop widths that pins .fc-acts to the bottom
      corners for thumbs on a card, and pulled these two buttons away from their sentence */
   fcBody.classList.remove('answering');
-  fcCount.textContent = ''; fcBar.style.width = '0';
+  fcCount.textContent = ''; fcBar.style.width = '0'; aloudSteps(null);
   const by = theirCall(f), told = by
     /* All of it at once, with what happens if the call is lost: the voice then goes to somebody
        else, and the middle of a test is no place to be told. */
@@ -5013,6 +5041,20 @@ function aloudManner(){
   const m = GATEWAY && GATEWAY.tts && GATEWAY.tts.manner;
   return Object.hasOwn(AL_SAYS, m || '') ? m : 'warm';
 }
+/* How long the test is, said with the opener (December 2026). The reader was never told: the line the
+   AI writes after the opener is told the count but not asked to say it, and is not said at all when
+   it comes late. So the booklet says it, in the manner's own words, every time. The AI's line is
+   sent the opener with the count in it, as what has already been said. A call Anam or Tavus runs
+   has its person say it (opening() in speak/anam.ts). */
+const AL_NUM = ['no','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
+function aloudCount(n){
+  const w = AL_NUM[n] || String(n), W = w.charAt(0).toUpperCase() + w.slice(1);
+  return {
+    warm:    n === 1 ? 'Just one word today.' : `We have ${w} words today.`,
+    playful: n === 1 ? 'One word. A quick one.' : `${W} words today. Let’s see what you’ve got.`,
+    strict:  n === 1 ? 'One word.' : `${W} words.`,
+  }[aloudManner()];
+}
 function aloudPick(k){
   const m = aloudManner(), l = AL_SAYS[m][k], id = m + k;
   alTurns[id] = id in alTurns ? (alTurns[id] + 1) % l.length : Math.floor(Math.random() * l.length);
@@ -5170,7 +5212,7 @@ async function aloudTell(a, steps, then){
    is being allowed. */
 function aloudHello(a){
   const h = new Date().getHours();
-  a.hi = aloudPick('hello'); aloudWarm(a, a.hi);
+  a.hi = aloudPick('hello') + ' ' + aloudCount(a.words.length); aloudWarm(a, a.hi);
   a.hello = aloudOwn(a, 'hello', {opener: a.hi, day: h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'});
 }
 
@@ -5516,7 +5558,7 @@ function aloudFail(msg){
   const a = A;
   if(a){ a.ended = true; aloudHangUp(a); }
   fcBody.classList.remove('answering');      /* as in aloudNotice */
-  fcCount.textContent = ''; fcBar.style.width = '0';
+  fcCount.textContent = ''; fcBar.style.width = '0'; aloudSteps(null);
   fcBody.innerHTML =
     `<p class="fc-h">The test could not start</p>
      <p class="fc-sub">${esc(msg)}</p>
@@ -5534,6 +5576,7 @@ function aloudPaint(){
   const m = x ? a.marks[x.w] : null, marked = !!m;
   fcCount.textContent = `${Math.min(a.at + 1, n)} / ${n}`;
   fcBar.style.width = Math.max(2, (a.at + (m ? 1 : 0)) / n * 100) + '%';
+  aloudSteps(a);
 
   const state = {
     starting:   `<p class="al-state">Opening the microphone</p>`,
@@ -5576,6 +5619,17 @@ function aloudPaint(){
   faceStand(); earSync(a);
 }
 
+/* The spoken test's squares, one a word, filled as each is marked (see .fc-steps). With no test, or
+   on any other screen, they go and the bar comes back. A function declaration, so the deck can
+   call it from higher in the file. */
+function aloudSteps(a, done){
+  fcSteps.hidden = !a;
+  fcSteps.innerHTML = !a ? '' : a.words.map((x, i)=>{
+    const m = a.marks[x.w];
+    return `<i class="${m ? 't-' + m : !done && i === a.at ? 'now' : ''}"></i>`;
+  }).join('');
+}
+
 /* The card's picture, with the hint, until the word is marked. Large, under the words: in a
    spoken test the eyes are on the screen for a moment, and a thumbnail to tap (as on an opened
    card) was too small at arm's length — of three ways mocked, the reader chose this. Asked
@@ -5613,7 +5667,7 @@ function aloudDock(a){
 function aloudResults(){
   const a = A;
   if(!a) return;
-  fcCount.textContent = ''; fcBar.style.width = '100%';
+  fcCount.textContent = ''; fcBar.style.width = '100%'; aloudSteps(a, true);
   fcBody.classList.remove('answering');
   const got = a.words.filter(x=>a.marks[x.w] === 'got');
   const tally = ['got','hint','missed'].map(k=>[k, a.words.filter(x=>a.marks[x.w] === k).length])

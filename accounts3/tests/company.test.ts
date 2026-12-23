@@ -3,9 +3,10 @@
 import { assertEquals, assertMatch, assertRejects, assertStringIncludes } from 'jsr:@std/assert@1';
 import { linePrompt, MANNER } from '../supabase/functions/speak/lines.ts';
 import { facePass, IDLE, LONGEST } from '../supabase/functions/speak/face.ts';
-import { FACES, faceOf, hasFace, MANNERS, mannerOf, videoBy, videoChange, videoFor } from '../supabase/functions/_shared/company.ts';
+import { ALOUD_WORDS_MOST, aloudWordsOf, FACES, faceOf, hasAloudWords, hasFace, MANNERS, mannerOf, videoBy, videoChange, videoFor } from '../supabase/functions/_shared/company.ts';
 import { ANAM_FACES, ANAM_LENGTHS, ANAM_VOICES, anamFaceOf, anamLengthOf, anamVoiceOf, hasAnamFace, hasAnamLength } from '../supabase/functions/_shared/anam.ts';
 import { anamPass, brief, notesFor, opening, TOOLS } from '../supabase/functions/speak/anam.ts';
+import { perDay } from '../supabase/functions/speak/aloud.ts';
 
 const card = { w: 'stipulation', d: 'A specific condition attached to an agreement.' };
 const ok = (raw: unknown, name = '') => {
@@ -61,6 +62,24 @@ Deno.test('each manner is told to the writer and to the voice', () => {
   }
   assertEquals(mannerOf({}), 'warm');               // before video-call.sql
   assertEquals(mannerOf({ aloud_manner: 'toString' }), 'warm');
+});
+
+/* Faults: the length of a spoken test fixed in the code, with a daily allowance worked out from
+   that fixed number; and a length the squares at the top of a test cannot hold. The console sets
+   it now (aloud-words.sql), the allowance follows it, and anything but a whole 1 to 12 is refused
+   rather than written. */
+Deno.test('how many words a spoken test asks, and the answers a day that follow', () => {
+  assertEquals(aloudWordsOf({}), 8);                 // before aloud-words.sql: what it was
+  assertEquals(aloudWordsOf({ aloud_words: 5 }), 5);
+  for (const bad of [0, 13, 2.5, '8', null, -1]) {
+    assertEquals(hasAloudWords(bad), false, String(bad));
+    assertEquals(aloudWordsOf({ aloud_words: bad }), 8, String(bad));
+  }
+  assertEquals(ALOUD_WORDS_MOST, 12);
+  assertEquals(hasAloudWords(12), true);
+  assertEquals(perDay(8), 160);                      // as it was, fixed
+  assertEquals(perDay(5), 100);
+  assertEquals(perDay(12), 240);
 });
 
 /* Faults: a call offered before one has ever worked; "only me" offered to everyone. */
