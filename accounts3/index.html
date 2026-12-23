@@ -3044,7 +3044,10 @@ function aiAudioCtx(){
     const AC = window.AudioContext || window.webkitAudioContext;
     if(!AC) return null;
     aiCtx = aiCtx || new AC();
-    if(aiCtx.state === 'suspended') aiCtx.resume();
+    /* Not only 'suspended': iPhone Safari leaves it 'interrupted' after a call, Siri or the
+       microphone being taken, and asked only when suspended it stayed silent and deaf. Outside a
+       tap the phone may refuse, which is not an error worth stopping for. */
+    if(aiCtx.state !== 'running' && aiCtx.state !== 'closed'){ try{ Promise.resolve(aiCtx.resume()).catch(()=>{}); }catch(e){} }
     return aiCtx;
   }catch(e){ return null; }
 }
@@ -3136,14 +3139,16 @@ function cloudKey(text, voice, test){
    voice if they have chosen one, otherwise the console's default. `test.once` is a line written
    for this moment, which will never be asked for again and is not kept. `test.live()` is false
    once the test has moved past the line, or ended: its sound can still be on its way, and
-   arriving late it would talk over the next one, or to an empty room. */
+   arriving late it would talk over the next one, or to an empty room. `test.began()`, where it
+   is given, is told when the line's sound starts: aloudLine times the line from there. */
 async function speakCloud(text, btn, done, test){
   const voice = test ? test.voice : aiVoice;
   /* once only: a failed word is cleared and then read by the device, and both say they ended */
   if(done){ const d = done; let said = false; done = ()=>{ if(!said){ said = true; d(); } }; }
   /* The server says no to the same shapes; asking anyway would spend a request
-     to hear it. Anything the gateway would refuse goes straight to the device. */
-  if(!text || !voice || text.length > 2000 || /[<>]/.test(text)){ speakOS(text, btn, done); return; }
+     to hear it. Anything the gateway would refuse goes straight to the device —
+     but never a test's line: see the end of this function. */
+  if(!text || !voice || text.length > 2000 || /[<>]/.test(text)){ test ? done && done() : speakOS(text, btn, done); return; }
   current = btn;
   /* Woken now, inside the tap, or iPhone Safari keeps it silent. */
   const ctx = aiAudioCtx();
@@ -3163,7 +3168,7 @@ async function speakCloud(text, btn, done, test){
     aiAudio = aiAudio || new Audio();
     aiAudio.src = url; aiAudio.playbackRate = playRate;
     aiAudio.onended = aiAudio.onerror = ()=>clear();
-    play();
+    play(); if(test && test.began) test.began();
     await aiAudio.play();
   };
   const key = cloudKey(text, voice, test), past = ()=> current !== btn || !!(test && !test.live());
@@ -3179,7 +3184,7 @@ async function speakCloud(text, btn, done, test){
     const type = (r.headers.get('Content-Type') || 'audio/mpeg').split(';')[0];
     if(type === 'audio/pcm' && ctx && r.body){
       stopAudioOnly();
-      const wavBytes = await aiStream(r, ctx, ()=>{ heard = true; if(current === btn) play(); });
+      const wavBytes = await aiStream(r, ctx, ()=>{ heard = true; if(test && test.began) test.began(); if(current === btn) play(); });
       if(!wavBytes) return;                       // stopped by another tap
       /* Made at the reader's speed, so it is kept marked to play as it is. */
       if(!(test && test.once)) await cloudKeep(key, wavBytes, 'audio/wav', 1);
@@ -3208,8 +3213,16 @@ async function speakCloud(text, btn, done, test){
     unmark(); if(test && !test.live()) return;
     if(current===btn) current = null;
     /* Once a word has started in the voice, the device saying it again from the top would be
-       stranger than the voice stopping short. Before that, the device reads it. */
-    if(!heard && !(e && e.heard)) speakOS(text, btn, done);
+       stranger than the voice stopping short. Before that, the device reads it.
+
+       A test's line, never (December 2026). A reader heard the test's voice and the phone's own
+       reading the same sentence together. Which timing did it was not found, on a desktop
+       browser with the gateway made slow, refused and cut; but every way the phone's voice could
+       start in a test came through here, as a fallback, so it is taken away rather than raced. The line is on
+       the screen in writing whether or not it is heard, and the test goes on. What it costs: with
+       the voice down, a test is silent and has to be read. The answers go to the same gateway,
+       so a test that cannot be heard could rarely be checked either. */
+    if(!test && !heard && !(e && e.heard)) speakOS(text, btn, done);
     else if(done) done();
   }
 }
@@ -4761,7 +4774,6 @@ async function aloudBegin(){
   try{ localStorage.setItem(AOK, '1'); if(a.face) localStorage.setItem(VOK[a.face.by || 'booklet'], '1'); }catch(e){}
   aiAudioCtx();
   if(!theirs) aloudHello(a);        /* their person says their own */
-  if(TTS && !testAloud){ try{ speechSynthesis.speak(new SpeechSynthesisUtterance('')); }catch(e){} }
   fcBody.classList.add('answering');
   a.state = 'starting'; aloudPaint();
   if(!testAloud){
@@ -4845,7 +4857,6 @@ function faceStand(){
     avEl.querySelector('.av-wait').textContent = a.face.name + ' is joining';
   }
 }
-addEventListener('pagehide', ()=>{ if(A && A.call) A.live ? aloudFinish('lost') : faceLose(A); });
 
 /* ---------- a call run by Anam or Tavus ----------
    Their person does the asking, the listening and the judging; anam.js keeps the place. What is
@@ -5096,22 +5107,33 @@ async function aloudLinePost(b){
 
 /* One line, said. Resolves once it has been, and once only. A line the voice never finishes does
    not hold the test: after long enough for it to have been said slowly, the test goes on, and if
-   its real end then arrives during a later line it is ignored. */
+   its real end then arrives during a later line it is ignored.
+
+   Long enough is counted from the line's first sound (December 2026). It was counted from when
+   the line was asked for, so a voice slow to begin was given the time it took to arrive as
+   time spent speaking: on a slow phone network the hello came after nine seconds and was cut by
+   the question a third of a second in, "Hi, it's—". A voice that never begins has a limit of its
+   own, AL_START_MS, so a dead one still cannot hold the test. */
 let AL_LINE_MS = 9000, AL_CHAR_MS = 110;   /* let: tests shorten them */
+let AL_START_MS = 20000;                   /* how long a line's first sound is waited for */
 let AL_OWN_MS = 5000;                      /* how long a line of its own is waited for */
 function aloudLine(a, text, once){
   const t = aloudSpoken(text);
   return new Promise(ok=>{
-    let over = false;
+    let over = false, begun = false;
     const end = ()=>{ if(over) return; over = true; clearTimeout(guard); ok(); };
-    const guard = setTimeout(end, AL_LINE_MS + t.length * AL_CHAR_MS);
-    if(testAloud && testAloud.say){ Promise.resolve(testAloud.say(t)).then(end, end); return; }
+    let guard = setTimeout(end, AL_START_MS);
+    const began = ()=>{ if(begun || over) return; begun = true; clearTimeout(guard); guard = setTimeout(end, AL_LINE_MS + t.length * AL_CHAR_MS); };
+    /* the suite's stand-in voice, and a face, say nothing of when the sound starts: timed from now */
+    if(testAloud && testAloud.say){ began(); Promise.resolve(testAloud.say(t)).then(end, end); return; }
     /* not speak(): with no button, its "a second tap stops it" would take this for a second tap.
-       Always the OpenAI voice, never cloudOn(): see speakCloud. The device reads a line only
-       when the voice cannot be reached. */
+       Always the OpenAI voice, never cloudOn(), and never the device's: see speakCloud. A line
+       the voice cannot say is only written. */
     stopSpeech(); current = null;
     const o = aloudVoice(a, once, ()=> !over && A === a && !a.ended), plain = ()=>{ if(o.live()) speakCloud(t, null, end, o); };
+    o.began = began;
     if(!a.call) return plain();
+    began();
     faceSay(a, t, o).then(end, e=>{ if(o.live() && a.call) faceLose(a); plain(); });
   });
 }
@@ -5276,7 +5298,7 @@ const EAR_BEFORE  = 500;       /* kept from before they were heard, for the firs
 const EAR_AFTER   = 250;       /* and after, for the last */
 const EAR_HUM     = 94;        /* pieces, about two seconds: long enough for speech to have dipped */
 function earWanted(a){
-  return A === a && !a.ended && !a.live && !!a.mic && !a.muted && !document.hidden
+  return A === a && !a.ended && !a.live && !!a.mic && !a.muted
     && (a.state === 'listening' || a.state === 'hearing' || a.state === 'thinking' && !!a.ear && a.ear.sent);
 }
 /* After every repaint, so nothing that changes whose turn it is has to remember the microphone. */
@@ -5301,11 +5323,41 @@ async function earTap(a){
   await ctx.ear;
   if(A !== a || a.ended || !a.mic) return;
   const from = ctx.createMediaStreamSource(a.mic), node = new AudioWorkletNode(ctx, 'ear');
-  node.port.onmessage = e=>{ if(A === a && !a.ended) earHear(a, e.data, e.data.length / ctx.sampleRate * 1000); };
+  a.heardAt = performance.now();
+  node.port.onmessage = e=>{ a.heardAt = performance.now(); if(A === a && !a.ended) earHear(a, e.data, e.data.length / ctx.sampleRate * 1000); };
   /* it gives out silence; left unconnected, some browsers never run it */
   from.connect(node); node.connect(ctx.destination);
-  a.untap = ()=>{ node.port.onmessage = null; from.disconnect(); node.disconnect(); };
+  const watch = setInterval(()=>earDeaf(a), 500);
+  a.untap = ()=>{ clearInterval(watch); node.port.onmessage = null; from.disconnect(); node.disconnect(); };
 }
+/* A microphone that has stopped, said so. Sound comes from it about fifty times a second, quiet
+   or not, for as long as it works. When the phone stopped it — the sound stopped by iPhone Safari
+   after a call or Siri, or the microphone taken by another app — the reader was shown "Your turn.
+   Just speak" and a ring that did not move, and could talk to it for ever. Woken by a tap
+   anywhere on the test, because iPhone Safari starts sound again only inside one. */
+const EAR_DEAF = 2000;
+const AL_DEAF = 'The microphone has stopped working. Tap the screen to start it again.';
+function earDeaf(a){
+  if(A !== a || a.ended) return;
+  const t = a.mic && a.mic.getTracks && a.mic.getTracks()[0];
+  const deaf = earWanted(a) && (performance.now() - a.heardAt > EAR_DEAF || !!t && (t.readyState === 'ended' || t.muted));
+  if(deaf && a.note !== AL_DEAF){ a.note = AL_DEAF; aiAudioCtx(); aloudPaint(); }
+  else if(!deaf && a.note === AL_DEAF){ a.note = ''; aloudPaint(); }
+}
+async function earWake(a){
+  aiAudioCtx();
+  const t = a.mic && a.mic.getTracks && a.mic.getTracks()[0];
+  /* one tap reaches here twice, as it goes down and as the microphone's press ends */
+  if(!t || t.readyState !== 'ended' || a.waking) return;
+  /* gone for good: asked for again, inside this tap */
+  let m; a.waking = true;
+  try{ m = await navigator.mediaDevices.getUserMedia({audio:true}); }catch(e){ return; }
+  finally{ a.waking = false; }
+  if(A !== a || a.ended){ m.getTracks().forEach(t=>t.stop()); return; }
+  if(a.untap){ a.untap(); a.untap = null; }
+  a.mic = m; a.tap = null; earSync(a);
+}
+fcBody.addEventListener('pointerdown', ()=>{ const a = A; if(a && !a.ended && a.note === AL_DEAF) earWake(a); });
 /* One piece of sound, about a fiftieth of a second. */
 function earHear(a, part, dt){
   let sum = 0; for(const v of part) sum += v * v;
@@ -5370,6 +5422,8 @@ function earPaint(a){
 function aloudMute(){
   const a = A, e = a && a.ear;
   if(!a || a.ended) return;
+  /* The note asks for a tap, and the microphone is where a reader taps: it muted them as it woke. */
+  if(a.note === AL_DEAF && !a.muted) return earWake(a);
   a.muted = !a.muted;
   if(a.live) a.call.mute(a.muted);
   else if(a.muted && e && e.on && !e.sent && e.voiced >= EAR_LEAST) return earSend(a);
@@ -5397,12 +5451,22 @@ document.addEventListener('keydown', e=>{
   if(e.target.closest && e.target.closest('input,textarea,select,button')) return;
   e.preventDefault(); aloudMute();
 });
-/* Nobody is listened to from a page they are not looking at. */
-document.addEventListener('visibilitychange', ()=>{
-  if(!A || A.ended || A.live) return;
-  if(document.hidden && A.state === 'hearing') A.state = 'listening';
-  if(A.state === 'listening') aloudPaint();
-});
+/* Left — the app minimised, the phone locked, another tab — the test ends, as Finish here ends it,
+   and the reader comes back to how it went. Until December 2026 only the listening stopped:
+   the microphone stayed open, the test went on to the next word and said it to nobody, making
+   that word's lines on the way, and a video call by Anam or Tavus, paid by the minute, ran
+   on to its own limit. Paused, it would have had to be woken by a tap, the microphone asked
+   for again and the call joined again; a phone stops a hidden page's clocks, so a pause
+   could not even be timed. Not while the microphone is being asked for (no `cap` yet): on
+   Android the first ask may be the phone's own screen, over the page (a precaution; not seen). What it costs: a
+   glance at a message ends the test. What was marked stays marked. */
+function aloudAway(){
+  const a = A;
+  if(!a || a.ended || !a.cap) return;
+  aloudFinish('away');
+}
+document.addEventListener('visibilitychange', ()=>{ if(document.hidden) aloudAway(); });
+addEventListener('pagehide', aloudAway);
 
 /* Move on: the next word, or on the last one goodbye and the results. Finish here is still at
    once, goodbye or not: someone leaving wants to leave. */
@@ -5529,12 +5593,16 @@ function aloudDock(a){
   if(theirCall(a.face) && !a.live) return '';
   const open = a.state === 'listening' || a.state === 'hearing', off = a.live || open ? '' : ' disabled';
   const look = a.muted ? ' muted' : a.state === 'hearing' ? ' on' : a.live || open ? '' : ' rest';
+  /* While the booklet speaks, nothing said is heard (earWanted), and this said "Mic on": a reader
+     who answered as soon as they knew was not heard, and was told nothing. Not on a call Anam or
+     Tavus runs, whose person can be interrupted. Interrupting the booklet is not built. */
+  const wait = !a.live && a.state === 'speaking';
   return `<div class="al-dock">
       <button class="al-mic${look}" data-al="mic" aria-label="${a.muted ? 'Unmute me' : 'Mute me'}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>${a.muted ? '<path d="M4 3l16 18"/>' : ''}</svg>
       </button>
       ${a.held ? '<span class="al-hint2 warn">No need to hold. Just speak</span>'
-        : `<span class="al-hint2">${a.muted ? 'Muted<i> · press to unmute</i>' : 'Mic on<i> · press to mute</i>'}</span>`}
+        : `<span class="al-hint2">${a.muted ? 'Muted<i> · press to unmute</i>' : wait ? 'Wait for your turn<i> · then just speak</i>' : 'Mic on<i> · press to mute</i>'}</span>`}
       <div class="al-asks">
         <button data-al="repeat"${off}>Say it again</button>
         <button data-al="hint"${a.hint ? ' disabled' : off}>Hint</button>
@@ -5551,7 +5619,8 @@ function aloudResults(){
     .filter(([,c])=>c).map(([k,c])=>`${c} ${AL_MARK[k].toLowerCase()}`);
   const unasked = a.words.filter(x=>!a.marks[x.w]).length;
   if(unasked) tally.push(`${unasked} not asked`);
-  const head = a.end === 'lost' ? 'The line dropped' : a.end === 'time' ? 'That is the time' : 'How it went';
+  const head = a.end === 'lost' ? 'The line dropped' : a.end === 'time' ? 'That is the time'
+             : a.end === 'away' ? 'The test stopped when you left it' : 'How it went';
   const before = a.before || {}, cmp = a.before ? aloudCompare(a) : '';
   const anyBefore = a.words.some(x=>a.marks[x.w] && (before[x.w] || []).length);
   fcBody.innerHTML =

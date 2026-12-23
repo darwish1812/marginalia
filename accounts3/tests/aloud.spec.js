@@ -316,14 +316,15 @@ test.describe('tested aloud', () => {
 
   /* Fault, the live examiner's: the reader talking over the voice, or answering before the
      question was finished. The asks wait until the line has been said. The microphone can be muted
-     before the turn comes, and says that it is on. */
+     before the turn comes. And, from a phone: while a line was said the microphone said "Mic on",
+     so a reader who answered at once was not heard and was not told; it says to wait. */
   test('the asks wait until the line has been said', async ({ page }) => {
     await stock(page);
     await lend(page, { hold: true });
     await page.locator('.dest[data-dest="study"]').click();
     await page.evaluate(() => aloudStart([W.find(x => x.d)]));
     await expect.poll(() => page.evaluate(() => A && A.state)).toBe('speaking');
-    await expect(page.locator('.al-hint2')).toHaveText('Mic on · press to mute');
+    await expect(page.locator('.al-hint2')).toHaveText('Wait for your turn · then just speak');
     await expect(page.locator('.al-mic')).toHaveClass(/\brest\b/);
     for (const k of ['repeat', 'hint', 'tell']) await expect(page.locator(`[data-al="${k}"]`)).toBeDisabled();
     await toLine(page, 'What does');
@@ -331,7 +332,52 @@ test.describe('tested aloud', () => {
     await page.evaluate(() => window.__finish());
     await turn(page);
     await expect(page.locator('.al-mic')).not.toHaveClass(/\brest\b/);
+    await expect(page.locator('.al-hint2')).toHaveText('Mic on · press to mute');
     for (const k of ['repeat', 'hint', 'tell']) await expect(page.locator(`[data-al="${k}"]`)).toBeEnabled();
+  });
+
+  /* The real voice, its sound a second sent back as one piece, tagged with which line it is. */
+  async function slowVoice(page, firstAfter) {
+    await stock(page);
+    await lend(page);
+    await page.evaluate((firstAfter) => {
+      delete testAloud.say;
+      GATEWAY = { enabled: true, tts: { enabled: false, voice: 'marin', aloud: true } };
+      cloudSession = async () => ({ access_token: 'reader' });
+      window.__asked = []; window.__src = [];
+      const _fetch = window.fetch;
+      window.fetch = function (url, opts) {
+        if (!String(url).endsWith('/functions/v1/speak')) return _fetch.call(this, url, opts);
+        const id = window.__asked.push(JSON.parse(opts.body).text) - 1;
+        if (firstAfter === Infinity && id === 0) return new Promise(() => {});    /* a voice that never answers */
+        const pcm = new Int16Array(24000 * 0.4).fill(id + 1);
+        return new Promise(ok => setTimeout(() => ok(new Response(pcm.buffer, { status: 200, headers: { 'Content-Type': 'audio/pcm;rate=24000' } })), id === 0 ? firstAfter : 30));
+      };
+      const P = AudioBufferSourceNode.prototype, start = P.start, stop = P.stop;
+      P.start = function (...x) { this.__rec = { line: Math.round(this.buffer.getChannelData(0)[0] * 32768) - 1, stopped: false }; window.__src.push(this.__rec); return start.apply(this, x); };
+      P.stop = function (...x) { if (this.__rec) this.__rec.stopped = true; return stop.apply(this, x); };
+    }, firstAfter);
+    await page.locator('.dest[data-dest="study"]').click();
+  }
+
+  /* Fault, seen when a slow first sound was made up in a browser: the time a line is given was
+     counted from when it was asked for, so a voice slow to begin was cut by the next line as it
+     began — the hello heard as "Hi, it's—", or not at all. It is counted from the first sound. */
+  test('a line whose sound comes late is said whole, not cut by the next', async ({ page }) => {
+    await slowVoice(page, 1200);
+    await page.evaluate(() => { AL_LINE_MS = 700; AL_CHAR_MS = 0; aloudStop(); aloudStart([W.find(x => x.w === 'radish')]); });
+    await turn(page);
+    const hello = await page.evaluate(() => window.__src.filter(s => s.line === 0));
+    expect(hello.length, 'the hello was never heard').toBeGreaterThan(0);
+    expect(hello.filter(s => s.stopped), 'the hello was cut by the next line').toEqual([]);
+  });
+
+  /* Fault the line above could make: timed only from its first sound, a voice that never begins
+     would hold the test for ever. It has a limit of its own. */
+  test('a line whose sound never comes does not hold the test', async ({ page }) => {
+    await slowVoice(page, Infinity);
+    await page.evaluate(() => { AL_START_MS = 400; aloudStop(); aloudStart([W.find(x => x.w === 'radish')]); });
+    await turn(page);
   });
 
   /* Fault: a voice that never says it has finished — a device voice that drops a line — leaves
@@ -394,6 +440,35 @@ test.describe('tested aloud', () => {
     expect(asked.map(b => b.text)).toContain('What does “radish” mean?');
     expect(await page.evaluate(() => window.__device), 'the device read a test line').toBe(0);
   });
+
+  /* Fault, heard on a phone: the test's voice and the phone's own reading the same sentence
+     together. Every way the phone's voice could start in a test was the fallback for a line the
+     voice could not say: refused, cut off before any sound, or a line the gateway would refuse
+     to read. Now none of them is read by the device, the line is only written, and the turn
+     still comes. */
+  for (const [how, fail] of [['refused', 502], ['cut off', 'abort'], ['a line it would refuse', 0]]) {
+    test(`a test line is never read by the phone's own voice: ${how}`, async ({ page }) => {
+      await stock(page);
+      await lend(page);
+      await page.route('**/functions/v1/speak', route => fail === 'abort' ? route.abort()
+        : route.fulfill(fail ? { status: fail, contentType: 'application/json', body: '{"error":"no"}' }
+          : { status: 200, contentType: 'audio/mpeg', body: Buffer.from([0x49, 0x44, 0x33, 0]) }));
+      await page.evaluate((odd) => {
+        delete testAloud.say;
+        if (odd) window.__write = b => b.kind === 'hello' ? 'Hello <again>' : '';
+        GATEWAY = { enabled: true, tts: { enabled: false, voice: 'marin', aloud: true } };
+        cloudSession = async () => ({ access_token: 'reader' });
+        window.__device = [];
+        speechSynthesis.speak = u => { window.__device.push(u.text); setTimeout(() => u.onend && u.onend(), 0); };
+        HTMLAudioElement.prototype.play = function () { setTimeout(() => this.onended && this.onended(), 0); return Promise.resolve(); };
+      }, !fail);
+      await page.locator('.dest[data-dest="study"]').click();
+      await page.evaluate(() => { aloudStop(); aloudStart([W.find(x => x.w === 'radish')]); });
+      await turn(page);
+      await expect(page.locator('.al-q')).toHaveText('What does “radish” mean?');
+      expect(await page.evaluate(() => window.__device), 'the phone read a test line').toEqual([]);
+    });
+  }
 
   /* Faults: Tell me asking the AI; and the answer not said. Tell me is a miss, at once. */
   test('Tell me marks the word missed and says the answer, without the AI', async ({ page }) => {
@@ -1040,18 +1115,65 @@ test('a steady sound is the room, and the reader is heard over it', async ({ pag
 });
 
 /* Faults: the booklet's own voice heard as an answer; and somebody listened to who had muted
-   themselves, or who had gone to another page. */
-test('nothing is heard but on the turn, unmuted, with the page in view', async ({ page }) => {
+   themselves. (Gone to another page, the test ends: see "leaving the app ends the test".) */
+test('nothing is heard but on the turn, and unmuted', async ({ page }) => {
   await ears(page);
   const deaf = async how => { await page.evaluate(() => { __talk(1500); __quiet(2000); }); expect(await asked(page), how).toBe(0); };
   await page.evaluate(() => { A.state = 'speaking'; aloudPaint(); });
   await deaf('while a line is said');
   await page.evaluate(() => { A.state = 'listening'; aloudPaint(); aloudMute(); });
   await deaf('muted');
-  await page.evaluate(() => { aloudMute(); __talk(600); Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
-  await deaf('on another page');
-  await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); __talk(1500); __quiet(2000); });
-  expect(await asked(page), 'and not heard again on coming back').toBe(1);
+  await page.evaluate(() => { aloudMute(); __talk(1500); __quiet(2000); });
+  expect(await asked(page), 'and not heard again once unmuted').toBe(1);
+});
+
+/* The page hidden, as a phone hides it when the app is minimised or the screen locks. */
+const hide = (page, on) => page.evaluate(on => {
+  if (on) Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); else delete document.hidden;
+  document.dispatchEvent(new Event('visibilitychange'));
+}, on);
+
+/* Fault, asked about on a phone: a test left by minimising the app went on. Only the listening
+   stopped: the microphone stayed open, the next word came up after the pause and was said to
+   nobody, with its lines made on the way. Hidden, the test ends as Finish here ends it, lets the
+   microphone go, says nothing more, and the reader comes back to how it went. */
+test('leaving the app ends the test, lets the microphone go, and shows how it went', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await stock(page);
+  await lend(page, { pause: 300 });
+  await startWith(page, [GAUNT, { w: 'wan', d: 'Pale and looking ill.' }]);
+  await page.evaluate(() => { window.__stops = 0; earTap = async () => {}; A.mic = { getTracks: () => [{ stop: () => window.__stops++ }] }; });
+  await answer(page, 'right');
+  await expect.poll(() => state(page)).toBe('marked');
+  const before = (await said(page)).length;
+  await hide(page, true);
+  await page.waitForTimeout(800);                       // past the pause before the next word
+  expect(await page.evaluate(() => [A.ended, A.end, window.__stops]), 'the test went on, or kept the microphone').toEqual([true, 'away', 1]);
+  expect((await said(page)).length, 'the next word was said to nobody').toBe(before);
+  await hide(page, false);
+  await expect(page.locator('.al-res .fc-h')).toHaveText('The test stopped when you left it');
+  await expect(page.locator('.al-res .fc-sub')).toHaveText('1 got it · 1 not asked');
+});
+
+/* Fault the line above could make: on Android the first ask for the microphone may be the
+   phone's own screen, which would hide the page (a precaution; not seen). Ended then, a test could never start. */
+test('the page hidden while the microphone is asked for does not end the test', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await stock(page);
+  await lend(page);
+  await page.locator('.dest[data-dest="study"]').click();
+  await page.evaluate(() => {
+    window.__keep = testAloud; testAloud = null; earTap = async () => {};   /* the real ask, from here to the answer */
+    navigator.mediaDevices.getUserMedia = () => new Promise(r => { window.__grant = r; });
+    aloudStop(); aloudStart([W.find(x => x.d)]);
+    testAloud = window.__keep;
+  });
+  await expect.poll(() => page.evaluate(() => !!window.__grant)).toBe(true);
+  await hide(page, true);
+  await hide(page, false);
+  await page.evaluate(() => window.__grant({ getTracks: () => [] }));
+  await turn(page);
+  expect(await page.evaluate(() => A.ended)).toBe(false);
 });
 
 /* Fault: after a check that failed, the next answer sent with the last one in front of it. */
@@ -1175,4 +1297,73 @@ test('a real microphone is heard, and let go of', async ({ page }) => {
   expect(await page.evaluate(() => window.__ring)).toBeGreaterThan(.5);
   await page.locator('#fc-x').click();
   expect(await page.evaluate(() => window.__track.readyState)).toBe('ended');
+});
+
+/* A microphone made of a tone, as in the test above: a stream of the page's own sound, and
+   d.say() to speak into it, five short beats a little under a second long. */
+async function toneMic(page) {
+  await page.setViewportSize(PHONE);
+  await stock(page);
+  await lend(page);
+  await startWith(page, [GAUNT]);
+  await page.evaluate(() => {
+    window.__files = []; window.__judge = () => new Promise(() => {});
+    window.__mic = () => {
+      const x = aiAudioCtx(), o = x.createOscillator(), g = x.createGain(), d = x.createMediaStreamDestination();
+      o.frequency.value = 440; g.gain.value = 0; o.connect(g).connect(d); o.start();
+      d.say = () => { const t = x.currentTime + .1; for (let i = 0; i < 5; i++) { g.gain.setValueAtTime(.4, t + i * .2); g.gain.setValueAtTime(0, t + i * .2 + .13); } };
+      return d;
+    };
+    window.__d = __mic(); A.mic = __d.stream; aloudPaint();
+  });
+}
+const STOPPED = 'The microphone has stopped working. Tap the screen to start it again.';
+
+/* Fault, reported from a phone: spoken to, the test did not answer. One way that happens with
+   nothing on the screen to say so: the sound stopped by the phone (iPhone Safari after a call or
+   Siri), which a page may start again only inside a tap. The reader saw "Your turn. Just speak"
+   and a ring that did not move. Now they are told, and a tap starts it again. The phone's rule
+   is played here by a resume that does nothing until the tap; that it is the phone's rule, and
+   that a phone stops it this way, is not shown here. */
+test('a microphone the phone has stopped is said to have, and a tap starts it again', async ({ page }) => {
+  await toneMic(page);
+  await page.waitForTimeout(2600);
+  await expect(page.locator('.al-note'), 'a quiet room taken for a stopped microphone').toHaveCount(0);
+  await page.evaluate(async () => { const x = aiAudioCtx(); window.__wake = x.resume.bind(x); x.resume = async () => {}; await x.suspend(); });
+  await expect(page.locator('.al-note')).toHaveText(STOPPED, { timeout: 4000 });
+  await page.evaluate(() => { aiAudioCtx().resume = window.__wake; });
+  await page.locator('.al-q').click();
+  await expect(page.locator('.al-note')).toHaveCount(0);
+  await page.evaluate(() => __d.say());
+  await expect.poll(() => asked(page), { timeout: 8000 }).toBe(1);
+});
+
+/* Fault: the microphone taken from the page for good — its track ended, as when another app
+   takes it — heard as silence for ever. Said so, and asked for again inside the tap. */
+test('a microphone that has gone is said to have, and a tap asks for it again', async ({ page }) => {
+  await toneMic(page);
+  await page.evaluate(() => {
+    window.__d2 = __mic(); navigator.mediaDevices.getUserMedia = async () => __d2.stream;
+    __d.stream.getTracks()[0].stop();
+  });
+  await expect(page.locator('.al-note')).toHaveText(STOPPED, { timeout: 4000 });
+  await page.locator('.al-q').click();
+  await expect(page.locator('.al-note')).toHaveCount(0);
+  expect(await page.evaluate(() => A.mic === __d2.stream), 'not asked for again').toBe(true);
+  await page.evaluate(() => __d2.say());
+  await expect.poll(() => asked(page), { timeout: 8000 }).toBe(1);
+});
+
+/* Fault: the note asks for a tap, and the microphone is where a reader taps. That tap woke it and
+   muted them, so they were heard by nobody all the same. With the note up it wakes and no more. */
+test('a tap on the microphone wakes it, and does not mute', async ({ page }) => {
+  await toneMic(page);
+  await page.evaluate(async () => { const x = aiAudioCtx(); window.__wake = x.resume.bind(x); x.resume = async () => {}; await x.suspend(); });
+  await expect(page.locator('.al-note')).toHaveText(STOPPED, { timeout: 4000 });
+  await page.evaluate(() => { aiAudioCtx().resume = window.__wake; });
+  await page.locator('.al-mic').click();
+  await expect(page.locator('.al-note')).toHaveCount(0);
+  expect(await page.evaluate(() => A.muted), 'woken and muted').toBe(false);
+  await page.evaluate(() => __d.say());
+  await expect.poll(() => asked(page), { timeout: 8000 }).toBe(1);
 });

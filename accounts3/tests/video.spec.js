@@ -162,6 +162,8 @@ test('every way out of the test hangs up', async ({ page }) => {
   await up(); await page.locator('[data-al="tell"]').click(); await expect.poll(() => state(page)).toBe('marked');
   await page.evaluate(() => aloudNext()); await expect(page.locator('.al-res')).toBeVisible(); await down('came to the end');
   await up(); await page.evaluate(() => dispatchEvent(new Event('pagehide'))); await down('left the page');
+  /* the app minimised or the phone locked: no pagehide, and the face, paid by the minute, stayed */
+  await up(); await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; }); await down('minimised');
 
   /* closed while it was still joining: the call that arrives afterwards belongs to nobody */
   await page.evaluate(() => { window.__join = 'wait'; aloudStop(); });

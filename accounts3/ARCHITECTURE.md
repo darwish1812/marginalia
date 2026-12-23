@@ -1673,14 +1673,30 @@ call with a voice model, and that design is gone. The entries it made wrong are 
   reader's chosen voice or else the console's default, whether or not the natural voice is
   on. (While ElevenLabs reads the cards the reader's choice is one of its voices, so the test
   uses the console's *Voice for spoken tests*.) The lines are sent to `speak`'s `POST /` marked `for: 'aloud'`, which checks the tests'
-  switch instead of the natural voice's. The device reads a line only when the gateway cannot
-  be reached. So spoken tests no longer need a model that can hold a conversation.
+  switch instead of the natural voice's. So spoken tests no longer need a model that can hold a
+  conversation. *Corrected 23 December:* this said "the device reads a line only when the
+  gateway cannot be reached". A reader then heard the test's voice and the phone's own reading the
+  same sentence together, on a phone. Which timing did it was not found: on a desktop browser,
+  with the gateway made slow (a first sound at 12 s), refused, cut off before any sound and cut
+  after, the two never overlapped. But every way the phone's voice could start in a test was that
+  fallback in `speakCloud()` (and the empty line said in the tap to unlock it, on iPhone), so the
+  fallback is gone for a test's lines rather than raced. A line the voice cannot say is only
+  written, and the turn comes as it would. **What it costs:** with the voice down a test is
+  silent and has to be read; the answers go to the same gateway, so a test that cannot be heard
+  could rarely be checked either. Cards still fall back to the device. **Not verified:** that
+  this was the cause on the reader's phone; only that no path to the phone's voice is left.
   *Corrected the same day:* the rebuild first used the reading voice: the natural voice if
   it was on, otherwise the device's. That broke the reason the tests have their own switch.
   The natural voice is for a card's word and sentence only. With it off, the test fell back
   to the device's voice, and the administrator heard a machine reading a form. A line that never
   ends (a voice that drops its end event) hands over the turn after time enough to say it
-  slowly. If its real end arrives later, during another line, it is ignored. The verdict's
+  slowly. If its real end arrives later, during another line, it is ignored. *Corrected 23
+  December:* that time was counted from when the line was asked for, so a voice slow to begin
+  spent its saying time arriving and was cut by the next line as it began (with a first sound at
+  twelve seconds, the hello was heard as "Hi, it's—"). It is counted from the line's first sound
+  (`began`, told by `speakCloud()`); a line whose sound never comes is given up after
+  `AL_START_MS`, twenty seconds, so a dead voice still cannot hold the test. A line said by a
+  face is still timed from when it is asked for: Simli says nothing of when its sound starts. The verdict's
   reason is written on the card and never spoken. *Corrected later in December:* this ended
   "what is spoken is only ever what the booklet wrote", which is now true of the question, the
   hint and the answer and not of the talk around them; see *The test holds a conversation*.
@@ -1689,8 +1705,23 @@ call with a voice model, and that design is gone. The entries it made wrong are 
   by itself and had a small *Mute me*, so the three ways of being asked worked in two different
   ways. Now all three have one microphone, in the same place. It is on unless it is pressed, and
   it says which: *Mic on · press to mute*.
-  - *It listens only on the reader's turn,* never while a line is being said or the page is out of
-    view. 1.5 seconds of quiet ends an answer.
+  - *It listens only on the reader's turn,* never while a line is being said. 1.5 seconds of quiet
+    ends an answer. Something said while a line is still being said is not heard. Until 23
+    December nothing said so: the dock read *Mic on · press to mute* throughout, and a reader who
+    answered as soon as they knew was not heard and not told (a candidate for a report from a
+    phone that "it did not hear me", not a confirmed cause). While a line is said it now reads
+    *Wait for your turn · then just speak*, and *Mic on* again on the turn; not on a call Anam or
+    Tavus runs, whose person can be interrupted. Letting the reader interrupt the booklet is a
+    separate proposal and is not built.
+  - *A microphone that has stopped says so* (23 December). Sound comes from it about fifty times
+    a second, quiet or not, while it works. When none has come for two seconds on the reader's
+    turn, or its track has ended or been muted, the test says *The microphone has stopped working.
+    Tap the screen to start it again.*, and a tap anywhere wakes the sound (iPhone Safari wakes it
+    only inside a tap) and, if the track has ended, asks for the microphone again. Before, the
+    reader saw *Your turn. Just speak* and a ring that did not move. `aiAudioCtx()` also wakes a
+    context that is `interrupted`, as iPhone Safari leaves it, not only `suspended`. A tap on the
+    microphone itself, the likeliest place, wakes it and does not mute: at first it did both.
+    **Not verified:** that a phone stops it this way; the tests stop it by hand.
   - *What counts as talking* is judged against the room, two and a half times its usual level.
     Less than 0.22 seconds of it is a knock and is not sent. A sound that never dips, like a fan,
     is learned as the room.
@@ -1772,6 +1803,27 @@ call with a voice model, and that design is gone. The entries it made wrong are 
     end it after ten minutes, or two of silence, in case none of them ran. **There is no limit
     on minutes yet,** per reader or in all; it was set aside on purpose. Each call begun is a
     `tts_log` row of kind `face`, which is what a limit would count.
+  - *Leaving the app ends the test* (23 December), any test, with a call or without: the app
+    minimised, the phone locked, another tab (`visibilitychange` to hidden, and `pagehide`). It
+    ends as *Finish here* does: the microphone let go, any call hung up, what was marked kept,
+    and the reader comes back to *The test stopped when you left it* and how it went. Before, only
+    `pagehide` hung up a call, and minimising does not send it. So a hidden Anam or Tavus call ran
+    on to the limit it was opened with (178, 298 or 598 s), and a Simli face to its ten minutes or
+    two of silence. (Read from the code, not watched on a phone: a phone may also drop a hidden
+    page's call itself.) A test without a call only stopped
+    listening: the microphone stayed open, the next word came up after the pause and was said
+    to nobody, with up to a dozen of its lines made on the way, and the test then waited until
+    its fifteen-minute clock ended it. Not while the microphone is being asked for: on Android
+    the first ask may be the phone's own screen, which would hide the page (a precaution, not seen). Paused rather than ended
+    was weighed: the microphone would have to be asked for again and the call joined again, and
+    a phone stops a hidden page's clocks, so a pause could not be timed out. **What it costs:** a
+    glance at a message ends the test. A word on screen and not yet marked is listed as *Not
+    asked*, as it is after *Finish here*.
+  - *What a spoken test without a call holds open at the gateway:* nothing a reader pays for by
+    the minute. Each line is one request to `speak` (a Realtime reply streamed back, at most 30 s),
+    each answer one request to `/aloud/answer`. `speak` keeps up to three connections to OpenAI
+    open between lines for a minute (`KEEP_MS`), which costs nothing idle: Realtime is paid by
+    the token.
   - *Off, Only me, Everyone* (`app_config.video_for`), not a switch: the administrator needs
     to take a real call in the booklet before readers see it. It cannot be turned on until one
     test call has worked (`video_tested_at`), and deleting the Simli key turns it off and

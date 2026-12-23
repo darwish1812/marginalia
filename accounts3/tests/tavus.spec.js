@@ -199,7 +199,9 @@ test('muting reaches the room, and every way out leaves it', async ({ page }) =>
     return [theirs !== mic.getAudioTracks()[0], window.__room.audio, theirs.readyState, mic.getAudioTracks()[0].readyState, window.__room.left];
   });
   expect(r).toEqual([true, [false, true], 'ended', 'live', 1]);
-  for (const [how, out] of [['closed', () => page.locator('#fc-x').click()], ['left the page', () => page.evaluate(() => dispatchEvent(new Event('pagehide')))]]) {
+  for (const [how, out] of [['closed', () => page.locator('#fc-x').click()], ['left the page', () => page.evaluate(() => dispatchEvent(new Event('pagehide')))],
+      /* the app minimised or the phone locked: no pagehide, and a call paid by the minute ran on */
+      ['minimised', () => page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; })]]) {
     await page.evaluate(() => { window.__room.left = 0; });
     await call(page); await up(page); await out();
     await expect.poll(() => page.evaluate(() => window.__room.left), { message: how }).toBe(1);

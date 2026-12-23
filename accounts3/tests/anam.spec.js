@@ -411,6 +411,9 @@ test('every way out of the call hangs up', async ({ page }) => {
   await call(page); await up(page); await page.locator('#fc-x').click(); await down('closed');
   await call(page); await up(page); await page.evaluate(() => dispatchEvent(new Event('pagehide'))); await down('left the page');
   await expect(page.locator('.al-res'), 'came back to a call that is gone').toBeVisible();
+  /* the app minimised or the phone locked: no pagehide, and a call paid by the minute ran on */
+  await call(page); await up(page); await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; }); await down('minimised');
+  await expect(page.locator('.al-res .fc-h')).toHaveText('The test stopped when you left it');
   await page.evaluate(() => { window.__join = 'wait'; aloudStop(); });
   await call(page);
   await expect(page.locator('.av-wait')).toHaveText('Mira is joining');
