@@ -1534,7 +1534,7 @@ function voiceList(el, voices, tests, note){
       await h.audio.play();
       /* a word that came through marks the voice tested, as Say it does: show it */
       refresh().catch(()=>{});
-    }catch(err){ if(hearing === h) stopHearing(); say(note(), 'The voice did not answer — ' + err.message, 'bad'); }
+    }catch(err){ if(hearing === h) stopHearing(); say(note(), voiceFailed(err), 'bad'); }
   };
   return el.vp = {paint};
 }
@@ -1926,6 +1926,12 @@ $('ttsinstructions').addEventListener('input', syncTtsCount);
    Shared by Say it and by the ▶ beside each voice (voice lists, below). `tests` asks for the
    spoken tests' own provider: while ElevenLabs reads the cards, an OpenAI voice sent to the
    cards' provider came back as an ElevenLabs voice under another name. */
+/* What a failed word says. The gateway's own refusal already begins "the voice did not answer —",
+   and this page put the same words in front of it again, so an ElevenLabs key without speech
+   read "The voice did not answer — the voice did not answer — …". Said once now. */
+function voiceFailed(e){
+  return 'The voice did not answer — ' + String(e && e.message || e).replace(/^the voice did not answer\s*—\s*/i, '');
+}
 async function sayWord(text, voice, tests){
   const t0 = performance.now();
   const {data:{session}} = await sb.auth.getSession();
@@ -1986,7 +1992,7 @@ $('ttssay').addEventListener('click', async ()=>{
         + (st.gateway != null ? ' (ours ' + sec(st.gateway) + ', the voice ' + sec(st.voice) + ')' : '')
         + '; the whole word took ' + sec(end - t0) + '.');
     }
-  }catch(e){ say('ttsnote','The voice did not answer — '+e.message,'bad'); }
+  }catch(e){ say('ttsnote', voiceFailed(e), 'bad'); }
   finally{
     /* Re-enabled explicitly. This used to read the Engine select, and when that select went
        the line went with it — leaving the button dead after its first press on the failure

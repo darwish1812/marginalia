@@ -1100,6 +1100,21 @@ test('each list is heard from its own provider, and ElevenLabs says what each vo
   expect(await posts(page)).toEqual([]);
 });
 
+/* Fault, from the administrator's screen with an ElevenLabs key not yet allowed to speak: the
+   gateway's refusal begins "the voice did not answer —" and the page put the same words in front
+   of it again. Said once, from ▶ and from Say it alike. */
+test('a voice that does not answer says so once, with the reason it gave', async ({ page }) => {
+  const why = 'it answered 401 — The API key you used is missing the permission text_to_speech to execute this operation.';
+  await videoConsole(page, reads(), { voice: { status: 502, json: { error: 'the voice did not answer — ' + why } } });
+  await show(page, 'voice');
+  await page.locator('#elevenvoice .vp-btn').click();
+  await page.locator('#elevenvoice [data-play="Bella"]').click();
+  await expect(page.locator('#ttsnote')).toHaveText('The voice did not answer — ' + why);
+  await expect(page.locator('#elevenvoice [data-play="Bella"]'), 'the mark stays pressed after a failure').toHaveAttribute('aria-pressed', 'false');
+  await page.locator('#ttssay').click();
+  await expect(page.locator('#ttsnote')).toHaveText('The voice did not answer — ' + why);
+});
+
 /* Fault this guards: the gateway's side of the above. /test read its own body after the key was
    chosen, so nothing in it could choose the key; and a voice tried for the tests must not mark
    the cards' provider tested, which was never asked. Neither runs here without a key; this reads it. */
