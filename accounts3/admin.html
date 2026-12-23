@@ -492,10 +492,10 @@ on conflict do nothing;</div>
           <!-- Always open now: the press that spends money is Say it, and it was one press
                further away, behind Test voice, for no saving. -->
           <div class="setting"><div class="l">Try it</div><div id="ttstester">
-            <div class="say"><input id="ttsword" maxlength="100" autocomplete="off" placeholder="fealty" aria-label="Word to say"><button class="go" id="ttssay">Say it</button></div>
-            <p class="note">Left blank it says <b>fealty</b>. One word goes to the provider and is
-              played here, so a silence is heard rather than inferred. The ▶ beside each voice says
-              this word too.</p></div></div>
+            <div class="say"><input id="ttsword" maxlength="100" autocomplete="off" placeholder="Welcome to Marginalia" aria-label="Words to say"><button class="go" id="ttssay">Say it</button></div>
+            <p class="note" id="trynote">Left blank it says <b>Welcome to Marginalia</b>. Each voice's ▶ keeps
+              that sentence once heard, so playing it again costs nothing. Other words, and Say it,
+              are asked of the provider every time.</p></div></div>
           <div class="setting" id="voicehow"><div class="l"><label for="ttsinstructions" style="margin:0; font-size:inherit">How it sounds</label></div><div>
             <textarea id="ttsinstructions" spellcheck="false" rows="5" maxlength="1000"
               placeholder="How the voice delivers — e.g. clear and unhurried, British, warm but not theatrical…"></textarea>
@@ -1526,14 +1526,15 @@ function voiceList(el, voices, tests, note){
     const h = hearing = {btn: p, audio: null};
     p.setAttribute('aria-pressed','true'); p.classList.add('loading');
     try{
-      const {url} = await sayWord($('ttsword').value.trim() || 'fealty', p.dataset.play, tests());
+      const {url, kept} = await sampleOf($('ttsword').value.trim() || SAMPLE, p.dataset.play, tests());
       if(hearing !== h) return;          /* stopped, or another pressed, while it was coming */
       p.classList.remove('loading');
       h.audio = new Audio(url);
       h.audio.onended = ()=>{ if(hearing === h) stopHearing(); };
       await h.audio.play();
-      /* a word that came through marks the voice tested, as Say it does: show it */
-      refresh().catch(()=>{});
+      /* a word that came through marks the voice tested, as Say it does: show it. A kept
+         sample asked nothing, so there is nothing new to show. */
+      if(!kept) refresh().catch(()=>{});
     }catch(err){ if(hearing === h) stopHearing(); say(note(), voiceFailed(err), 'bad'); }
   };
   return el.vp = {paint};
@@ -1932,6 +1933,40 @@ $('ttsinstructions').addEventListener('input', syncTtsCount);
 function voiceFailed(e){
   return 'The voice did not answer — ' + String(e && e.message || e).replace(/^the voice did not answer\s*—\s*/i, '');
 }
+/* What each voice says when nothing is typed, and the only words kept. Asked by the
+   administrator, 2026-12-23: every ▶ on the same voice sent the same word to OpenAI or ElevenLabs
+   again and paid for it again, and comparing seventeen voices means pressing them over and over.
+   One sentence is kept per voice, in this browser's store; anything typed is asked each time.
+
+   The key is everything that changes the sound: the provider that answers (the tests' list is
+   OpenAI's even while ElevenLabs reads the cards), its voice model, the voice, the words, and the
+   saved How it sounds, which OpenAI is given and ElevenLabs is not. Change any of them and the
+   next ▶ asks afresh. Kept per browser: another device, or clearing this site's data, hears
+   each voice once more. */
+const SAMPLE = 'Welcome to Marginalia';
+const SAMPLES = 'voice-samples-v1';
+function sampleKey(text, voice, tests){
+  if(text.toLowerCase() !== SAMPLE.toLowerCase() || !STATE) return null;
+  const by = tests ? testsProv(voiceProv()) : voiceProv();
+  if(!by) return null;
+  const style = by.adapter === 'openai' ? String(STATE.config?.tts_instructions || '').trim() : '';
+  const q = new URLSearchParams({p: by.id, m: by.voice_model || '', v: voice, s: style, t: SAMPLE});
+  return new URL('voice-sample?' + q, location.href).href;
+}
+async function sampleOf(text, voice, tests){
+  const key = sampleKey(text, voice, tests);
+  let store = null;
+  if(key){
+    try{
+      store = await caches.open(SAMPLES);
+      const hit = await store.match(key);
+      if(hit) return {url: URL.createObjectURL(await hit.blob()), kept: true};
+    }catch(e){ store = null; /* no store here (a private window): ask, as before */ }
+  }
+  const got = await sayWord(text, voice, tests);
+  if(store) await store.put(key, new Response(got.blob, {headers: {'Content-Type': got.blob.type}})).catch(()=>{});
+  return got;
+}
 async function sayWord(text, voice, tests){
   const t0 = performance.now();
   const {data:{session}} = await sb.auth.getSession();
@@ -1964,15 +1999,16 @@ async function sayWord(text, voice, tests){
   let bytes = new Uint8Array(parts.reduce((n,p)=>n+p.length,0));
   { let o = 0; for(const p of parts){ bytes.set(p, o); o += p.length; } }
   if(type === 'audio/pcm') bytes = pcmWav(bytes, parseInt((/rate=(\d+)/.exec(full)||[])[1],10) || 24000);
-  const url = URL.createObjectURL(new Blob([bytes], {type: type === 'audio/pcm' ? 'audio/wav' : type}));
-  return {r, url, type, t0, first, end};
+  const blob = new Blob([bytes], {type: type === 'audio/pcm' ? 'audio/wav' : type});
+  return {r, url: URL.createObjectURL(blob), blob, type, t0, first, end};
 }
 $('ttssay').addEventListener('click', async ()=>{
   const btn = $('ttssay');
   if(btn.disabled) return;
   const label = btn.textContent, voice = $(elevenReads() ? 'elevenvoice' : 'ttsvoice').value;
-  /* The word under test, typed here — blank falls back to fealty. */
-  const text = $('ttsword').value.trim() || 'fealty';
+  /* The words under test, typed here; blank is the sentence each ▶ keeps. Say it never uses a
+     kept one: it is the test that marks a voice working, so it must ask. */
+  const text = $('ttsword').value.trim() || SAMPLE;
   btn.disabled = true; btn.classList.add('loading'); btn.setAttribute('aria-busy','true');
   btn.textContent = 'Saying…';
   say('ttsnote','Saying \u201c' + text + '\u201d…');

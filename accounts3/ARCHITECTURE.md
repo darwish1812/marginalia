@@ -1674,6 +1674,19 @@ streams, and closes. What that cost, and what was decided:
     out, and a reader's choice is theirs alone, undone by choosing again. ElevenLabs offers a
     recorded sample of each voice that ▶ could play at no cost; not used, and not checked
     against our account.
+  - *Kept samples (23 December).* Every ▶ on the same voice paid OpenAI or ElevenLabs for the
+    same word again, and comparing voices means pressing them over and over; the administrator
+    asked for each voice to be paid for once. Left blank, Try it now says *Welcome to Marginalia*
+    instead of *fealty*, and that sentence alone is kept per voice in this browser's Cache Storage
+    (`voice-samples-v1`), keyed by everything that changes the sound: the provider that answers, its
+    voice model, the voice, and the saved *How it sounds*, which OpenAI is given and ElevenLabs is
+    not. Typed words are asked every time, and so is *Say it*, which stays the test that marks a
+    voice working. Kept in the browser rather than in the gateway's storage, so nothing had to be
+    deployed. *What it costs:* another device, or clearing the site's data, hears each voice once
+    more; a voice the provider changes under the same name is not noticed; and a kept sample does
+    not mark a voice tested. The booklet's service worker deletes every cache but its own when a
+    new version of it activates, which empties this store and the booklet's `tts-v3` alike, as each
+    of its three versions since November has done.
 - **Billing is in tokens now**, about twenty audio tokens a second at $20 a million, and a
   ceiling of 4,096 output tokens per call bounds a model that starts talking. `tts_log` still
   counts characters; a quota written against it would bill the wrong unit.

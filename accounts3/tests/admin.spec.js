@@ -1059,7 +1059,7 @@ test('a voice is heard without being chosen, on the word in Try it, and a name c
   /* pressed on the triangle itself, where the mockup's list shut */
   await all.locator('[data-play="ash"] svg.pl').dispatchEvent('click');
   await expect.poll(() => asked.length).toBe(1);
-  expect(asked[0]).toMatchObject({ path: '/test', voice: 'ash', text: 'fealty' });
+  expect(asked[0]).toMatchObject({ path: '/test', voice: 'ash', text: 'Welcome to Marginalia' });
   expect(asked[0].for, 'the cards\' voice asked for as the tests\'').toBeUndefined();
   await expect.poll(() => page.evaluate(() => window.__played.length)).toBe(1);
   await expect(all, 'the list shut under ▶').toBeVisible();
@@ -1098,6 +1098,68 @@ test('each list is heard from its own provider, and ElevenLabs says what each vo
   await expect.poll(() => asked.length).toBe(2);
   expect(asked[1], 'the tests\' voice asked of the cards\' provider').toMatchObject({ path: '/test', voice: 'marin', for: 'aloud' });
   expect(await posts(page)).toEqual([]);
+});
+
+/* Fault, asked about by the administrator: every ▶ on the same voice paid OpenAI or ElevenLabs
+   for the same word again. The sentence left blank is kept per voice once heard; it is asked
+   again only when something that changes its sound changes, and never for typed words or for
+   Say it, which is the test that marks a voice working. */
+test('each voice says Welcome to Marginalia once, and plays it again without asking', async ({ page }) => {
+  const asked = await videoConsole(page, reads());
+  /* each sound ends as soon as it starts, so a second press is a second hearing, not a stop */
+  await page.evaluate(() => {
+    window.__played = [];
+    window.Audio = function (u) { const a = { play: async () => { window.__played.push(u); setTimeout(() => a.onended?.(), 0); }, pause() {} }; return a; };
+  });
+  await show(page, 'voice');
+  const played = () => page.evaluate(() => window.__played.length);
+  await expect(page.locator('#ttsword')).toHaveAttribute('placeholder', 'Welcome to Marginalia');
+  await page.locator('#elevenvoice .vp-btn').click();
+  const lily = page.locator('#elevenvoice [data-play="Lily"]');
+  await lily.click();
+  await expect.poll(played).toBe(1);
+  await lily.click();
+  await expect.poll(played, 'a kept sample was not played').toBe(2);
+  expect(asked.map(a => [a.voice, a.text]), 'the same sentence was paid for twice').toEqual([['Lily', 'Welcome to Marginalia']]);
+  /* the sentence typed out, in any case, is the same sentence */
+  await page.locator('#ttsword').fill('welcome to marginalia');
+  await lily.click();
+  await expect.poll(played).toBe(3);
+  expect(asked).toHaveLength(1);
+  /* another voice is its own sample */
+  await page.locator('#elevenvoice [data-play="Daniel"]').click();
+  await expect.poll(() => asked.length).toBe(2);
+  /* the same name from the tests' list is another provider, so another sound */
+  await page.locator('#ttsword').fill('');
+  await show(page, 'aloud');
+  await page.locator('#ttsvoice .vp-btn').click();
+  const marin = page.locator('#ttsvoice [data-play="marin"]');
+  await marin.click(); await marin.click();
+  await expect.poll(played).toBe(6);
+  expect(asked.slice(2).map(a => [a.voice, a.for])).toEqual([['marin', 'aloud']]);
+  /* a new How it sounds changes what OpenAI says, so the kept one is not that voice any more */
+  await page.evaluate(() => { STATE.config.tts_instructions = 'Slowly, like a librarian.'; });
+  await marin.click();
+  await expect.poll(() => asked.length, 'a sample kept under the old manner of speaking was played').toBe(4);
+  /* nor when the provider is another, or its voice model; these stand in for a provider swapped
+     or upgraded under Providers, which this page learns of when it reloads its state */
+  await page.evaluate(() => { const p = STATE.providers.find(x => x.id === STATE.tests_provider_id); STATE.providers.push({ ...p, id: 99 }); STATE.tests_provider_id = 99; });
+  await marin.click();
+  await expect.poll(() => asked.length, 'another provider\'s sample was played').toBe(5);
+  await page.evaluate(() => { STATE.providers.find(x => x.id === STATE.tests_provider_id).voice_model = 'gpt-realtime-3'; });
+  await marin.click();
+  await expect.poll(() => asked.length, 'an older voice model\'s sample was played').toBe(6);
+  /* typed words, and Say it, ask every time */
+  await show(page, 'voice');
+  await page.locator('#ttsword').fill('quixotic');
+  await show(page, 'aloud');
+  await marin.click(); await expect.poll(played).toBe(10);
+  await marin.click(); await expect.poll(played).toBe(11);
+  await show(page, 'voice');
+  await page.locator('#ttsword').fill('');
+  await page.locator('#ttssay').click(); await expect.poll(played).toBe(12);
+  await page.locator('#ttssay').click(); await expect.poll(played).toBe(13);
+  expect(asked.slice(6).map(a => a.text)).toEqual(['quixotic', 'quixotic', 'Welcome to Marginalia', 'Welcome to Marginalia']);
 });
 
 /* Fault, from the administrator's screen with an ElevenLabs key not yet allowed to speak: the
