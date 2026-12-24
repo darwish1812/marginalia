@@ -1,5 +1,5 @@
 // @ts-check
-/* The book by date, and testing a day's words.
+/* The book by date.
  *
  * The words just added could not be found again as a group. Every row had the date it was made,
  * and the app dropped it on the way in. The clock is held at noon on Thursday 24 December 2026,
@@ -29,7 +29,6 @@ test.afterEach(({ page }) => { expect(page.__errors, 'the page threw').toEqual([
 
 const day = (page, name) => page.locator('.sec.day').filter({ has: page.getByRole('heading', { name, exact: true }) });
 const wordsIn = sec => sec.locator('.card:visible').evaluateAll(l => l.map(c => c.dataset.w).sort());
-const deck = page => page.evaluate(() => fcDeck.map(x => x.w).sort());
 
 /* Counted in 24 hours, a word from a minute to midnight is still "today" at noon. */
 test('the book by date runs newest first, by the calendar', async ({ page }) => {
@@ -38,6 +37,8 @@ test('the book by date runs newest first, by the calendar', async ({ page }) => 
   expect(await wordsIn(day(page, 'Today'))).toEqual([w[0], w[1]].sort());
   expect(await wordsIn(day(page, 'Yesterday'))).toEqual([w[2]]);
   await expect(page.locator('.card')).toHaveCount(w.length);      // moved, none lost and none twice
+  /* each day had a Test these button, and the reader had it taken out */
+  await expect(page.locator('.sec.day .sec-head button')).toHaveCount(0);
 });
 
 /* A card in a day has no field heading over it, so its ink is all that says its field. */
@@ -50,73 +51,18 @@ test('a card keeps its field\'s ink and its number by date', async ({ page }) =>
   expect(await look()).toEqual(before);
 });
 
-/* The point of it: these words, and no others. */
-test('Test these asks that day\'s words and no others', async ({ page }) => {
-  const w = await book(page);
-  await day(page, 'Today').getByRole('button', { name: 'Test these' }).click();
-  await expect(page.locator('.fc-day b')).toHaveText('Today · 2 words');
-  await expect(page.locator('#fc .fc-f')).toHaveCount(0);
-  await expect(page.locator('#fc-go')).toHaveText('Start · 2 words');
-  await page.click('#fc-go');
-  expect(await deck(page)).toEqual([w[0], w[1]].sort());
-});
-
-/* The heading says "1 of 2 words"; a test of both would not be a test of these. */
-test('a search and a field narrow the day, and so its test', async ({ page }) => {
+/* By date a field's cards are spread over the days, so a field that hid whole sections, as it
+   does by field, would hide every word or none. */
+test('a search and a field narrow the days', async ({ page }) => {
   const w = await book(page);
   await page.fill('#q', w[0]);
-  const today = day(page, 'Today');
-  await expect(today.locator('.count')).toHaveText('1 of 2 words');
-  await today.getByRole('button', { name: 'Test these' }).click();
-  await page.click('#fc-go');
-  expect(await deck(page)).toEqual([w[0]]);
-  await page.click('#fc-x');
+  await expect(day(page, 'Today').locator('.count')).toHaveText('1 of 2 words');
+  expect(await wordsIn(day(page, 'Today'))).toEqual([w[0]]);
   await page.fill('#q', '');
   const f = await page.evaluate(w => W.find(x => x.w === w).f, w[3]);
   await page.locator(`.chip[data-field="${f}"]`).click();
   const shown = await page.locator('.card:visible').evaluateAll(l => l.map(c => c.dataset.w).sort());
   expect(shown).toEqual(await page.evaluate(f => W.filter(x => x.f === f).map(x => x.w).sort(), f));
-});
-
-/* The day is for one visit. Left standing, Study would open on Tuesday's words for ever, and
-   the fields ticked before would be gone. */
-test('Study opens on the fields again, with the ones ticked before', async ({ page }) => {
-  await book(page);
-  const study = page.locator('.dest[data-dest="study"]:visible');
-  await study.click();
-  await page.locator('#fc .fc-f:not(.off) input').first().check();
-  const label = await page.locator('#fc-go').textContent();
-  await page.click('#fc-x');
-  await day(page, 'Today').getByRole('button', { name: 'Test these' }).click();
-  await expect(page.locator('#fc-go')).toHaveText('Start · 2 words');
-  await page.click('#fc-x');
-  await study.click();
-  await expect(page.locator('.fc-day')).toHaveCount(0);
-  await expect(page.locator('#fc-go')).toHaveText(label || '');
-  await page.click('#fc-x');
-  await day(page, 'Today').getByRole('button', { name: 'Test these' }).click();
-  await page.click('#fc-others');
-  await expect(page.locator('#fc-go')).toHaveText(label || '');
-});
-
-/* A grey Start and nothing on the screen to tick reads as broken. */
-test('a day already ticked says so, and can still be tested', async ({ page }) => {
-  const w = await book(page);
-  await page.evaluate(w => { setLearned(w, true); }, w[2]);
-  await day(page, 'Yesterday').getByRole('button', { name: 'Test these' }).click();
-  await expect(page.locator('#fc-go')).toBeDisabled();
-  await expect(page.locator('#fc-day-none')).toBeVisible();
-  await page.locator('#fc-skip').uncheck();
-  await expect(page.locator('#fc-day-none')).toBeHidden();
-  await expect(page.locator('#fc-go')).toHaveText('Start · 1 word');
-});
-
-/* A word with no meaning yet has nothing to be asked: a day of them offers no test. */
-test('a day of words waiting for detail offers no test', async ({ page }) => {
-  const w = await book(page);
-  await page.evaluate(w => { W.find(x => x.w === w).d = ''; render(); loadProgress(); }, w[2]);
-  await expect(day(page, 'Yesterday').locator('.card')).toHaveCount(1);
-  await expect(day(page, 'Yesterday').locator('[data-testday]')).toBeHidden();
 });
 
 /* New detail for an old word made it look new, until the next load put it back. */
@@ -172,14 +118,15 @@ test('Today moves on when the app is come back to the next day', async ({ page }
 });
 
 for (const [name, width, height] of /** @type {[string, number, number][]} */ ([['small phone', 320, 568], ['phone', 375, 812], ['tablet', 834, 1112], ['laptop', 1280, 800]]))
-  test(`nothing runs off the side or into the button on a ${name}`, async ({ page }) => {
+  test(`nothing runs off the side or into the count on a ${name}`, async ({ page }) => {
     await book(page, { size: { width, height } });
     const over = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(await over()).toBeLessThanOrEqual(0);
     const sec = day(page, '30 December 2025');           // the longest heading there is
     const h = await sec.locator('h2').evaluate(e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right; });
-    const b = await sec.locator('[data-testday]').boundingBox();
-    expect(h).toBeLessThanOrEqual(b?.x ?? 0);
-    await sec.locator('[data-testday]').click();
-    expect(await page.locator('#fc-body').evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+    const c = await sec.locator('.count').boundingBox();
+    expect(c?.width).toBeGreaterThan(0);
+    /* beside the heading, or on a line of its own under it */
+    const under = await sec.locator('h2').evaluate(e => e.getBoundingClientRect().bottom);
+    expect(h <= (c?.x ?? 0) || (c?.y ?? 0) >= under - 1).toBe(true);
   });
