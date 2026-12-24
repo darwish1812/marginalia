@@ -59,6 +59,9 @@ its room is a stand-in that sends what a real call sent, in the order it was sen
 ElevenLabs is a stand-in too (`tests/eleven.test.ts`): what is asked of it, in whose voice, and who
 runs the spoken tests meanwhile. What it sounds like, and whether it accepts a key, is the Test
 voice button's job.
+The book by date (`tests/timeline.spec.js`) holds the clock still and gives the words their dates
+itself. That an account's rows arrive with theirs is tested only as far as `rowToWord()`.
+
 The line that finds a home for unfiled words (`tests/home.spec.js`) is lent its answers, so
 whether a model groups words sensibly is not tested.
 

@@ -474,6 +474,30 @@ back a card the filter had just taken away. Ticking a card that the current filt
 wants fades it out over 160ms rather than dropping it on the frame, so the next card does
 not spring up under a finger still coming down.
 
+**The book by date (December 2026).** The reader could not see or test the words they had just
+added: alphabetical inside each field scatters an evening's words over eight fields. *View* has
+*In what order: By field / By date*, remembered on the device. By date the headings are days,
+newest first, each with its count and *Test these*. Three ways were mocked in running copies of
+the app. *Added: last 7 / 30 days* in the test picker tests a whole week in one go and combines
+with a field, but only tests, and made the picker 69px taller on a 375×812 phone. A *Newest*
+row on the picker's shelf was the fewest presses, but only tests, and always twenty. The reader
+chose the timeline, the only one where the new words can be read as well.
+
+- `bookByDate()` moves the cards `render()` has just built; it does not build its own. So a card
+  keeps its number and its field's ink in both orders. The correction to the paragraph above:
+  by date, the numbers do not run down the page.
+- The date is the row's `created_at`, carried on the word as `t`. New detail for a word keeps
+  it, as `merge_words()` keeps the row; a corrected spelling is a new row and so a new date.
+  Days are the device's calendar days, not 24 hours.
+- `applyFilters()` asks a field of the card by date, not of the section. *Test these* takes the
+  cards on show under the heading, so a search or a field narrows the test too.
+- A day goes to the picker as `fcDay` and stands in for the fields for that visit; the fields
+  ticked there (`fcSel`) are left alone. Study in the rail always opens on the fields.
+
+What it costs: one day at a time, never "this week" in one press; a field is told by its ink
+alone; and words with no date sit under *Earlier* (on a device with no account, everything added
+before this, and the starter pack).
+
 ### 3.6a The shell
 
 Everything used to hang off one sticky toolbar: the search box, the mark filter, two reading
@@ -2348,7 +2372,8 @@ A word, in all three of its homes:
 | — | `tested` | The last three spoken-test results, oldest first: `got`, `hint` or `missed`. From `aloud-results.sql`. |
 | — | `slip` | In Slipping: `{since, right, last}`, or `null`. From `slipping.sql`; until it has run, on the device. |
 | — | *(table `links`)* | Not a column: one row a link, `(user_id, a, b, kind)`, `a`/`b` the two words' `norm`, `kind` `means` or `sounds`. From `links.sql`; until it has run, on the device. |
-| — | `id`, `user_id`, `created_at` | Bookkeeping. Dropped by `rowToWord`. |
+| `t` | `created_at` | When it was added, for the book by date. Read only: `wordToRow` never sends it, and the copy offered on leaving is made without it. |
+| — | `id`, `user_id` | Bookkeeping. Dropped by `rowToWord`. |
 
 Two conventions are worth knowing because code depends on them:
 

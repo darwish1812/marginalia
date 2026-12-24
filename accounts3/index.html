@@ -454,6 +454,11 @@
   }
   .sec-head .count{font-family:"Archivo",sans-serif; font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:var(--c); margin-left:auto; font-weight:600}
   .sec-note{font-size:15px; color:var(--dim); margin:-14px 0 26px; max-width:60ch; font-style:italic}
+  /* A day, in the book by date: its count goes under its name, because the end of the line is
+     where Test these stands. No ink of its own; the inks on this page belong to the fields. */
+  .sec.day .sec-head{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 14px; align-items:end}
+  .sec.day .sec-head .count{grid-column:1; margin:0}
+  .sec.day .sec-head .btn{grid-column:2; grid-row:1 / span 2; white-space:nowrap}
 
   /* Columns are whatever fits while every card stays between 430 and 560px.
      430 is the floor that keeps three columns on a 1440 laptop; the cap is
@@ -1704,6 +1709,12 @@
   .fc-kind{display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; margin:0 0 12px}
   .fc-kind .fc-ask{margin:0}
   .fc-kind-note{flex-basis:100%; margin:0; font:italic 400 13.5px/1.4 "Newsreader",Georgia,serif; color:var(--dim)}
+  /* one day's words, chosen in the book: they stand where the fields would */
+  .fc-day{display:flex; align-items:baseline; justify-content:space-between; gap:14px; padding:4px 2px 14px}
+  .fc-day b{font:500 24px/1.25 "Fraunces",Georgia,serif; color:var(--paper)}
+  .fc-day button{white-space:nowrap}
+  .fc-day-note{margin:0; padding:0 2px; font:italic 400 14.5px/1.4 "Newsreader",Georgia,serif; color:var(--dim)}
+  @media(max-width:359px){ .fc-day b{font-size:20px} }
   .fc-shelf-h{font:600 10.5px "Archivo",sans-serif; letter-spacing:.14em; text-transform:uppercase;
               color:var(--dim); margin:0 0 9px}
   .fc-f.extra{border-style:dashed; --c:var(--paper)}
@@ -2193,6 +2204,8 @@
     .lede,.sec-note{color:#444}
     .sec{padding:16pt 0 0; break-before:page}
     .sec:first-of-type{break-before:auto}
+    .sec.day{break-before:auto}              /* a page a field is a chapter; a page a day is waste */
+    .sec.day .sec-head .btn{display:none}
     .sec-head h2,.word{color:#000}
     .grid{grid-template-columns:1fr 1fr !important; gap:8pt}
     .card{break-inside:avoid; background:#fff; border:1px solid #ddd; border-left:3px solid var(--c); box-shadow:none; padding:8pt 10pt 15pt}
@@ -2334,6 +2347,12 @@
             <button class="btn" data-filter="all" aria-pressed="true">All</button>
             <button class="btn" data-filter="todo" aria-pressed="false">Not yet</button>
             <button class="btn" data-filter="done" aria-pressed="false">Learned</button>
+          </div>
+          <div class="prule"></div>
+          <div class="ph">In what order</div>
+          <div class="seg" id="order" role="group" aria-label="In what order">
+            <button class="btn" data-order="field" aria-pressed="true">By field</button>
+            <button class="btn" data-order="date" aria-pressed="false">By date</button>
           </div>
           <div class="prule"></div>
           <div class="ph">How they read</div>
@@ -3464,10 +3483,91 @@ book.querySelectorAll('.pic img').forEach(im=>{
   im.addEventListener('error',()=>{ const f=im.closest('.pic'); if(f) f.remove(); });
 });
 
+if(byDate) bookByDate();
+
 /* fresh cards come back English-only, so re-apply the master switch */
 setArabicAll(arBtn.getAttribute('aria-pressed')==='true');
 renderIndex();
 }
+/* ---------- the book by date (December 2026) ----------
+   The words just added could not be found again as a group: the book is alphabetical inside
+   each field, so twelve words added in an evening were scattered over eight fields, and the
+   test offered fields only. Three ways were mocked: this; "Added: last 7 days" in the test
+   picker; a "Newest" row on its shelf. The reader chose this one, the only one where the new
+   words can be read as well as tested. What it costs: one day at a time, and by date a card
+   says its field by its ink alone.
+
+   The cards are the ones render() has just built, moved and not built again, so a card has the
+   same number, the same ink and the same everything in both orders. */
+const OKEY = 'vocab-order';
+let byDate = false; try{ byDate = localStorage.getItem(OKEY) === 'date'; }catch(e){}
+const midnight = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+/* How many days ago, by this device's calendar and not by 24 hours: a word added at eleven last
+   night was added yesterday. Rounded, because two days a year are not 24 hours long. A clock
+   that runs behind the server's must not make a word from tomorrow. null is a word with no
+   date: one kept on this device before dates were, or one that came with a starter pack. */
+function daysAgo(x){
+  const t = x.t ? new Date(x.t) : null;
+  return !t || isNaN(t) ? null : Math.max(0, Math.round((midnight(new Date()) - midnight(t)) / 864e5));
+}
+function dayName(n){
+  if(n === null) return 'Earlier';
+  if(n === 0) return 'Today';
+  if(n === 1) return 'Yesterday';
+  const d = midnight(new Date()); d.setDate(d.getDate() - n);
+  return d.toLocaleDateString('en-GB', n < 7 ? {weekday:'long', day:'numeric', month:'short'}
+    : d.getFullYear() === new Date().getFullYear() ? {day:'numeric', month:'long'}
+    : {day:'numeric', month:'long', year:'numeric'});
+}
+let dayDrawn = '';               // the date the headings were true on
+function bookByDate(){
+  dayDrawn = new Date().toDateString();
+  const ago = new Map(W.map(x => [x.w, daysAgo(x)])), days = new Map();
+  book.querySelectorAll('.sec').forEach(sec => sec.querySelectorAll('.card').forEach(c => {
+    c.dataset.f = sec.id.slice(1);
+    c.style.setProperty('--c', sec.style.getPropertyValue('--c'));
+    const n = ago.get(c.dataset.w);
+    if(!days.has(n)) days.set(n, []);
+    days.get(n).push(c);
+  }));
+  book.innerHTML = '';
+  const order = [...days.keys()].sort((a, b) => (a === null ? Infinity : a) - (b === null ? Infinity : b));
+  order.forEach(n => {
+    const sec = document.createElement('section');
+    sec.className = 'sec day'; sec.style.setProperty('--c', 'var(--dim)');
+    sec.innerHTML = `<div class="sec-head"><h2>${dayName(n)}</h2><span class="count"></span>
+      <button class="btn" data-testday>Test these</button></div><div class="grid"></div>`;
+    sec.querySelector('.grid').append(...days.get(n)
+      .sort((a, b) => a.dataset.w.localeCompare(b.dataset.w, 'en', {sensitivity:'base'})));
+    book.append(sec);
+  });
+}
+/* What stands under the heading is what is tested, so a search or a field narrows the test as
+   it narrows the page. A word waiting for detail has no meaning to ask for. */
+const dayCards = sec => [...sec.querySelectorAll('.card:not(.pending)')].filter(c => c.style.display !== 'none');
+book.addEventListener('click', e => {
+  const b = e.target.closest('[data-testday]'); if(!b) return;
+  const sec = b.closest('.sec');
+  go('study', {name: sec.querySelector('h2').textContent, words: new Set(dayCards(sec).map(c => c.dataset.w))});
+});
+function paintOrder(){
+  document.querySelectorAll('[data-order]').forEach(b =>
+    b.setAttribute('aria-pressed', String((b.dataset.order === 'date') === byDate)));
+}
+paintOrder();
+document.getElementById('order').addEventListener('click', e => {
+  const b = e.target.closest('[data-order]'); if(!b) return;
+  byDate = b.dataset.order === 'date';
+  try{ localStorage.setItem(OKEY, byDate ? 'date' : 'field'); }catch(err){}
+  paintOrder(); render(); loadProgress();
+  window.scrollTo({top:0});
+});
+/* An installed app is left open for days, and "Today" over yesterday's words is a wrong date. */
+document.addEventListener('visibilitychange', () => {
+  if(document.hidden || !byDate || !dayDrawn || dayDrawn === new Date().toDateString()) return;
+  render(); loadProgress();
+});
+
 /* One handler for both drawings of the index. Pressing the live field again clears it,
    because a filter you cannot turn off is a trap rather than a tool. */
 document.addEventListener('click',e=>{
@@ -3572,18 +3672,25 @@ function applyFilters(){
   document.querySelectorAll('.card').forEach(c=>{
     const isDone = c.classList.contains('done');
     const show = (!t || c.dataset.s.includes(t))
-              && (markFilter==='all' || (markFilter==='done')===isDone);
+              && (markFilter==='all' || (markFilter==='done')===isDone)
+              /* by date a field's cards are spread over the days, so here it is asked of the card */
+              && (!byDate || fieldFilter===null || +c.dataset.f===fieldFilter);
     c.style.display = show?'':'none'; if(show) hits++;
   });
   /* A field chosen in the index hides the sections it is not, rather than the cards:
      asked of a card it would be the same test three times over, and the section is the
      thing that carries the field in the first place. */
   document.querySelectorAll('.sec').forEach(s=>{
-    const inField = fieldFilter===null || s.id === 'f'+fieldFilter;
-    const hasCards = [...s.querySelectorAll('.card')].some(c=>c.style.display!=='none');
-    s.style.display = (inField && hasCards) ? '' : 'none';
+    const inField = byDate || fieldFilter===null || s.id === 'f'+fieldFilter;
+    const all = s.querySelectorAll('.card'), seen = [...all].filter(c=>c.style.display!=='none').length;
+    s.style.display = (inField && seen) ? '' : 'none';
+    if(byDate){
+      const words = `${all.length} word${all.length===1?'':'s'}`;
+      s.querySelector('.count').textContent = seen===all.length ? words : `${seen} of ${words}`;
+      s.querySelector('[data-testday]').hidden = !dayCards(s).length;
+    }
   });
-  if(fieldFilter!==null){
+  if(fieldFilter!==null && !byDate){
     const sec = document.getElementById('f'+fieldFilter);
     hits = sec ? [...sec.querySelectorAll('.card')].filter(c=>c.style.display!=='none').length : 0;
   }
@@ -3599,7 +3706,8 @@ qBox.addEventListener('input', applyFilters);
 document.querySelector('.seg').addEventListener('click',e=>{
   const b = e.target.closest('[data-filter]'); if(!b) return;
   markFilter = b.dataset.filter;
-  document.querySelectorAll('.seg .btn').forEach(x=>x.setAttribute('aria-pressed', String(x===b)));
+  /* its own three only: it was every .seg on the page, which would unpress By field / By date */
+  document.querySelectorAll('[data-filter]').forEach(x=>x.setAttribute('aria-pressed', String(x===b)));
   applyFilters();
 });
 
@@ -4002,6 +4110,9 @@ let fcPicks = new Set(), fcPick = null;
 /* Which fields are ticked. Kept out here rather than read off the checkboxes, so that a
    finished round can come back to the picker with the same ones still ticked. -1 is unfiled. */
 let fcSel = new Set();
+/* A day's words, sent from the book by date: {name, words}. They stand in for the fields for
+   this visit to the picker only, and fcSel is left as it was for the next. */
+let fcDay = null;
 /* Which kind of word a round asks: every kind, or the adjectives and adverbs only (December
    2026). The reader wanted to practise the describing words, to use them, not only know them.
    Two ways were mocked: one more row on the shelf, "Adjectives & adverbs · 74", beside
@@ -4195,6 +4306,9 @@ function fcPool(sel){
   if(sel.has(SOUND_ID)) soundWords().forEach(x=>{ if(fcKindOk(x) && !out.includes(x)) out.push(x); });
   return out;
 }
+const fcDayWords = () => W.filter(x => x.d && fcDay.words.has(x.w));
+/* what Start would deal: the day sent from the book, or whatever is ticked here */
+const fcChosen = () => fcDay ? fcDayWords().filter(x => !(fcSkip && done.has(x.w)) && fcKindOk(x)) : fcPool(fcSel);
 const fcOne = id => fcPool(new Set([id]));         /* one field's count, for the picker */
 
 /* A voice is not a given: iOS lets them be deleted, and a Linux browser may ship none.
@@ -4216,13 +4330,16 @@ function fcRows(){
 function fcTotal(){
   const go = document.getElementById('fc-go');
   if(!go) return;
-  const n = fcPool(fcSel).length;
+  const n = fcChosen().length;
   /* Aloud takes eight at a time, and says so before you press: "Start · 20 words" would be a
      promise the session does not keep. */
   go.textContent = !n ? 'Start'
     : fcSpoken() && n > aloudMost() ? `Start · ${aloudMost()} of ${n} words`
     : `Start · ${n} word${n===1?'':'s'}`;
   go.disabled = !n;
+  /* a greyed Start with nothing to tick on the screen has to give its reason */
+  const none = document.getElementById('fc-day-none');
+  if(none) none.hidden = !!n;
 }
 
 /* Slipping and Sounds alike: two rows that are not fields, on a shelf of their own under
@@ -4246,6 +4363,12 @@ const fcShelf = (nSlip, nSound) =>
      <div class="fc-fields">${fcExtraRow(SLIP_ID, 'Slipping', nSlip, 'fc-row-slip')}${fcExtraRow(SOUND_ID, 'Sounds alike', nSound, 'fc-row-sound')}</div>
    </div>`;
 
+function fcDayRow(){
+  const n = fcDayWords().length;
+  return `<div class="fc-day"><b>${esc(fcDay.name)} · ${n} word${n===1?'':'s'}</b>
+     <span class="fc-bulk"><button type="button" id="fc-others">Choose others</button></span></div>`;
+}
+
 function fcPickScreen(){
   fcCount.textContent = ''; fcBar.style.width = '0'; aloudSteps(null);
   fcEl.style.removeProperty('--c');
@@ -4255,8 +4378,8 @@ function fcPickScreen(){
   const live = new Set(rows.filter(r=>r.n).map(r=>r.id));
   const nSlip = slipWords().filter(fcKindOk).length, nSound = soundWords().filter(fcKindOk).length;
   /* offered only where there is something to narrow to */
-  if(!W.some(x => x.d && fcDescribing(x))) fcKind = 'any';
-  const kinds = W.some(x => x.d && fcDescribing(x));
+  const kinds = (fcDay ? fcDayWords() : W).some(x => x.d && fcDescribing(x));
+  if(!kinds) fcKind = 'any';
   if(nSlip) live.add(SLIP_ID);
   if(nSound) live.add(SOUND_ID);
   fcSel.forEach(id=>{ if(!live.has(id)) fcSel.delete(id); });
@@ -4280,24 +4403,25 @@ function fcPickScreen(){
      <div class="fc-frame">
        <div class="fc-head">
          <span class="fc-ask" style="margin:0">Which words</span>
-         <span class="fc-bulk">
+         ${fcDay ? '' : `<span class="fc-bulk">
            <button type="button" id="fc-all">All</button>
            <button type="button" id="fc-none">None</button>
-         </span>
+         </span>`}
        </div>
+       ${fcDay ? fcDayRow() : ''}
        ${kinds ? `<div class="fc-kind"><span class="fc-ask">Kind of word</span>
          <span class="seg" role="group" aria-label="Kind of word">${[['any','Every kind'],['describing','Adjectives &amp; adverbs']].map(([k,label])=>
            `<button class="btn" data-kind="${k}" aria-pressed="${fcKind===k}">${label}</button>`).join('')}</span>
-         ${fcKind === 'describing' ? '<p class="fc-kind-note">Every count below is the adjectives and adverbs only.</p>' : ''}
+         ${fcKind === 'describing' && !fcDay ? '<p class="fc-kind-note">Every count below is the adjectives and adverbs only.</p>' : ''}
        </div>` : ''}
-       <div class="fc-fields">${rows.map(r=>{
+       ${fcDay ? '<p class="fc-day-note" id="fc-day-none" hidden>You have ticked all of these already.</p>' : `<div class="fc-fields">${rows.map(r=>{
           const on = fcSel.has(r.id);
           return `<label class="fc-f${r.n ? (on?' on':'') : ' off'}" style="--c:${esc(r.ink)}">
                     <input type="checkbox" data-id="${r.id}"${on?' checked':''}${r.n?'':' disabled'}>
                     ${esc(r.name)} <b>${r.n}</b>
                   </label>`;
         }).join('')}</div>
-       ${fcShelf(nSlip, nSound)}
+       ${fcShelf(nSlip, nSound)}`}
        <div class="fc-foot">
          <label class="fc-skip"><input type="checkbox" id="fc-skip"${fcSkip?' checked':''}>
            Leave out the words I have already ticked</label>
@@ -4327,12 +4451,12 @@ function fcSubline(){
 
 function fcStart(){
   if(fcSpoken()) return aloudStart();
-  const only = fcSel.size === 1 ? fcRows().find(r=>fcSel.has(r.id)) : null;
+  const only = !fcDay && fcSel.size === 1 ? fcRows().find(r=>fcSel.has(r.id)) : null;
   fcInk = only ? only.ink : 'var(--ink-1)';
   fcEl.style.setProperty('--c', fcInk);
-  fcDeck = fcShuffle(fcPool(fcSel).slice());
+  fcDeck = fcShuffle(fcChosen().slice());
   fcAt = 0; fcKnown = 0; fcHeld = new Set(); fcSlipLog = new Map();
-  fcPicks = new Set(fcSel.has(SOUND_ID) ? soundWords().map(x=>x.w) : []);
+  fcPicks = new Set(!fcDay && fcSel.has(SOUND_ID) ? soundWords().map(x=>x.w) : []);
   fcDeck.length ? fcDraw() : fcPickScreen();
 }
 
@@ -4691,7 +4815,7 @@ function fcDone(){
   fcCount.textContent = ''; fcBar.style.width = '100%';
   fcBody.classList.remove('answering');
   fcBody.innerHTML =
-    `<p class="fc-h">${fcKnown ? (fcSel.size > 1 || fcSel.has(SLIP_ID) || fcSel.has(SOUND_ID) ? 'That is the lot.' : 'That is the field.')
+    `<p class="fc-h">${fcKnown ? (fcDay || fcSel.size > 1 || fcSel.has(SLIP_ID) || fcSel.has(SOUND_ID) ? 'That is the lot.' : 'That is the field.')
                                : 'Nothing ticked this time.'}</p>
      <p class="fc-sub">${fcKnown} marked learned${fcHeld.size ? `, ${fcHeld.size} left unticked for another test` : ''}.</p>
      ${fcSlipEnd()}
@@ -4781,9 +4905,9 @@ function aloudMost(){ const v = fcFront === 'video' && videoWith(); return v && 
 
 /* From the picker, the fields ticked there; from the end screen, the words still slipping. */
 function aloudStart(chosen){
-  const words = (chosen || fcShuffle(fcPool(fcSel).slice())).slice(0, aloudMost());
+  const words = (chosen || fcShuffle(fcChosen().slice())).slice(0, aloudMost());
   if(!words.length) return fcPickScreen();
-  const only = !chosen && fcSel.size === 1 ? fcRows().find(r=>fcSel.has(r.id)) : null;
+  const only = !chosen && !fcDay && fcSel.size === 1 ? fcRows().find(r=>fcSel.has(r.id)) : null;
   const inks = chosen ? [...new Set(words.map(aloudInk))] : [];
   fcInk = only ? only.ink : inks.length === 1 ? inks[0] : 'var(--ink-1)';
   fcEl.style.setProperty('--c', fcInk);
@@ -5911,7 +6035,8 @@ function aloudAct(b){
   }
 }
 
-function fcOpen(){
+function fcOpen(day){
+  fcDay = day || null;            // Study in the rail always opens on the fields
   fcEl.hidden = false;
   document.body.classList.add('fc-on');
   fcPickScreen();
@@ -5954,6 +6079,7 @@ fcBody.addEventListener('click', e=>{
   if(al && al.dataset.al === 'mic'){ if(!e.detail) aloudMute(); return; }
   if(al) return aloudAct(al);
   if(e.target.closest('#fc-go')) return fcStart();
+  if(e.target.closest('#fc-others')){ fcDay = null; return fcPickScreen(); }
   if(e.target.closest('#fc-all') || e.target.closest('#fc-none')){
     const on = !!e.target.closest('#fc-all');
     fcBody.querySelectorAll('.fc-fields input[data-id]').forEach(b=>{
@@ -6263,6 +6389,9 @@ function rowToWord(r){
   if(r.i) o.i = r.i;
   o.p = r.p||''; o.d = r.d||''; o.e = r.e||''; o.a = r.a||'';
   if(r.n) o.n = r.n;
+  /* When it was added. It was on every row and was dropped here, so nothing in the app could
+     tell a new word from an old one. Read only: wordToRow never sends it back. */
+  if(r.created_at) o.t = r.created_at;
   return o;
 }
 function wordToRow(o, uid){
@@ -7395,7 +7524,7 @@ function openPanel(which){
 }
 /* The four destinations. Study is the deck, which is an overlay rather than a view, so it
    opens over whatever you were reading and gives the tab back when it closes. */
-function go(dest){
+function go(dest, day){          // `day` goes with 'study' only: see fcDay
   /* The deck is an overlay, so walking away from Study by the bar has to close it —
      otherwise it stays up over the destination you just asked for. */
   if(dest!=='study' && !document.getElementById('fc').hidden) fcClose();
@@ -7403,7 +7532,7 @@ function go(dest){
   if(dest==='add')  return openPanel(panel);
   if(dest==='you')  return openPanel(setPanel);
   if(dest==='study'){
-    closeLens(); fcOpen();
+    closeLens(); fcOpen(day);
     /* The deck is an overlay, not a view, so it does not go through openPanel — but while
        it is up it is where you are, and the rail should say so. fcClose() hands it back. */
     document.querySelectorAll('.dest').forEach(b=>
@@ -7532,6 +7661,7 @@ function lensLabel(){
   const f = document.querySelector('[data-filter][aria-pressed="true"]');
   const name = f ? f.textContent.trim() : 'All';
   const extra = [];
+  if(byDate) extra.push('by date');
   if(document.body.classList.contains('study')) extra.push('study');
   if(arBtn.getAttribute('aria-pressed')==='true') extra.push('عربي');
   if(lkBtn.getAttribute('aria-pressed')==='true') extra.push('linked');
@@ -7539,6 +7669,7 @@ function lensLabel(){
     'View · ' + name + (extra.length ? ' · ' + extra.join(' · ') : '');
 }
 lens.addEventListener('click', lensLabel);
+lensLabel();                     // the order is remembered, so the label may not start at "All"
 
 /* ---------- a card opens where it sits ----------
    On a phone and a tablet a card always did. On a wide screen it did not: the reading
@@ -9237,6 +9368,11 @@ async function mergeArray(arr, settled){
      same in an export whether it was merged a second ago or reloaded from storage —
      canonical key order, and no "n": null on a word that simply has no caution. */
   const canon = add.map(rowToWord);
+  /* A word with new detail is the same word, and keeps its date, or its want of one, as
+     merge_words() keeps the row's. Without this it would jump to Today and jump back on the
+     next load. A corrected spelling is a new row there, so it is a new word here too. */
+  const had = new Map(W.map(x=>[norm(x.w), x.t])), now = new Date().toISOString();
+  canon.forEach(o=>{ const k = norm(o.w), t = had.has(k) ? had.get(k) : now; if(t) o.t = t; });
   /* Saved before W is touched. The database half has been one transaction since
      merge_words, but memory was not: a throw here left W already rewritten while the panel
      reported that nothing had merged, and the two disagreed until a reload. */
@@ -9393,7 +9529,8 @@ function serialise(){
   return JSON.stringify({
     schema:1, updated:new Date().toISOString().slice(0,10),
     fields:FIELDS, corrections:CORRECTIONS,
-    words:W.filter(x=>x.d && x.d.trim())
+    /* without the date it was added: that is the booklet's own, and not in the file's format */
+    words:W.filter(x=>x.d && x.d.trim()).map(({t, ...x})=>x)
   },null,1);
 }
 
