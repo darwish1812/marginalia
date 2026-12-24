@@ -183,7 +183,13 @@ test.describe('tested aloud', () => {
     await answer(page, 'help', { heard: 'Can you give me a hint?' });
     expect(await lastSaid(page)).toBe('Here it is in a sentence: “She accepted the job with one stipulation: she would never work weekends.”');
     expect(await turnSaid(page, 'help')).toHaveLength(2);
-    await expect(page.locator('.al-said')).toHaveText((await turnSaid(page, 'help')).join(' '));
+    /* Fault, in the reader's words: "I need to focus on what's written in the hint", and it was
+       written into the talk, inside "Of course, here you go." and quotation marks. The talk
+       keeps what the voice said around it; the hint is a block of its own, the sentence alone. */
+    await expect(page.locator('.al-said')).toHaveText((await turnSaid(page, 'help'))[0]);
+    await expect(page.locator('.al-clue .k')).toHaveText('In a sentence');
+    await expect(page.locator('.al-clue .s')).toHaveText('She accepted the job with one stipulation: she would never work weekends.');
+    await expect(page.locator('.al-clue .s .t'), 'the word is not marked in its sentence').toHaveText('stipulation');
     await expect(page.locator('.al-you')).toContainText('Can you give me a hint?');
     await expect(page.locator('.al-card'), 'marked when it should have hinted').toHaveCount(0);
     await expect(page.locator('[data-al="hint"]'), 'a second hint offered').toBeDisabled();
@@ -199,9 +205,11 @@ test.describe('tested aloud', () => {
     /* Fault: the screen wrote "blank" into the sentence, where it read as one of its words
        ("felt like an blank headquarters") rather than as the place the answer goes. The voice
        still says "blank"; the screen draws one gap, a word wide, where the word was. */
-    await expect(page.locator('.al-said'), 'the word "blank" is on screen').toHaveText(/Here is a sentence with the word left out: “He  through three rejections\.”$/);
-    await expect(page.locator('.al-said .al-gap')).toHaveCount(1);
-    expect(await page.locator('.al-said .al-gap').evaluate(g => g.getBoundingClientRect().width), 'the gap is too narrow to see').toBeGreaterThan(40);
+    await expect(page.locator('.al-clue .k')).toHaveText('With the word left out');
+    await expect(page.locator('.al-clue .s'), 'the word "blank" is on screen').toHaveText('He  through three rejections.');
+    await expect(page.locator('.al-clue .s .al-gap')).toHaveCount(1);
+    await expect(page.locator('.al-clue .t'), 'the word is on screen').toHaveCount(0);
+    expect(await page.locator('.al-clue .al-gap').evaluate(g => g.getBoundingClientRect().width), 'the gap is too narrow to see').toBeGreaterThan(40);
     expect(await page.evaluate(() => window.__asked.length), 'the Hint button asked the AI').toBe(asked);
   });
 
@@ -219,7 +227,7 @@ test.describe('tested aloud', () => {
     const hint = await lastSaid(page);
     expect(hint).toMatch(/^Here it is in a sentence: “.+” It is close in meaning to “abrupt”\.$/);
     expect(hint).not.toContain('smug');
-    await expect(page.locator('.al-said')).toContainText('close in meaning to “abrupt”');
+    await expect(page.locator('.al-clue .near')).toHaveText('Close in meaning: abrupt');
 
     await page.locator('[data-al="tell"]').click();
     await page.evaluate(() => aloudNext());
@@ -227,6 +235,50 @@ test.describe('tested aloud', () => {
     await page.locator('[data-al="hint"]').click();
     await turn(page);
     expect(await lastSaid(page)).not.toContain('close in meaning');
+    await expect(page.locator('.al-clue .s')).toBeVisible();
+    await expect(page.locator('.al-clue .near'), 'an empty "close in meaning"').toHaveCount(0);
+  });
+
+  /* Fault: a reply said after the hint ("Not quite", an answer to a remark) was written where
+     the hint had been, so the hint was gone just as a second try needed it. It stays in view,
+     the reply in the talk above it, until the word is marked; then the card has the sentence. */
+  test('the hint stays in view while the word is answered again, and goes when it is marked', async ({ page }) => {
+    await stock(page);
+    await lend(page);
+    await startWith(page, [{ w: 'gaunt', d: 'Thin and hollow-looking.', e: 'He looked *gaunt*.' }]);
+    await page.locator('[data-al="hint"]').click();
+    await turn(page);
+    await expect(page.locator('.al-clue .s')).toHaveText('He looked gaunt.');
+    /* the reply held while it is said: the turn ends with the hint said again, which would put
+       back a hint the reply had taken away */
+    await page.evaluate(() => { window.__hold = true; });
+    await answer(page, 'other', { heard: 'is it raining there' });
+    await expect.poll(() => page.evaluate(() => window.__said.at(-1))).toBe('Say what it means, or say you do not know.');
+    await expect(page.locator('.al-you')).toContainText('is it raining there');
+    await expect(page.locator('.al-said')).toHaveText('Say what it means, or say you do not know.');
+    await expect(page.locator('.al-clue .s'), 'the reply took the hint\'s place').toHaveText('He looked gaunt.');
+    await page.evaluate(() => { window.__hold = false; window.__finish(); });
+    await turn(page);
+    await expect(page.locator('.al-said'), 'the hint said again is written in the talk').not.toContainText('He looked');
+    await page.locator('[data-al="tell"]').click();
+    await expect(page.locator('.al-card')).toBeVisible();
+    await expect(page.locator('.al-clue')).toHaveCount(0);
+  });
+
+  /* Fault: the next word kept the last word's hint, or opened with one before it was asked for. */
+  test('the next word opens with no hint on the screen', async ({ page }) => {
+    await stock(page);
+    await lend(page);
+    await startWith(page, ['blunt', 'gaunt']);
+    await expect(page.locator('.al-clue'), 'a hint before it was asked for').toHaveCount(0);
+    await page.locator('[data-al="hint"]').click();
+    await turn(page);
+    await expect(page.locator('.al-clue')).toHaveCount(1);
+    await page.locator('[data-al="tell"]').click();
+    await page.evaluate(() => aloudNext());
+    await turn(page);
+    await expect(page.locator('.al-q')).toBeVisible();
+    await expect(page.locator('.al-clue'), 'the last word\'s hint').toHaveCount(0);
   });
 
   /* Faults: a wrong first answer marked missed with no hint ever given; a hint given twice; and
@@ -560,7 +612,8 @@ test.describe('tested aloud', () => {
     await there('with the hint');
     await page.locator('[data-al="repeat"]').click();
     await there('said again');
-    await expect(page.locator('.al-said')).toHaveText('Here it is in a sentence: “He looked gaunt.”');
+    await expect(page.locator('.al-clue .s')).toHaveText('He looked gaunt.');
+    await expect(page.locator('.al-said'), 'the hint said again is written twice').toHaveCount(0);
     await page.locator('[data-al="tell"]').click();
     await expect(page.locator('.al-card')).toBeVisible();
     await expect(q).toHaveCount(0);
@@ -841,8 +894,74 @@ test.describe('still slipping', () => {
     await expect(page.locator('.al-res')).toBeVisible();
     await expect(page.locator('.al-cmp')).toHaveCount(0);
     await expect(page.locator('.al-ch')).toHaveCount(0);
-    await expect(page.locator('.al-slip')).toHaveCount(0);
+    await expect(page.locator('[data-al="again"]')).toHaveCount(0);
     await expect(page.locator('.al-res li').first().locator('.al-trail i')).toHaveCount(1);
+  });
+
+  /* One word slipping that is not in the test, so the end has a slipping test to offer. */
+  const slipping = page => page.evaluate(() => {
+    const w = W.filter(x => x.d).at(-1).w;
+    localStorage.setItem('vocab-slipping', JSON.stringify({ [w]: { since: '2026-01-01', right: 0, last: null } }));
+    return w;
+  });
+
+  /* Faults, from a reader's screen (December 2026): with no word asked the end was "How it went"
+     over every word with Not asked against it, the count saying the same once more, and a
+     greyed-out "Nothing to tick" in green, the heaviest thing on the screen and one that could
+     not be pressed. It says no word was asked, and the next thing to do is the filled button. */
+  test('with no word asked, the end says so and offers the slipping test, filled', async ({ page }) => {
+    await stock(page);
+    await lend(page);
+    await slipping(page);
+    expect(await page.evaluate(() => slipWords().length)).toBe(1);
+    const ws = await page.evaluate(() => W.filter(x => x.d).slice(0, 3).map(x => x.w));
+    await startWith(page, ws);
+    await page.locator('[data-al="finish"]').click();
+    await expect(page.locator('.al-res .fc-h')).toHaveText('No word was asked');
+    await expect(page.locator('.al-res .fc-sub')).toHaveText('The test ended before the first one.');
+    await expect(page.locator('.al-res li'), 'a list of words not asked').toHaveCount(0);
+    await expect(page.locator('.al-res button[disabled]'), 'a button that cannot be pressed').toHaveCount(0);
+    await expect(page.locator('[data-al="tick"]')).toHaveCount(0);
+    const acts = page.locator('.al-acts button');
+    await expect(acts).toHaveCount(2);
+    await expect(acts.first()).toHaveAttribute('data-al', 'again');
+    await expect(acts.first(), 'the next thing to do is not the filled one').toHaveClass(/fc-know/);
+    await expect(acts.nth(1)).toHaveAttribute('data-al', 'back');
+  });
+
+  /* Faults: the count under the heading stood left of it, its 44ch box pinned to the column's
+     left edge; and the actions were a half-width slipping button alone, over Back and Tick side
+     by side, so the three read as a row with one missing. They are one column as wide as the
+     list, the next thing to do first and the only one filled. */
+  test('after a result, the count is under the heading and the actions are one column, the next first', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await stock(page);
+    await lend(page);
+    await slipping(page);
+    const ws = await page.evaluate(() => W.filter(x => x.d).slice(0, 2).map(x => x.w));
+    await startWith(page, ws);
+    await mark(page, 'got');
+    await page.evaluate(() => aloudNext());
+    await turn(page);
+    await mark(page, 'missed');
+    await page.evaluate(() => aloudNext());
+    await expect(page.locator('.al-res .fc-h')).toHaveText('How it went');
+    await expect(page.locator('.al-res li')).toHaveCount(2);
+    const mid = b => b.x + b.width / 2;
+    const [h, sub] = await Promise.all([page.locator('.al-res .fc-h').boundingBox(), page.locator('.al-res .fc-sub').boundingBox()]);
+    expect(Math.abs(mid(sub) - mid(h)), 'the count is off the heading\'s centre').toBeLessThan(2);
+
+    const acts = page.locator('.al-acts button');
+    expect(await acts.evaluateAll(bs => bs.map(b => b.dataset.al))).toEqual(['tick', 'again', 'back']);
+    await expect(page.locator('.al-acts .fc-know'), 'more than one filled').toHaveCount(1);
+    await expect(acts.first()).toHaveClass(/fc-know/);
+    const list = await page.locator('.al-res ol').boundingBox();
+    for (const b of await acts.evaluateAll(bs => bs.map(b => { const r = b.getBoundingClientRect(); return { x: r.x, w: r.width, y: r.y }; }))) {
+      expect(Math.abs(b.w - list.width), 'a button not as wide as the list').toBeLessThan(2);
+      expect(Math.abs(b.x - list.x)).toBeLessThan(2);
+    }
+    const ys = await acts.evaluateAll(bs => bs.map(b => b.getBoundingClientRect().y));
+    expect(ys[0] < ys[1] && ys[1] < ys[2], 'not one under another').toBe(true);
   });
 });
 
@@ -1024,6 +1143,25 @@ test.describe('the hint\'s picture', () => {
       'Also-ran: a loser in a race.',
     ].map(d => twoMeanings({ d })));
     expect(seen).toEqual([true, true, true, true, false, false, false]);
+  });
+
+  /* Fault: with the hint in a block of its own, a picture 240 high under it pushed the microphone
+     and its buttons below the foot of a 375×812 phone, to be scrolled to while the reader was meant
+     to be answering; at 200 it still did, by a pixel. The picture is held to 180 on a phone. A
+     long sentence and two linked words is the most a hint holds. */
+  test('on a phone a long hint and its picture leave the microphone and its buttons in view', async ({ page }) => {
+    await page.route(/https:\/\/(upload|thumb)\.wikimedia\.org\/.*/, r => r.fulfill({ body: PIXEL, contentType: 'image/png' }));
+    await stock(page);
+    await lend(page);
+    /* any two words of the pack: a linked word is listed only if it is in the reader's words */
+    await page.evaluate(() => { linkSet('stipulation', 'abrupt', 'means', true); linkSet('stipulation', 'blunt', 'means', true); });
+    await startWith(page, [{ p: 'noun', a: 'عربي', i: JSON.stringify(PHOTO), w: 'stipulation', d: 'A specific condition attached to an agreement.',
+      e: 'She accepted the job with one *stipulation*: she would never work weekends, holidays or evenings.' }, 'gaunt']);
+    await hint(page);
+    await expect(page.locator('.al-clue .near')).toHaveText('Close in meaning: abrupt, blunt');
+    await expect(page.locator('.al-pic img')).toBeVisible();
+    const [dock, body] = await Promise.all([page.locator('.al-dock').boundingBox(), page.locator('#fc-body').boundingBox()]);
+    expect(dock.y + dock.height, 'the microphone is under the foot of the screen').toBeLessThanOrEqual(Math.min(body.y + body.height, PHONE.height));
   });
 
   /* Fault: the screen, taller than a phone with the words, the picture and the buttons, centred

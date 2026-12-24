@@ -206,7 +206,7 @@ for (const how of ['drops', 'says nothing']) test(`a face that ${how} hands the 
   await turn(page);
   await expect(page.locator('#fc-av')).toBeHidden();
   await expect(page.locator('.al-note')).toHaveText('The picture dropped out, so it is just the voice now.');
-  await expect(page.locator('.al-said')).toContainText('Here it is in a sentence');
+  await expect(page.locator('.al-clue .k')).toHaveText('In a sentence');
   expect(await page.evaluate(() => window.__aloneSaid), 'opening words and hint').toBe(2);
   expect((await calls(page))[0].stopped, 'left open').toBe(1);
   expect(net.voice.every(b => b.voice === 'ash'), 'the voice changed with the picture').toBe(true);

@@ -1877,11 +1877,43 @@
   /* where the reader's word goes: a line a word long, in the field's colour, on the baseline */
   .al-gap{display:inline-block; width:3.4em; height:1em; vertical-align:-.12em; margin:0 .12em;
           border-bottom:2px solid var(--c,var(--ink-1))}
+  /* the hint, apart from the talk (aloudClueHTML): the card's own rule and ink for the word, on a
+     faint ground, so it reads as the thing to look at and not as one more thing said */
+  .al-clue{margin:4px 0 0; padding:14px 16px 14px 14px; border-left:2px solid var(--c,var(--ink-1));
+           background:rgba(241,239,233,.04); border-radius:0 8px 8px 0}
+  .al-clue .k{font-family:"Archivo",sans-serif; font-size:10px; font-weight:700; letter-spacing:.14em;
+              text-transform:uppercase; color:var(--dim); margin:0 0 8px}
+  .al-clue .s{font-family:"Newsreader",Georgia,serif; font-size:19px; line-height:1.45; margin:0; color:var(--paper)}
+  .al-clue .s .t{font-style:italic; font-weight:600; color:var(--c,var(--ink-1))}
+  .al-clue .near{font-size:13px; line-height:1.5; color:var(--dim); margin:10px 0 0}
+  @media(max-width:699px){
+    .al-clue{padding:12px 14px 12px 12px} .al-clue .s{font-size:17px; line-height:1.4}
+  }
+  /* A phone held sideways on a call has 315 high beside the face, and before the block the
+     microphone's foot was already at the bottom of it. As a block the hint took 107 where the
+     talk's line had taken 50, and pushed the microphone and Tell me off the screen (anam.spec,
+     sideways). There it runs on as one paragraph, label first, and the talk's gaps are the 8
+     the rest of that layout uses. */
+  @media (orientation:landscape) and (max-height:500px){
+    .al-talk{gap:8px}
+    .al-clue{margin:0; padding:6px 10px}
+    .al-clue p{display:inline}
+    .al-clue .k{margin:0 8px 0 0}
+    .al-clue .s{font-size:15px; line-height:1.35}
+    .al-clue .near{margin:0 0 0 8px}
+  }
   /* the hint's picture: as wide as the examiner's words and on the tint a grown picture has
      on a card, so a drawing with a transparent ground is not a hole in the night */
   .al-pic{width:min(560px,100%); margin:0; flex:none}
   .al-pic img{display:block; width:100%; height:auto; max-height:240px; object-fit:contain;
               border-radius:4px; background:rgba(241,239,233,.08)}
+  /* The hint's block took the room the picture had. With the longest hint (a long sentence and
+     two linked words) a picture 240 high put the microphone and Tell me under the foot of a
+     375×812 phone, and Finish here 45 under the foot of a 1280×800 laptop; 200, first proposed,
+     still failed the phone by a pixel. So the cap is a matter of height, not width: 180 on a
+     screen 860 high or less. That clears the phone's microphone by 20 (Finish here is then 20
+     under the foot, to be scrolled to), and leaves the laptop nothing to scroll, with 0 to spare. */
+  @media(max-width:699px), (max-height:860px){ .al-pic img{max-height:180px} }
   .al-you{font-size:15px; line-height:1.45; color:var(--dim); margin:0; font-style:italic}
   .al-you b{font-style:normal; font-family:"Archivo",sans-serif; font-size:10px; letter-spacing:.14em;
             text-transform:uppercase; margin-right:8px}
@@ -1941,7 +1973,17 @@
   .al-notice p:not(.fc-h){font-size:16px; line-height:1.55}
   .al-notice .fc-acts{margin-top:18px}
   .al-res{width:min(560px,100%)}
-  .al-res .fc-sub{margin:4px 0 14px}
+  /* auto: the count is a box 44ch wide, its text centred in it, and with 0 at the sides the box
+     sat at the column's left edge, so the count stood left of the heading it is under */
+  .al-res .fc-sub{margin:4px auto 14px}
+  /* One column of actions, as wide as the list, the next thing to do first and the only one
+     filled (December 2026). They were a half-width slipping button alone, then Back and Tick
+     side by side, and with nothing got Tick stayed, greyed out: a block of green that could not
+     be pressed was the heaviest thing on the screen. What cannot be done is not shown. Of three
+     ways mocked, the reader chose this; its cost is that Back comes last, and after a full
+     result on a phone it is a short scroll down. */
+  .al-res .al-acts{gap:10px}
+  .al-res .al-acts > button{flex:none; width:100%}
   .al-res ol{list-style:none; margin:0 0 18px; padding:0; border-top:1px solid var(--rule)}
   /* word · its last three results · this test's mark, then the examiner's reason under them */
   .al-res li{display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:4px 12px; padding:10px 2px;
@@ -1962,8 +2004,6 @@
   .al-m.m-none{color:var(--dim)}
   .al-why{grid-column:1/-1; font-size:13.5px; color:var(--dim); line-height:1.4}
 
-  /* The Slipping pile, the card test's too: a button here. The words on this screen show their own results. */
-  .al-slip{margin:-4px 0 18px}
   /* Each word's last three results, oldest first; this test's is outlined. */
   .al-trail{display:flex; gap:4px; align-self:center}
   .al-trail i{width:12px; height:12px; border-radius:3px; display:block}
@@ -4908,10 +4948,10 @@ async function anamJoin(a){
   const mine = f => (...x)=>{ if(A === a && !a.ended){ f(...x); aloudPaint(); } };
   const call = await anam.joinCall({by: a.face.by, pass: got.pass, seconds: got.seconds, notes: got.notes, cards,
     mic: a.mic, video: avEl.querySelector('video'), ctx: aiAudioCtx(), see: {
-      word: mine(i=>{ Object.assign(a, {at: i, hint: false, pic: null, you: '', said: '', note: '', shown: true}); a.q = a.line = cards[i].question; }),
+      word: mine(i=>{ Object.assign(a, {at: i, hint: false, clue: false, pic: null, you: '', said: '', note: '', shown: true}); a.q = a.line = cards[i].question; }),
       hint: mine(i=>{
         const p = aloudHintPic(a.words[i]);
-        a.hint = true; a.said = a.line = aloudHint(a.words, i);
+        a.hint = a.clue = true; a.said = ''; a.line = aloudHint(a.words, i);
         a.pic = p ? {w: a.words[i].w, src: p.src, kind: cards[i].kind} : null;
       }),
       mark: mine((i, res)=>{ a.marks[a.words[i].w] = res; a.pic = null; a.said = ''; }),
@@ -4975,24 +5015,31 @@ function aloudQuestion(x, kind){
    answer goes. A character no example can contain, so a sentence that really says "blank"
    is left alone. */
 const AL_GAP = '\uE000';
-function aloudHint(words, i){
-  const x = words[i], kind = aloudKind(words, i), e = String(x.e || '');
-  const near = aloudNear(x);
-  if(e) return (kind === 'name'
-    ? `Here is a sentence with the word left out: “${e.replace(/\*(.+?)\*/g, AL_GAP).replace(/\*/g, '')}”`
-    : `Here it is in a sentence: “${e.replace(/\*/g, '')}”`) + near;
-  const pos = String(x.p || '').trim();
-  return (kind === 'name'
+/* The hint in its parts, so the voice and the screen say the same hint each in its own way:
+   `k` is what the screen heads it with, `lead` what the voice says before the sentence, `s` the
+   sentence (the word still in asterisks, for the screen to mark), `near` the linked words. */
+function aloudClue(words, i){
+  const x = words[i], kind = aloudKind(words, i), e = String(x.e || ''), pos = String(x.p || '').trim();
+  const near = linksOf(x.w, 'means').map(y => y.w).slice(0, 3);
+  if(e) return kind === 'name'
+    ? {k: 'With the word left out', lead: 'Here is a sentence with the word left out:',
+       s: e.replace(/\*(.+?)\*/g, AL_GAP).replace(/\*/g, ''), near}
+    : {k: 'In a sentence', lead: 'Here it is in a sentence:', s: e, near};
+  return {k: 'Hint', lead: '', near, s: kind === 'name'
     ? `It ${pos ? `is a ${pos} and ` : ''}begins with “${x.w.charAt(0)}”.`
-    : pos ? `It is a ${pos}.` : 'Think of where you have met it.') + near;
+    : pos ? `It is a ${pos}.` : 'Think of where you have met it.'};
+}
+function aloudHint(words, i){
+  const c = aloudClue(words, i), s = c.s.replace(/\*/g, '');
+  return (c.lead ? `${c.lead} “${s}”` : s) + aloudNear(c.near);
 }
 /* The words the reader linked as close in meaning, said after the hint (December 2026): the
    reader asked for them in the spoken tests, and only there — the card test has no hint. Safe
    for both questions: it never names the word being asked. Three at most, because it is said
    aloud, and brazen has four. Sound-alikes are not offered: "it sounds like flagrant" is a clue
    to the sound, which the reader already has, and a trap for the meaning. */
-function aloudNear(x){
-  const ws = linksOf(x.w, 'means').map(y => `“${y.w}”`).slice(0, 3);
+function aloudNear(near){
+  const ws = near.map(w => `“${w}”`);
   if(!ws.length) return '';
   const list = ws.length === 1 ? ws[0] : ws.slice(0, -1).join(', ') + ' and ' + ws[ws.length - 1];
   return ` It is close in meaning to ${list}.`;
@@ -5197,7 +5244,7 @@ async function aloudTell(a, steps, then){
     if(!live()) return;
     if(!t) continue;
     if(t === a.q){ if(!a.shown) a.said = ''; a.shown = true; }
-    else{ a.said = a.said ? a.said + ' ' + t : t; told.push(t); }
+    else{ if(a.hint && t === a.line) a.clue = true; else a.said = a.said ? a.said + ' ' + t : t; told.push(t); }
     a.state = 'speaking'; aloudPaint();
     await aloudLine(a, t, own);
     if(!live()) return;
@@ -5219,7 +5266,7 @@ function aloudHello(a){
 /* A word begins: its question, said. Everything it can lead to is made while it is answered. */
 function aloudAsk(a){
   const i = a.at, x = a.words[i], kind = aloudKind(a.words, i), next = a.words[i + 1];
-  Object.assign(a, {hint:false, pic:null, you:'', note:'', hold:false, waiting:false, shown:false});
+  Object.assign(a, {hint:false, clue:false, pic:null, you:'', note:'', hold:false, waiting:false, shown:false});
   a.q = a.line = aloudQuestion(x, kind);
   const open = i ? [a.lead] : [a.hi, a.hello], p = a.pick = {};
   for(const k of ['got','near','hint','help','missed','half','again']) p[k] = aloudPick(k);
@@ -5241,9 +5288,10 @@ function aloudGiveHint(a, lead){
   a.line = aloudHint(a.words, a.at);
   aloudTell(a, [a.pick[lead], a.line]);
 }
-/* What is being answered, said again: the question, or the hint once it has been given. */
+/* What is being answered, said again: the question, or the hint once it has been given. Either is
+   in its own place on the screen already, so the talk is cleared when it has been said. */
 function aloudRepeat(a){
-  aloudTell(a, [a.pick.again, a.line], ()=>{ a.said = a.hint ? a.line : ''; a.state = 'listening'; });
+  aloudTell(a, [a.pick.again, a.line], ()=>{ a.said = ''; a.state = 'listening'; });
 }
 
 /* A verdict on the word on screen. The judge's reason goes on the card, in writing, and is never
@@ -5609,7 +5657,8 @@ function aloudPaint(){
        ${q ? `<p class="al-q">${esc(q)}</p>` : ''}
        ${a.you ? `<p class="al-you"><b>You</b>${esc(a.you)}</p>` : ''}
        ${state}
-       ${a.said ? `<p class="al-said">${esc(a.said).split(AL_GAP).join('<span class="al-gap" role="img" aria-label="blank"></span>')}</p>` : ''}
+       ${a.said ? `<p class="al-said">${aloudGaps(esc(a.said))}</p>` : ''}
+       ${a.clue && !marked ? aloudClueHTML(a) : ''}
        ${a.note ? `<p class="al-note" role="status">${esc(a.note)}</p>` : ''}
        ${marked && a.why[x.w] ? `<p class="al-you"><b>Why</b>${esc(a.why[x.w])}</p>` : ''}
      </div>
@@ -5628,6 +5677,21 @@ function aloudSteps(a, done){
     const m = a.marks[x.w];
     return `<i class="${m ? 't-' + m : !done && i === a.at ? 'now' : ''}"></i>`;
   }).join('');
+}
+
+/* the left-out word, drawn as a gap (AL_GAP) */
+function aloudGaps(h){ return h.split(AL_GAP).join('<span class="al-gap" role="img" aria-label="blank"></span>'); }
+/* The hint, in a block of its own under the talk, from when it is first said until the word is
+   marked (December 2026). It was written into the talk, quotation marks and all: "Of course, here
+   you go. Here it is in a sentence: “…” It is close in meaning to …", one paragraph in one type,
+   and the reader, who needed to look hard at the sentence, had to find it inside what the voice
+   was saying around it. A reply after it ("Not quite") then took its place, so the hint was gone
+   just as a second try needed it. Of three ways mocked, the reader chose this one. */
+function aloudClueHTML(a){
+  const c = aloudClue(a.words, a.at);
+  const s = aloudGaps(esc(c.s)).replace(/\*(.+?)\*/g, '<span class="t">$1</span>').replace(/\*/g, '');
+  return `<div class="al-clue"><p class="k">${c.k}</p><p class="s">${s}</p>
+     ${c.near.length ? `<p class="near">Close in meaning: ${c.near.map(esc).join(', ')}</p>` : ''}</div>`;
 }
 
 /* The card's picture, with the hint, until the word is marked. Large, under the words: in a
@@ -5674,16 +5738,21 @@ function aloudResults(){
     .filter(([,c])=>c).map(([k,c])=>`${c} ${AL_MARK[k].toLowerCase()}`);
   const unasked = a.words.filter(x=>!a.marks[x.w]).length;
   if(unasked) tally.push(`${unasked} not asked`);
+  /* With no word asked there is nothing to show how it went (December 2026): the list was each word
+     with "Not asked" against it, the count above said it once more, and "How it went" headed a
+     test that had not happened. The screen says so in a sentence and offers what comes next. */
+  const none = !a.words.some(x=>a.marks[x.w]);
   const head = a.end === 'lost' ? 'The line dropped' : a.end === 'time' ? 'That is the time'
-             : a.end === 'away' ? 'The test stopped when you left it' : 'How it went';
+             : a.end === 'away' ? 'The test stopped when you left it' : none ? 'No word was asked' : 'How it went';
+  const sub = !none ? tally.join(' · ') : head === 'No word was asked' ? 'The test ended before the first one.' : 'No word was asked.';
   const before = a.before || {}, cmp = a.before ? aloudCompare(a) : '';
   const anyBefore = a.words.some(x=>a.marks[x.w] && (before[x.w] || []).length);
   fcBody.innerHTML =
     `<div class="al-res">
        <p class="fc-h">${head}</p>
-       <p class="fc-sub">${tally.join(' · ') || 'Nothing was asked.'}</p>
+       <p class="fc-sub">${sub}</p>
        ${cmp ? `<p class="al-cmp">${cmp}</p>` : ''}
-       <ol>${a.words.map(x=>{
+       ${none ? '' : `<ol>${a.words.map(x=>{
          const m = a.marks[x.w];
          /* the last three results, oldest first, this test's outlined */
          const t = m ? [...(before[x.w] || []), m].slice(-AHIST_KEEP) : [];
@@ -5693,12 +5762,11 @@ function aloudResults(){
                      t.map((r, i)=>`<i class="t-${r}${i === t.length - 1 ? ' now' : ''}" title="${AL_MARK[r]}"></i>`).join('')}</span>` : '<span></span>'}
                    <span class="al-m m-${m || 'none'}">${m ? AL_MARK[m] : 'Not asked'}</span>
                    ${a.why[x.w] ? `<span class="al-why">${esc(a.why[x.w])}</span>` : ''}</li>`;
-       }).join('')}</ol>
-       ${aloudSlipBlock()}
-       <div class="fc-acts">
+       }).join('')}</ol>`}
+       <div class="fc-acts al-acts">
+         ${got.length ? `<button class="fc-know" data-al="tick">Tick the ${got.length} I got</button>` : ''}
+         ${aloudSlipButton(!got.length)}
          <button class="fc-again" data-al="back">Back to the fields</button>
-         <button class="fc-know" data-al="tick"${got.length ? '' : ' disabled'}>${
-           got.length ? `Tick the ${got.length} I got` : 'Nothing to tick'}</button>
        </div>
      </div>`;
 }
@@ -5768,8 +5836,10 @@ function aloudInk(x){
   return f ? f.ink : 'var(--ink-0)';
 }
 /* The words still slipping are a button now, not a list: each word on the screen above
-   already shows its last three results, which is what the list was there to show. */
-function aloudSlipBlock(){
+   already shows its last three results, which is what the list was there to show. It is one of
+   the column of actions, and the filled one when there is nothing to tick: it stood alone above
+   them at half their width, and the three read as a row with one missing. */
+function aloudSlipButton(first){
   /* The one Slipping pile, the card test's too. It had its own rule here — not right first
      time in two of the last three spoken tests — and two meanings of "slipping" on two
      screens was the reason to drop it. */
@@ -5779,7 +5849,7 @@ function aloudSlipBlock(){
   const label = slip.length > most ? `Test ${n} of the ${slip.length} still slipping`
               : slip.length === 1 ? 'Test the one still slipping again'
               : `Test the ${n} still slipping again`;
-  return `<div class="al-slip"><button class="fc-again" data-al="again">${label}</button></div>`;
+  return `<button class="${first ? 'fc-know' : 'fc-again'}" data-al="again">${label}</button>`;
 }
 /* Against last time: only the words that had a last time are compared, and the headline
    says so when that is not all of them. Nothing to compare, nothing said. */

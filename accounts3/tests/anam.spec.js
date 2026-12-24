@@ -122,7 +122,7 @@ test('a whole call: asked, hinted, marked, and over', async ({ page }) => {
   await expect(page.locator('.al-you')).toContainText('a kind of jug');
   await c(page, 'says', '[supportive] No, not a jug.');
   expect(await c(page, 'use', 'give_hint', { word: 'stipulation' })).toContain('You have already answered them');
-  await expect(page.locator('.al-said')).toContainText('She accepted the job with one stipulation');
+  await expect(page.locator('.al-clue .s')).toContainText('She accepted the job with one stipulation');
   await expect(q(page)).toHaveText('What does “stipulation” mean?');
   await expect(page.locator('[data-al="hint"]')).toBeDisabled();
   await c(page, 'hears', 'something you insist on');
@@ -269,7 +269,7 @@ test('the buttons go to the call', async ({ page }) => {
   expect((await told(page)).at(-1)).toContain('Ask the question again: What does “stipulation” mean?');
   await page.locator('[data-al="hint"]').click();
   expect((await told(page)).at(-1)).toContain('They pressed Hint. The hint is on their screen.');
-  await expect(page.locator('.al-said')).toContainText('She accepted the job');
+  await expect(page.locator('.al-clue .s')).toContainText('She accepted the job');
   await page.evaluate(() => window.__speak(true));
   await expect(page.locator('.al-state')).toHaveText('Speaking');
   await page.locator('[data-al="tell"]').click();
@@ -468,6 +468,6 @@ test('sideways, a hint leaves the microphone and Tell me on the screen', async (
   await up(page);
   await c(page, 'hears', 'Well, I am not sure, but I think it might be a jug');
   await page.locator('[data-al="hint"]').click();
-  await expect(page.locator('.al-said')).toContainText('She accepted the job');
+  await expect(page.locator('.al-clue .s')).toContainText('She accepted the job');
   for (const k of ['mic', 'tell']) await expect(page.locator(`[data-al="${k}"]`)).toBeInViewport({ ratio: 1 });
 });

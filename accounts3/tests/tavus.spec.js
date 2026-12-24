@@ -109,7 +109,7 @@ test('a whole call: asked, hinted, marked, and over', async ({ page }) => {
   await hears(page, 'a kind of jug');
   await page.evaluate(() => { window.__tool('t1', 'give_hint', { word: 'stipulation' }); window.__says('No, not a jug.'); });
   expect(await answered(page, 't1')).toContain('You have already answered them');
-  await expect(page.locator('.al-said')).toContainText('She accepted the job with one stipulation');
+  await expect(page.locator('.al-clue .s')).toContainText('She accepted the job with one stipulation');
   await page.locator('[data-al="repeat"]').click();
   expect((await sent(page, 'respond')).at(-1).text).toContain('[APP] They did not catch it.');
   await hears(page, 'something you insist on');

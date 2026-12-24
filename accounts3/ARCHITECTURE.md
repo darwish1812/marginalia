@@ -1842,6 +1842,25 @@ call with a voice model, and that design is gone. The entries it made wrong are 
   lines are bounded at 200 a reader a day.
   The question stays on the screen until its word is marked. It was replaced by whatever was
   said last, so a reader who asked something could no longer see what they had been asked.
+  *The hint has a place of its own too* (23 December). It was written into the talk: *Of course,
+  here you go. Here it is in a sentence: “…” It is close in meaning to …*, one paragraph in one
+  type, and the reader, who needed to look hard at the sentence, had to find it inside what the
+  voice said around it. A reply after it then took its place, just as a second try needed it.
+  Three ways were mocked at phone and laptop size: a block of its own; the same talk with the
+  sentence set apart on a line of its own, which still moved or went when she said something
+  else; and no talk on the screen at all, which left anyone who could not hear her without the
+  conversation. The reader chose the block: a small label (*In a sentence*, *With the word left out*, *Hint*), the
+  sentence alone in larger type with the word in the card's ink or a gap where it goes, and the
+  linked words under it, on the card's rule. It stays until the word is marked, whatever is said
+  besides it (`aloudClue()` holds its parts, so the voice and the screen say the same hint). What
+  it costs is height. A picture 240 high under it put the microphone and *Tell me* under the
+  foot of a 375×812 phone, and *Finish here* under a 1280×800 laptop's, so on a screen 860 high
+  or less the picture is held to 180 (200, proposed with the mockup, still failed the phone by a
+  pixel). With the longest hint the phone's *Finish here* is then 20 under the foot, to scroll
+  to, and the laptop has nothing to scroll with nothing to spare. On a phone held sideways on a
+  call, the half beside the face is 315 high and was already full; there the block runs on as
+  one paragraph, label first, and takes 53 where the talk's line took 50. Sideways without a
+  call, a hint with a picture already scrolled and still does.
 - **The manner is *Warm*, *Playful* or *Strict*, and belongs to the test.**
   `app_config.aloud_manner`, on the *Spoken tests* row and not in the video call's set-up,
   because both are the same test. Three and not a box to write in: the instructions box above
@@ -2090,7 +2109,9 @@ call with a voice model, and that design is gone. The entries it made wrong are 
   after the hint before the reader has spoken, is answered "not yet", twice at most a word so
   an examiner that will not comply cannot hold the test still.
   The card's picture comes with the hint, large under the examiner's words; a thumbnail to tap
-  and a written hint slip were mocked and turned down. Not on a card with two meanings
+  and a written hint slip were mocked and turned down. *Corrected 23 December:* that slip was one
+  of three ways of showing the picture with the hint. The hint's words now have a block of their
+  own, under the talk and above the picture; see *The test holds a conversation*. Not on a card with two meanings
   ("…As a verb: …", "…Also, …"): loom's picture is a weaving loom and its sentence "Dark clouds
   loomed over the mountains", and incense's picture is smoke and its sentence anger. Asking a
   model which meaning each picture shows was the precise alternative; the reader chose the
@@ -2114,6 +2135,23 @@ call with a voice model, and that design is gone. The entries it made wrong are 
 - **Nothing is ticked unless asked.** The results list every word with its mark and the
   examiner's reason; *Tick the N I got* ticks only the first-time answers, through
   `setLearned()`. A hint is not a ✓.
+  *The end screen's balance (23 December).* A reader's screenshot of a test that ended before
+  any word was asked showed four faults: the count under the heading stood left of it (a box
+  44ch wide, its text centred, pinned to the column's left edge); a greyed-out *Nothing to
+  tick*, a block of green that could not be pressed, was the heaviest thing on the screen; the
+  slipping test was a half-width button alone above Back and Tick side by side, so the three
+  read as a row with one missing; and eight rows said *Not asked* under a count that said it
+  once already and a heading, *How it went*, over a test that had not happened. Three ways
+  were mocked with both states at phone and laptop size: one axis with one filled button; the
+  list's left edge with two buttons and the slipping test as a link; each action under a
+  sentence giving its reason. The reader chose the first. The count is centred; the actions
+  are one column as wide as the list, the next thing to do first and the only one filled
+  (*Tick the N I got* when there is one, otherwise the slipping test), then the slipping test,
+  then Back; what cannot be done is not shown. With no word asked the heading is *No word was
+  asked* (unless the line dropped, the time ran out or the reader left, which say so), with
+  *The test ended before the first one.* and no list. The cost, measured: after a full result
+  on a 375×812 phone, Back comes last and was 15 under the foot, a short scroll; before, the
+  filled button was the one under the foot (in the mockup; not measured in the app).
 - **How long the test is: said, and a square a word (December 2026).** A reader asked: the
   test began at once, and they did not know how many words there were or how long it would
   last. Only the first-run notice said the count, and the bar at the top said how far, thinly.
