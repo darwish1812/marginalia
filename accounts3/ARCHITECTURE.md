@@ -499,6 +499,33 @@ What it costs: a day's words cannot be tested on their own; a field is told by i
 alone; and words with no date sit under *Earlier* (on a device with no account, everything added
 before this, and the starter pack).
 
+**The book by link (December 2026).** A link showed only on one opened card, so the reader had no
+way to look at the words that belong together, and asked for a tree map or a mind map. *In what
+order* has a third answer, *By link*: each family of linked words drawn as its own small map,
+largest first, a solid line for *Close in meaning* and a dashed one for *Sounds like*. Three ways
+were mocked with example links on the reader's words. *One word in the middle*, its links round
+it, is the truest mind map but shows one family at a time and needs a list of every other word
+under it. A *tree map* of the fields shows how many words are linked and not which goes with
+which, which was the question. Links are made by hand, two at a time, so they make many small
+families and not one tree; that decided it.
+
+- `mapLay()` arranges a family: linked words pull, near ones push, from up to ninety starts, and
+  the best is kept (no word on another, no line through a word, no lines crossed, then the
+  shortest). The starts are fixed, so a family looks the same each time. A phrase wider than the
+  page wraps.
+- The cards are still built by `render()` into sections this view hides, so `applyFilters()`
+  asks them what it always did, then `drawMap()` draws the families with a word left. A family
+  stands whole: half of one would say that a word has no links.
+- **The card opens under its family's row.** It was first mocked as a sheet fixed over the map.
+  The reader found that at the foot of the page, with no scroll left, it covered the word just
+  pressed. Now nothing above the card moves, and the page scrolls to show the card only as far as
+  the word stays under the bar. It is the word's own card, moved there and put back.
+
+What it costs: a long page on a phone with many links, and a bare one with few; the families below
+move down while a card is open; and on a 320×568 phone most cards run past the foot of the screen.
+**Not verified in a browser:** links that come from an account, since the tests run signed out;
+they come through the same `linkAll()` the cards use.
+
 ### 3.6a The shell
 
 Everything used to hang off one sticky toolbar: the search box, the mark filter, two reading

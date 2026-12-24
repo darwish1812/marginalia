@@ -169,7 +169,9 @@ ticked, which is the difference between a deck that shrinks and one that never e
 Words already ticked can be hidden from the book itself with **All / Not yet / Learned**,
 and **Study mode** collapses every card to the word alone if you would rather work down the
 page than through a deck. **By date** puts the words you added last at the top, under the day
-you added them. All of them live under **View** at the top of the book, along with the
+you added them. **By link** draws the words you have linked as small maps, a solid line for
+close in meaning and a dashed one for sounds like; press a word and its card opens underneath.
+All of them live under **View** at the top of the book, along with the
 Arabic — one control for how the book is being read, rather than three loose buttons
 competing with the navigation. The button says which filter is live, so a hidden word is
 never a lost one.

@@ -705,6 +705,29 @@
   /* where a link has taken you: a ring that fades, so the eye finds the card it landed on */
   .card.flash{box-shadow:0 0 0 3px var(--ink-1), 0 10px 26px rgba(0,0,0,.28)}
   @media print{ .links{display:none !important} }
+
+  /* ---------- the book by link: word families ----------
+     On the night and not on a sheet: each word is a slip of the paper its card is made of, with
+     its field's ink down the same side. */
+  #book.by-link > .sec{display:none !important}
+  .map{padding:26px 0 40px}
+  .map-top{display:flex; flex-wrap:wrap; gap:6px 22px; align-items:center; margin:0 0 24px;
+    font:600 11.5px/1.4 "Archivo",sans-serif; letter-spacing:.02em; color:var(--dim)}
+  .map-top b{color:var(--paper); font-size:13px}
+  .map-key{display:inline-flex; align-items:center; gap:8px} .map-key svg{width:30px; height:4px}
+  .fams{display:flex; flex-wrap:wrap; gap:40px 56px; align-items:center}
+  .fam{position:relative; flex:none} .fam svg{position:absolute; inset:0; width:100%; height:100%; pointer-events:none}
+  .map line{stroke:#A9ABC4; stroke-width:2} .map line.sounds{stroke-dasharray:3 5}
+  .nd{position:absolute; transform:translate(-50%,-50%); box-sizing:border-box; padding:0 10px; cursor:pointer;
+    border:0; border-left:4px solid var(--c); border-radius:4px; background:var(--paper); color:#22243F;
+    font:600 16px/1.15 "Fraunces",Georgia,serif; text-align:center}
+  .nd[aria-expanded="true"]{box-shadow:0 0 0 2px var(--ink-1)}
+  .nd:focus-visible{outline:2px solid var(--ink-1); outline-offset:3px}
+  /* the open card, on a line of its own under its family's row; !important because the filters
+     hide a card by its own style, and here the family is what they hide */
+  .fam-card{flex:0 0 100%; margin-top:-22px}
+  .fam-card .card{width:min(100%,520px); max-width:none; display:block !important}
+  @media print{ .map line{stroke:#666} .nd{border:1px solid #bbb; border-left:4px solid var(--c)} .map-top,.map-top b{color:#444} .fam{break-inside:avoid} }
   .card:focus-visible{outline:2px solid var(--ink-1); outline-offset:3px}
 
   /* study mode */
@@ -2341,6 +2364,7 @@
           <div class="seg" id="order" role="group" aria-label="In what order">
             <button class="btn" data-order="field" aria-pressed="true">By field</button>
             <button class="btn" data-order="date" aria-pressed="false">By date</button>
+            <button class="btn" data-order="link" aria-pressed="false">By link</button>
           </div>
           <div class="prule"></div>
           <div class="ph">How they read</div>
@@ -3472,6 +3496,8 @@ book.querySelectorAll('.pic img').forEach(im=>{
 });
 
 if(byDate) bookByDate();
+if(byLink) bookByLink();
+book.classList.toggle('by-link', byLink);
 
 /* fresh cards come back English-only, so re-apply the master switch */
 setArabicAll(arBtn.getAttribute('aria-pressed')==='true');
@@ -3489,7 +3515,8 @@ renderIndex();
    The cards are the ones render() has just built, moved and not built again, so a card has the
    same number, the same ink and the same everything in both orders. */
 const OKEY = 'vocab-order';
-let byDate = false; try{ byDate = localStorage.getItem(OKEY) === 'date'; }catch(e){}
+let byDate = false, byLink = false;
+try{ const o = localStorage.getItem(OKEY); byDate = o === 'date'; byLink = o === 'link'; }catch(e){}
 const midnight = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 /* How many days ago, by this device's calendar and not by 24 hours: a word added at eleven last
    night was added yesterday. Rounded, because two days a year are not 24 hours long. A clock
@@ -3532,13 +3559,13 @@ function bookByDate(){
 }
 function paintOrder(){
   document.querySelectorAll('[data-order]').forEach(b =>
-    b.setAttribute('aria-pressed', String((b.dataset.order === 'date') === byDate)));
+    b.setAttribute('aria-pressed', String(b.dataset.order === (byDate ? 'date' : byLink ? 'link' : 'field'))));
 }
 paintOrder();
 document.getElementById('order').addEventListener('click', e => {
   const b = e.target.closest('[data-order]'); if(!b) return;
-  byDate = b.dataset.order === 'date';
-  try{ localStorage.setItem(OKEY, byDate ? 'date' : 'field'); }catch(err){}
+  byDate = b.dataset.order === 'date'; byLink = b.dataset.order === 'link'; mapWord = null;
+  try{ localStorage.setItem(OKEY, b.dataset.order); }catch(err){}
   paintOrder(); render(); loadProgress();
   window.scrollTo({top:0});
 });
@@ -3547,6 +3574,175 @@ document.addEventListener('visibilitychange', () => {
   if(document.hidden || !byDate || !dayDrawn || dayDrawn === new Date().toDateString()) return;
   render(); loadProgress();
 });
+
+/* ---------- the book by link (December 2026) ----------
+   A link could be seen only on one opened card at a time, so nobody could look at the words
+   that belong together. Three ways were mocked: this; one word in the middle with its links
+   round it, which shows one family at a time; and a tree map of the fields, which shows how
+   many words are linked and not which goes with which. Links are made by hand, two words at a
+   time, so what they make is many small families and not one tree: each is drawn on its own.
+
+   What it costs: a long page on a phone with many links, and a bare one with few.
+
+   render() still builds every card, into sections this view keeps hidden, so the search, the
+   filters and the ticks work on what they always did. The open card is that card, moved here
+   and put back, with its speaker, tick and menu. */
+let mapWord = null, mapHome = null, mapWide = 0;
+const mapLaid = new Map();       // arrangements, by words and width: a search redraws at every key
+const NDFONT = '600 16px Fraunces, Georgia, serif', mapPen = document.createElement('canvas').getContext('2d');
+/* A phrase wider than the page wraps on to more lines rather than run off its side. */
+function mapSize(x, most){
+  mapPen.font = NDFONT;
+  const w = Math.ceil(mapPen.measureText(x.w).width) + 28;
+  return w <= most ? [w, 34] : [most, 16 + 19 * Math.ceil(w / (most - 50))];
+}
+/* Where a family's words stand: linked words pull, near ones push, from many starts, and the
+   best arrangement is kept: no word on another, no line through a word, no two lines crossed,
+   then the shortest. The starts are the same every time, so a family looks the same every time. */
+function mapLay(xs, es, most){
+  const id = most + '|' + xs.map(x => x.w).join('|') + '|' + es.map(e => e.a.w + '-' + e.b.w).join('|');
+  if(mapLaid.has(id)) return mapLaid.get(id);
+  const n = xs.length, at = new Map(xs.map((x, i) => [x, i])), L = es.map(e => [at.get(e.a), at.get(e.b)]), s = xs.map(x => mapSize(x, most));
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const side = (p, q, r) => (q[0]-p[0])*(r[1]-p[1]) - (q[1]-p[1])*(r[0]-p[0]);
+  const cross = (a, b, c, d) => side(a,b,c)*side(a,b,d) < 0 && side(c,d,a)*side(c,d,b) < 0;
+  let best = null;
+  for(let t = 0, starts = Math.max(12, 90 - 4*n); t < starts; t++){
+    const p = xs.map(() => [(rnd() - .5) * most, (rnd() - .5) * (n > 3 ? Math.max(320, n*60) : 130)]);
+    for(let k = 0; k < 220; k++){
+      const f = p.map(() => [0, 0]);
+      L.forEach(([a, b]) => {
+        const dx = p[b][0]-p[a][0], dy = p[b][1]-p[a][1], d = Math.hypot(dx, dy) || 1;
+        const want = 34 + Math.abs(dx)/d * (s[a][0]+s[b][0])/2 + Math.abs(dy)/d * (s[a][1]+s[b][1])/2, m = (d - want) / d * .18;
+        f[a][0] += dx*m; f[a][1] += dy*m; f[b][0] -= dx*m; f[b][1] -= dy*m;
+      });
+      for(let a = 0; a < n; a++) for(let b = a+1; b < n; b++){
+        const dx = p[b][0]-p[a][0], dy = p[b][1]-p[a][1];
+        const ox = (s[a][0]+s[b][0])/2 + 20 - Math.abs(dx), oy = (s[a][1]+s[b][1])/2 + 24 - Math.abs(dy);
+        if(ox <= 0 || oy <= 0) continue;
+        const i = ox < oy ? 0 : 1, v = (i ? oy : ox)/2 * ((i ? dy : dx) < 0 ? -1 : 1);
+        f[a][i] -= v; f[b][i] += v;
+      }
+      p.forEach((q, i) => { q[0] += f[i][0]*.7; q[1] += f[i][1]*.7;
+        const m = Math.max(0, (most - s[i][0])/2); q[0] = Math.max(-m, Math.min(m, q[0])); });
+    }
+    const B = p.map((q, i) => [q[0]-s[i][0]/2, q[1]-s[i][1]/2, q[0]+s[i][0]/2, q[1]+s[i][1]/2]);
+    let c = 0;
+    for(let a = 0; a < n; a++) for(let b = a+1; b < n; b++)
+      if(B[a][0] < B[b][2]+8 && B[b][0] < B[a][2]+8 && B[a][1] < B[b][3]+8 && B[b][1] < B[a][3]+8) c += 1e5;
+    L.forEach(([a, b], i) => {
+      c += Math.hypot(p[a][0]-p[b][0], p[a][1]-p[b][1]) * 6;
+      B.forEach(([l, u, r, d], z) => { if(z !== a && z !== b && (cross(p[a], p[b], [l,u], [r,d]) || cross(p[a], p[b], [r,u], [l,d]))) c += 2e4; });
+      L.slice(i+1).forEach(([g, h]) => { if(new Set([a, b, g, h]).size === 4 && cross(p[a], p[b], p[g], p[h])) c += 2e4; });
+    });
+    const x0 = Math.min(...B.map(b => b[0])), x1 = Math.max(...B.map(b => b[2])), y0 = Math.min(...B.map(b => b[1])), y1 = Math.max(...B.map(b => b[3]));
+    c += (y1 - y0) * 9 + (x1 - x0) * 1.5;
+    if(!best || c < best.c) best = {c, w:x1-x0, h:y1-y0, at:p.map((q, i) => [q[0]-x0, q[1]-y0, ...s[i]])};
+  }
+  mapLaid.set(id, best);
+  return best;
+}
+/* The families, largest first, and the links that make them. */
+function mapFamilies(){
+  const by = new Map(W.map(x => [norm(x.w), x])), near = new Map();
+  const links = linkAll().map(l => ({a:by.get(l.a), b:by.get(l.b), k:l.kind})).filter(e => e.a && e.b && e.a !== e.b);
+  links.forEach(({a, b}) => [[a, b], [b, a]].forEach(([p, q]) => near.set(p, [...(near.get(p) || []), q])));
+  const seen = new Set(), all = [], abc = (p, q) => p.w.localeCompare(q.w, 'en', {sensitivity:'base'});
+  [...near.keys()].sort(abc).forEach(x => {
+    if(seen.has(x)) return;
+    const xs = [x]; seen.add(x);
+    for(const y of xs) near.get(y).forEach(z => { if(!seen.has(z)){ seen.add(z); xs.push(z); } });
+    all.push({xs, es:links.filter(e => xs.includes(e.a))});
+  });
+  return all.sort((p, q) => q.xs.length - p.xs.length || abc(p.xs[0], q.xs[0]));
+}
+function bookByLink(){
+  mapHome = null;                // render() has emptied the book, and an open card with it
+  const m = document.createElement('div'); m.className = 'map'; m.id = 'map';
+  book.prepend(m);
+}
+/* Called by applyFilters(), which has just decided which cards the search and the filters
+   leave. A family stands if any of its words does, and stands whole: half of one would say
+   that a word has no links. Answers how many words are on the page. */
+function drawMap(){
+  const map = document.getElementById('map'), wide = mapWide = map.clientWidth;
+  const left = new Set([...book.querySelectorAll('.card')].filter(c => c.style.display !== 'none'
+    && (fieldFilter === null || c.closest('.sec').id === 'f' + fieldFilter)).map(c => c.dataset.w));
+  const fams = mapFamilies().filter(f => f.xs.some(x => left.has(x.w))), n = fams.reduce((t, f) => t + f.xs.length, 0);
+  if(!wide) return n;
+  if(!n){ map.innerHTML = ''; mapWord = null; return n; }
+  const kinds = new Set(fams.flatMap(f => f.es.map(e => e.k)));
+  const goes = (x, f) => Object.keys(LINK_KINDS).map(k => {
+    const ys = f.es.filter(e => e.k === k && (e.a === x || e.b === x)).map(e => (e.a === x ? e.b : e.a).w);
+    return ys.length ? `. ${LINK_KINDS[k]} ${ys.join(', ')}` : '';
+  }).join('');
+  map.innerHTML = `<p class="map-top"><b>${n} linked words</b>${Object.keys(LINK_KINDS).filter(k => kinds.has(k)).map(k =>
+      `<span class="map-key"><svg aria-hidden="true"><line class="${k}" x2="30" y1="2" y2="2"/></svg>${LINK_KINDS[k]}</span>`).join('')}</p>
+    <div class="fams">${fams.map(f => {
+      const lay = mapLay(f.xs, f.es, Math.min(wide, 470)), at = x => lay.at[f.xs.indexOf(x)];
+      return `<div class="fam" style="width:${lay.w}px;height:${lay.h}px"><svg aria-hidden="true">${f.es.map(({a, b, k}) =>
+        `<line class="${k}" x1="${at(a)[0]}" y1="${at(a)[1]}" x2="${at(b)[0]}" y2="${at(b)[1]}"/>`).join('')}</svg>${f.xs.map(x => {
+          const [l, t, w, h] = at(x);
+          return `<button class="nd" data-n="${esc(x.w)}" aria-expanded="false" aria-label="${esc(x.w + goes(x, f))}"
+            style="--c:${esc(aloudInk(x))};left:${l}px;top:${t}px;width:${w}px;height:${h}px">${esc(x.w)}</button>`; }).join('')}</div>`; }).join('')}</div>`;
+  if(mapWord) mapOpen(mapWord, true);
+  return n;
+}
+const mapNode = w => book.querySelector(`.nd[data-n="${CSS.escape(w)}"]`);
+/* The open card back to its section, before anything reads the cards. */
+function mapPutBack(){
+  const line = book.querySelector('.fam-card'), card = line && line.querySelector('.card');
+  if(card && mapHome){ card.classList.remove('open'); card.style.marginLeft = ''; mapHome.replaceWith(card); }
+  if(line) line.remove();
+  mapHome = null;
+}
+function mapShut(){
+  if(!byLink || !mapWord) return false;
+  const nd = mapNode(mapWord); if(nd) nd.setAttribute('aria-expanded', 'false');
+  mapPutBack(); mapWord = null;
+  return true;
+}
+/* The card opens under its own family's row. It was first a sheet fixed over the map, and at
+   the foot of the page, with no scroll left, it covered the very word that had been pressed.
+   Here nothing above it moves, so the word does not either. */
+function mapOpen(w, still){
+  const nd = mapNode(w);
+  /* a card open further up closes, and would take the word away from under the finger */
+  if(!still) keepStill(nd, mapShut); else mapPutBack();
+  const card = book.querySelector(`.card[data-w="${CSS.escape(w)}"]`);
+  if(!nd || !card){ mapWord = null; return; }
+  const fam = nd.closest('.fam'), mid = e => { const q = e.getBoundingClientRect(); return q.top + q.height/2; };
+  const row = [...fam.parentNode.children].filter(e => Math.abs(mid(e) - mid(fam)) < 2);
+  const line = document.createElement('div'); line.className = 'fam-card';
+  row[row.length-1].after(line);
+  mapWord = w; mapHome = document.createComment('');
+  card.replaceWith(mapHome); line.append(card);
+  card.classList.add('open'); card.style.setProperty('--c', aloudInk(W.find(x => x.w === w)));
+  nd.setAttribute('aria-expanded', 'true');
+  const L = line.getBoundingClientRect();
+  card.style.marginLeft = Math.max(0, Math.min(fam.getBoundingClientRect().left - L.left, L.width - card.offsetWidth)) + 'px';
+  if(still) return;
+  /* as much of the card as fits, but never at the cost of the word: it stays under the bar */
+  const nav = document.querySelector('.nav').getBoundingClientRect(), foot = nav.top > innerHeight/2 ? nav.top : innerHeight;
+  const by = Math.min(Math.max(0, card.getBoundingClientRect().bottom + 16 - foot),
+    nd.getBoundingClientRect().top - document.querySelector('.headwrap').getBoundingClientRect().bottom - 14);
+  if(Math.abs(by) > 1) window.scrollBy({top:by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+}
+book.addEventListener('click', e => {
+  if(!byLink) return;
+  const nd = e.target.closest('.nd');
+  if(nd) return nd.dataset.n === mapWord ? mapShut() : mapOpen(nd.dataset.n);
+  /* the book's own handler would fold the card and leave it standing there shut */
+  if(e.target.closest('.fam-card .card') && !e.target.closest('button, a')){ e.stopImmediatePropagation(); mapShut(); }
+});
+/* The arrangement is for a width: a turned phone, a folded sidebar, or coming back from Add,
+   where the book was hidden and had none. */
+new ResizeObserver(() => {
+  const m = byLink && document.getElementById('map');
+  if(m && m.clientWidth !== mapWide) applyFilters();
+}).observe(book);
+/* Measured in the wrong letters if the font is still on its way. */
+document.fonts.ready.then(() => { mapLaid.clear(); if(byLink) applyFilters(); });
 
 /* One handler for both drawings of the index. Pressing the live field again clears it,
    because a filter you cannot turn off is a trap rather than a tool. */
@@ -3649,6 +3845,7 @@ function applyFilters(){
   if(panelOpen()) return;                 // the book is not on screen to be filtered
   const t = qBox.value.trim().toLowerCase();
   let hits = 0;
+  if(byLink) mapPutBack();
   document.querySelectorAll('.card').forEach(c=>{
     const isDone = c.classList.contains('done');
     const show = (!t || c.dataset.s.includes(t))
@@ -3673,9 +3870,12 @@ function applyFilters(){
     const sec = document.getElementById('f'+fieldFilter);
     hits = sec ? [...sec.querySelectorAll('.card')].filter(c=>c.style.display!=='none').length : 0;
   }
+  if(byLink && document.getElementById('map')) hits = drawMap();
   /* an empty page owes you the right reason: "try a shorter word" is a poor answer to
      having learned everything in front of you */
   empty.textContent = t                   ? 'No entry matches that. Try a shorter word.'
+                    : byLink && !mapFamilies().length ? 'No words are linked yet. Press ⋯ on a word’s card, then Link to a word.'
+                    : byLink && fieldFilter!==null && markFilter==='all' ? 'No linked words in this field.'
                     : markFilter==='todo' ? 'Every word in view is marked learned.'
                     : markFilter==='done' ? 'Nothing in view is marked learned yet.'
                     :                       'Nothing here yet.';
@@ -3923,6 +4123,7 @@ document.getElementById('lksheet').addEventListener('click', e=>{
     const other = t.dataset.lktie;
     linkSet(LK.w, other, LK.kind, !linked(LK.w, other, LK.kind));
     paintLinks(LK.w, other);
+    if(byLink) applyFilters();             // the map is made of links
     linkSheetPaint();
     const again = document.querySelector(`[data-lktie="${CSS.escape(other)}"]`);
     if(again) again.focus();
@@ -4242,6 +4443,7 @@ function paintLinks(...ws){
 /* To a linked word's card, wherever it is filed. A search or a filter that hides it is
    cleared first: a link that leads nowhere is worse than one that loses your place. */
 function linkGo(w){
+  if(byLink) return mapOpen(w);          // every linked word is on the map, in the same family
   let card = book.querySelector(`.card[data-w="${CSS.escape(w)}"]`);
   if(!card) return;
   if(card.style.display === 'none' || card.closest('.sec').style.display === 'none'){
@@ -7594,6 +7796,7 @@ document.addEventListener('keydown',e=>{
   if(sheet && !sheet.hidden){ askClose(); return; }
   if(document.querySelector('.card-menu')){ closeCardMenu(); return; }
   if(!lens.hidden){ closeLens(); lensBtn.focus(); return; }
+  if(mapWord){ const w = mapWord; mapShut(); mapNode(w)?.focus({preventScroll:true}); return; }
   const open = document.querySelector('.card.open');
   if(open){ open.classList.remove('open'); return; }
   if(!panelOpen()) return;
@@ -7623,6 +7826,7 @@ function lensLabel(){
   const name = f ? f.textContent.trim() : 'All';
   const extra = [];
   if(byDate) extra.push('by date');
+  if(byLink) extra.push('by link');
   if(document.body.classList.contains('study')) extra.push('study');
   if(arBtn.getAttribute('aria-pressed')==='true') extra.push('عربي');
   if(lkBtn.getAttribute('aria-pressed')==='true') extra.push('linked');

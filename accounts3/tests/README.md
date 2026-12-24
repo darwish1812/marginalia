@@ -62,6 +62,9 @@ voice button's job.
 The book by date (`tests/timeline.spec.js`) holds the clock still and gives the words their dates
 itself. That an account's rows arrive with theirs is tested only as far as `rowToWord()`.
 
+The book by link (`tests/families.spec.js`) keeps its links on the device; links from an account
+are not run in a browser.
+
 The line that finds a home for unfiled words (`tests/home.spec.js`) is lent its answers, so
 whether a model groups words sensibly is not tested.
 
