@@ -1669,8 +1669,8 @@
      the top — where no amount of scrolling can bring it back — and the start button falls
      off the bottom unreachable. "safe" centres it only while it fits and aligns to the top
      once it does not, which is what makes the scrollbar worth having. The first declaration
-     is the fallback for anything that does not know the keyword. The card screen is left
-     alone: a word you are being tested on must not be able to scroll away. */
+     is the fallback for anything that does not know the keyword. The card screen itself does
+     not scroll: a card too tall for it scrolls inside itself, see .fc-deck. */
   .fc-body:not(.answering){overflow-y:auto; justify-content:center; justify-content:safe center}
   /* The spoken test is the exception. Its screen grows with what the examiner says, the marked
      card and now the hint's picture, and centred past the height it has, its top climbed up
@@ -1802,12 +1802,17 @@
   /* --- the deck --- */
   /* depth for the flip. Without a perspective the rotation is an affine squash and the
      card looks like a closing door seen from infinitely far away. */
-  .fc-deck{position:relative; width:min(560px,100%); display:flex; justify-content:center;
-           perspective:1500px}
+  /* The fit: the deck and the card shrink to the space they have, and a card still too tall
+     scrolls inside itself. This was the sideways phone's alone. The card asked for it with
+     max-height:100%, but a percentage of a deck with no height of its own is no limit, so
+     upright on a 375×667 phone a turned card ran up over Close, and on a 320×568 one down over
+     Again and I know it as well. */
+  .fc-deck{position:relative; width:min(560px,100%); display:flex; flex-direction:column; align-items:center;
+           flex:0 1 auto; min-height:0; perspective:1500px}
   .fc-card{
     position:relative; background:var(--paper); color:#22243F; border-radius:12px;
     padding:30px 28px; width:100%;
-    max-height:100%; overflow-y:auto; cursor:pointer;
+    overflow-y:auto; overscroll-behavior:contain; cursor:pointer;
     box-shadow:0 18px 46px rgba(0,0,0,.4); text-align:center;
     touch-action:pan-y;                       /* let us have the horizontal, keep the vertical */
     /* A card is for turning and throwing, not for quoting. Without this a drag beginning on
@@ -1816,6 +1821,14 @@
     -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
     will-change:transform; backface-visibility:hidden;
   }
+  /* A shade along an edge with more beyond it, and none once that end is reached: the first two
+     layers are paper that travels with the text and covers the last two, which stay put. A phone
+     draws no scrollbar, and a card cut between two lines looked finished. */
+  .fc-deck > .fc-card{flex:0 1 auto; min-height:0;
+    background:linear-gradient(var(--paper) 30%,transparent) center top/100% 40px no-repeat local,
+      linear-gradient(transparent,var(--paper) 70%) center bottom/100% 40px no-repeat local,
+      linear-gradient(rgba(34,36,63,.2),transparent) center top/100% 12px no-repeat scroll,
+      linear-gradient(transparent,rgba(34,36,63,.2)) center bottom/100% 12px no-repeat scroll, var(--paper)}
   /* the ear card holds a circle and nothing else, so it shrinks to fit it */
   .fc-card.ear{width:340px; padding:34px 26px 30px}
   .fc-card.flying{transition:transform .2s ease, opacity .2s ease}
@@ -2071,10 +2084,7 @@
   @media (orientation:landscape) and (max-height:500px){
     .fc{gap:8px; padding-top:calc(10px + env(safe-area-inset-top,0px))}
     .fc-body{gap:8px}
-    /* the fit: the deck and the card shrink to the space they have, and a card that is
-       still too tall scrolls inside itself instead of covering the buttons */
-    .fc-deck{flex:0 1 auto; min-height:0; flex-direction:column; align-items:center}
-    .fc-card{flex:0 1 auto; min-height:0; overscroll-behavior:contain; padding:16px 24px}
+    .fc-card{padding:16px 24px}
     .fc-w{font-size:30px}
     .fc-pos{margin-top:6px}
     .fc-tap{margin-top:10px}
@@ -2082,6 +2092,15 @@
     .fc-rev .ar{font-size:17px; line-height:1.6; padding:5px 11px; margin-top:10px}
     .fc-rev .ex{margin-top:10px}
     .fc-replay{margin-top:10px; padding:6px 12px}
+    .fc-hint{display:none}
+  }
+  /* A short phone upright: the room goes to the card, not to its margins or to "Swipe to
+     answer", which the two buttons already say. With the reader's 154 words at 375×667, 100
+     cards had to scroll without this, in the mockup, and 5 do with it. */
+  @media (orientation:portrait) and (max-width:719px) and (max-height:700px){
+    .fc-body.answering:has(> .fc-deck){gap:14px}
+    .fc-deck > .fc-card{padding:18px 22px}
+    .fc-rev{margin-top:14px; padding-top:14px}
     .fc-hint{display:none}
   }
   /* and where the tablet rule has put the buttons in the corners, smaller corners: 180×45,

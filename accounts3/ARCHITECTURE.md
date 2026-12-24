@@ -625,7 +625,18 @@ borrowing a colour that would be a lie.
 — eight fields, both fronts, a start button — and plain `center` splits the overrun between
 both ends, putting the heading above the top of the scroller where no scrolling can reach it
 and the start button off the bottom. `safe` centres only while it fits. The guard is
-`:not(.answering)`: a word you are being tested on must not be able to scroll away.
+`:not(.answering)`: the card screen does not scroll, and a card too tall for it scrolls inside
+itself.
+
+**The card that covered Close (December 2026).** The card had `max-height:100%` to do exactly
+that, and it did nothing: a percentage of a deck with no height of its own is no limit. So on a
+short phone held upright a turned card ran up over **Close**, which could not be pressed. With the
+reader's 154 words it touched Close on 52 at 375×667 and on all of them at 320×568, where it also
+hid the answers. The sideways phone below had been given the real fit, the deck and the card
+shrinking in a column, for its own size only; it is every size's now. A shade along the card's
+edge says there is more. A short phone upright also gives the card slimmer margins and drops
+"Swipe to answer". What it costs: 5 of the 154 cards scroll at 375×667, and 145 at 320×568, where
+the example is below the fold. Seen in Chrome only, not on an iPhone.
 
 Both fronts turn over into the same full card, so there is one thing to learn rather than
 two. On the ear front the circle is the single exception to *tap turns the card over*: it
