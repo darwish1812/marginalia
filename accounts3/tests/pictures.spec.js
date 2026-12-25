@@ -642,15 +642,19 @@ test.describe('before a word is kept', () => {
   /* Faults: the instructions the gateway loads and the ones Copy prompt gives drifting apart; and
      an example drawing the booklet itself would refuse, or one of bare outlines — which is what
      the model was shown, and what it drew. */
-  test('the example drawing is one the booklet would take, and both copies of the prompt agree', async ({ page }) => {
+  test('the example drawings are ones the booklet would take, and both copies of the prompt agree', async ({ page }) => {
     await page.goto('/index.local.html');
     const { prompt, art } = await page.evaluate(() => {
-      const svg = DEFAULT_TEMPLATE.match(/<svg viewBox.*<\/svg>/)[0];
-      return { prompt: DEFAULT_TEMPLATE, art: { len: svg.length, filled: (svg.match(/fill='#/g) || []).length, ...artToSrc(svg) } };
+      const all = DEFAULT_TEMPLATE.match(/<svg viewBox.*<\/svg>/g);
+      return { prompt: DEFAULT_TEMPLATE, art: all.map(svg => ({ len: svg.length, filled: (svg.match(/fill='#/g) || []).length, ...artToSrc(svg) })) };
     });
-    expect(art.why).toBeUndefined();
-    expect(art.len).toBeLessThan(1800);
-    expect(art.filled).toBeGreaterThan(2);
+    /* fault: one example alone, whose body the model gave to every word it drew */
+    expect(art.length, 'more than one example').toBeGreaterThan(1);
+    for (const a of art) {
+      expect(a.why).toBeUndefined();
+      expect(a.len).toBeLessThan(1800);
+      expect(a.filled).toBeGreaterThan(1);
+    }
     const sql = readFileSync('supabase/load-templates.sql', 'utf8').replaceAll('\r\n', '\n');
     expect(sql).toContain("template = '" + prompt.replaceAll("'", "''") + "',\n  propose_template");
   });

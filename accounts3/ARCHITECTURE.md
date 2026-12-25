@@ -326,7 +326,36 @@ complete drawing in that style (a pilgrim). Mocked beside a photograph on both c
 chose the drawing first, with a photograph to change to. What it costs: a longer prompt on every
 request, and one worked example that later drawings may lean on too much. The drawings in the
 mock were made by Claude Opus, not by the model the booklet uses: how well that model follows the
-rule had not been tried when this was written.
+rule had not been tried when this was written. The reader then found pontiff and lictor
+better, and *cohort* poor. The rule allowed at most three people in a scene, and three figures
+are not a group, so a word that names a group now asks for five to eight, kept near the middle
+because the thumbnail enlarges a drawing by a third and cuts its sides.
+
+The same day the booklet's own model was tried on eight pictured words. It took the one example,
+a pilgrim's head and shoulders, as a body to reuse: *disguise* and *seamstress* were the same
+person in the same coat, and the seamstress had no needle. The reader's judgement was that the
+style was better and the meaning worse, the old spool and needle having said *sewing* at a
+glance. "For a role, draw the person" was the mistake. The rule was rewritten to start from what
+a reader must see to guess the word, tools and deeds before people, with an anvil under a hammer
+and a man bent under a sack for examples: neither is a portrait.
+
+That version was too strict for the model it was written for. It ended "or give null", and on
+twenty words that already had drawings Haiku 5.5 took the way out seventeen times, even for
+*bystander*, which the rule names as a word to draw. Sonnet 5.6 drew twelve of the twenty under
+the same text, most of them better, at twenty times the price a token. The reader asked for
+Haiku to be mended first, and it was the wording: drawing is now the ordinary answer, the choice
+is a short list that begins with a familiar object, and the shapes asked for are few and simple.
+The same twenty words then came back with twenty drawings, about fourteen of them clear to the
+person judging. None of the rule's new examples is one of the twenty.
+
+What it costs. Haiku is good where an object can stand for the word and poor where people must be
+seen doing something: *downtrodden* was a boot that reads as a top hat, *bystander* a person
+beside a lamp post. It also drew *grub* and *sustenance*, which are food and were meant to be left
+for a photograph. Twenty words took 117 seconds. All of this is one run of each, judged by eye.
+Sonnet is the answer if the weak ones come to matter, and it is a setting, not a change here.
+
+The same rewrite had Haiku putting English beside the Arabic, so rule 7 now says the clarifier is
+in Arabic too. No later run showed it again; whether the longer rule was the cause is not known.
 
 Refresh on *pontiff* offered six playgrounds named after a Mr Pontiff. A word with a drawing is
 never sent to the gateway's search, which is where the better search words come from, so the icon
