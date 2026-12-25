@@ -163,7 +163,7 @@ test('no bare .job rule exists to collide with the table', () => {
 test('what readers get shows one row per feature, aligned', async ({ page }) => {
   await console_(page);
 
-  await expect(page.locator('.feats').first().locator('.rw')).toHaveCount(4);
+  await expect(page.locator('.feats').first().locator('.rw')).toHaveCount(5);
   await expect(page.locator('#aloudstate')).toHaveText('Off');
   await expect(page.locator('#textstate')).toHaveText('On');
   await expect(page.locator('#ttsstate')).toHaveText('Off');
@@ -173,8 +173,8 @@ test('what readers get shows one row per feature, aligned', async ({ page }) => 
   const aligned = await page.evaluate(() => {
     const L = id => document.getElementById(id).getBoundingClientRect();
     return {
-      badges: ['ttsstate', 'aloudstate', 'videostate'].every(id => Math.abs(L('textstate').right - L(id).right) < 1),
-      providers: ['ttsby', 'aloudby', 'videoby'].every(id => Math.abs(L('textby').left - L(id).left) < 1),
+      badges: ['drawstate', 'ttsstate', 'aloudstate', 'videostate'].every(id => Math.abs(L('textstate').right - L(id).right) < 1),
+      providers: ['drawby', 'ttsby', 'aloudby', 'videoby'].every(id => Math.abs(L('textby').left - L(id).left) < 1),
     };
   });
   expect(aligned.badges, 'the On/Off badges do not line up').toBe(true);
@@ -429,6 +429,28 @@ test('spoken tests refuse to switch on until an answer can be written down and j
   }
 });
 
+
+/* Whether the model draws (December 2026). Faults: a console that says Off before the setting
+   exists, when the gateway draws; a press that saves nothing, or saves something else; and a row
+   that does not say at rest what readers get. */
+test('AI drawings are on until turned off, and the row says which', async ({ page }) => {
+  await console_(page);
+  await expect(page.locator('#drawstate')).toHaveText('On');
+  await page.evaluate(s => {
+    window.__posts = [];
+    api = async (path, o) => { __posts.push([path, JSON.parse(o.body)]); Object.assign(s.config, JSON.parse(o.body).config); return s; };
+    refresh = async () => paint(s);
+  }, STATE);
+  await show(page, 'draw');
+  await page.locator('#drawtoggle [data-on="0"]').click();
+  await expect(page.locator('#drawstate')).toHaveText('Off');
+  await expect(page.locator('#drawby')).toHaveText('New words get a Wikimedia picture, or none');
+  await expect(page.locator('#drawnote')).toContainText('Drawings already in a booklet stay');
+  await expect(page.locator('#textstate'), 'the words must not go with them').toHaveText('On');
+  await page.locator('#drawtoggle [data-on="1"]').click();
+  await expect(page.locator('#drawstate')).toHaveText('On');
+  expect(await page.evaluate(() => __posts)).toEqual([false, true].map(drawings => ['/admin/config', { config: { drawings } }]));
+});
 
 /* The console's Test voice, against a streamed voice. Faults: the stream is bare sound, which
    an <audio> element cannot play, so the test heard nothing; and the wait it exists to show

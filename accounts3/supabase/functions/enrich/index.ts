@@ -23,6 +23,7 @@ import {
 } from './pictures.ts';
 import { cleanLoose, MAX_FIELDS, MAX_LOOSE, parseSuggestion, shelve, suggestPrompt } from './suggest.ts';
 import { arabicPrompt, cleanSense, parseArabic } from './arabic.ts';
+import { drawingsOn, withoutDrawings } from './drawings.ts';
 import { modelCaller } from '../_shared/model.ts';
 import { aloudWordsOf, CALL_FROM, faceOf, hasAloudWords, hasFace, MANNERS, mannerOf, VIDEO_BY, VIDEO_FOR, videoBy, videoChange, videoFor } from '../_shared/company.ts';
 import { anamFaceOf, anamLengthOf, hasAnamFace, hasAnamLength, hasAnamVoice } from '../_shared/anam.ts';
@@ -364,6 +365,8 @@ Deno.serve(async (req) => {
       quota_limit: u.limit,
       // The booklet sends a long list in small groups, so it has to know the most one press may ask.
       max_per_run: cfg.max_per_run,
+      // For Copy prompt, which the booklet puts together itself.
+      drawings: drawingsOn(cfg),
       resets: u.resets,
     });
   }
@@ -433,8 +436,9 @@ Deno.serve(async (req) => {
       return json({ error: 'no key', message: 'No API key is set for this provider.' }, 503);
     }
 
-    const template = fields.fields.length ? cfg.template : (cfg.propose_template || cfg.template);
-    if (!template.trim()) return json({ error: 'no template', message: 'No template is set.' }, 503);
+    const kept = fields.fields.length ? cfg.template : (cfg.propose_template || cfg.template);
+    if (!kept.trim()) return json({ error: 'no template', message: 'No template is set.' }, 503);
+    const template = drawingsOn(cfg) ? kept : withoutDrawings(kept);
 
     const model = runModel;
 
@@ -782,6 +786,8 @@ Deno.serve(async (req) => {
         // aloud_hold and aloud_instructions are no longer written: since the spoken test
         // stopped being a live call (December 2026) nothing reads them.
         if ('aloud_enabled' in c) patch.aloud_enabled = c.aloud_enabled === true;
+        // Strict for the same reason.
+        if ('drawings' in c) patch.drawings = c.drawings === true;
         // How the spoken test is, and who may take it as a video call. Each is one of a short
         // list, and anything else is refused rather than quietly written as the first of them.
         for (const [k, ok] of [

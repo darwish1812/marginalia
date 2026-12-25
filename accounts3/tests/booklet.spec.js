@@ -685,32 +685,96 @@ test.describe('the deck', () => {
   }
   const openCard = (page, w) => page.locator(`.card[data-w="${w}"] .word`).click();
 
-  /* Faults: a link written on one card only, when it is a fact about two words; links on
-     show when the reader asked for them hidden by default; a link that survives only until
+  /* Faults: a link written on one card only, when it is a fact about two words; links hidden
+     until asked for, when the reader wants them there from the start; a link that survives only until
      the page is reloaded; and a linked word that cannot be followed to its card. */
-  test('a link shows on both cards, only with Linked words on, and leads to the other card', async ({ page }) => {
+  test('a link shows on both cards, from the start, and leads to the other card', async ({ page }) => {
     await page.setViewportSize(DESKTOP);
     await stock(page);
     const [a, b] = [PACK.words[0].w, PACK.words[10].w];   // two different fields
     await linkByHand(page, a, b, 'means');
     await openCard(page, a);
-    await expect(page.locator(`.card[data-w="${a}"] .links`)).toBeHidden();
-    await page.locator('#lensbtn').click();
-    await page.locator('#linksbtn').click();
-    await page.locator('#lensbtn').click();
     await expect(page.locator(`.card[data-w="${a}"] .links`)).toContainText('Close in meaning');
     await expect(page.locator(`.card[data-w="${a}"] .lk-w`)).toHaveText(b);
 
     await page.reload();
     await expect(page.locator('.card').first()).toBeVisible();
-    await page.locator('#lensbtn').click();
-    await page.locator('#linksbtn').click();
-    await page.locator('#lensbtn').click();
     await openCard(page, b);
     await expect(page.locator(`.card[data-w="${b}"] .lk-w`)).toHaveText(a);
     await page.locator(`.card[data-w="${b}"] .lk-w`).click();
     await expect(page.locator(`.card[data-w="${a}"]`)).toHaveClass(/open/);
     await expect(page.locator(`.card[data-w="${a}"]`)).toBeInViewport();
+  });
+
+  /* Fault: "1 words" over a field, or a waiting list, that holds one (December 2026). */
+  test('a field of one word says one word', async ({ page }) => {
+    await stock(page);
+    const f = await page.evaluate(() => { const id = W[0].f; W.splice(0, W.length, W[0], { w: 'tribunal' }); render(); return id; });
+    for (const id of [f, 0]) await expect(page.locator(`#f${id} .sec-head .count`)).toHaveText('1 word');
+  });
+
+  /* Which cards have links, said while they are closed (December 2026). Faults: a linked card
+     that looks like any other; a tag on one end of a link, or one left behind by a link taken
+     away; a tag that counts a word twice for being linked both ways; a card made taller by it. */
+  test('a closed card says how many words it is linked to, and no other card does', async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await stock(page);
+    const [a, b, c] = [PACK.words[0].w, PACK.words[10].w, PACK.words[1].w];
+    const tag = w => page.locator(`.card[data-w="${w}"] .lk-n`), tall = () => page.locator(`.card[data-w="${a}"]`).evaluate(e => e.offsetHeight);
+    const before = await tall();
+    await expect(page.locator('.lk-n')).toHaveCount(0);
+    await page.evaluate(([a, b, c]) => { linkSet(a, b, 'means', true); linkSet(a, b, 'sounds', true); linkSet(a, c, 'means', true); paintLinks(a, b, c); }, [a, b, c]);
+    await expect(page.locator('.lk-n:visible')).toHaveCount(3);
+    await expect(tag(a)).toHaveText('2');
+    await expect(tag(a)).toHaveAccessibleName('2 linked words. Show them.');
+    await expect(tag(b)).toHaveText('1');
+    expect(await tall(), 'the tag made the card taller').toBe(before);
+    await page.evaluate(([a, c]) => { linkSet(a, c, 'means', false); paintLinks(a, c); }, [a, c]);
+    await expect(tag(a)).toHaveText('1');
+    await expect(tag(c)).toHaveCount(0);
+    await page.reload();
+    await expect(tag(a), 'gone when the book is drawn again').toHaveText('1');
+  });
+
+  /* Faults: a tag that does nothing, or folds the card it is on; and two cards left open. */
+  test('pressing the link tag opens its card at the linked words', async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await stock(page);
+    const [a, b] = [PACK.words[0].w, PACK.words[10].w];
+    await page.evaluate(([a, b]) => { linkSet(a, b, 'means', true); paintLinks(a, b); }, [a, b]);
+    await openCard(page, PACK.words[1].w);
+    for (let i = 0; i < 2; i++) {
+      await page.locator(`.card[data-w="${a}"] .lk-n`).click();
+      await expect(page.locator('.card.open')).toHaveAttribute('data-w', a);
+      await expect(page.locator(`.card[data-w="${a}"] .lk-w`)).toBeInViewport();
+    }
+  });
+
+  /* Faults: turned off, and back at the next visit; and tags left on closed cards, pointing at
+     links that opening the card does not show. */
+  test('Linked words turned off stays off, and takes the tags with it', async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await stock(page);
+    const [a, b] = [PACK.words[0].w, PACK.words[10].w];
+    await page.evaluate(([a, b]) => { linkSet(a, b, 'means', true); paintLinks(a, b); }, [a, b]);
+    await expect(page.locator('#lenslabel'), 'on is how the book comes').toHaveText('View · All');
+    const off = async () => {
+      await expect(page.locator('#lenslabel')).toHaveText('View · All · no links');
+      await expect(page.locator('#linksbtn')).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.locator('.lk-n:visible')).toHaveCount(0);
+    };
+    await expect(page.locator('#linksbtn')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#lensbtn').click();
+    await page.locator('#linksbtn').click();
+    await off();
+    await page.reload();
+    await expect(page.locator('.card').first()).toBeVisible();
+    await off();
+    await openCard(page, a);
+    await expect(page.locator(`.card[data-w="${a}"] .links`)).toBeHidden();
+    await page.locator('#lensbtn').click();
+    await page.locator('#linksbtn').click();
+    await expect(page.locator('.lk-n:visible')).toHaveCount(2);
   });
 
   /* A shorter opened card (December 2026). Faults: the sentence's speaker on a row of its own
@@ -724,9 +788,6 @@ test.describe('the deck', () => {
     await stock(page);
     const [a, b] = [PACK.words[0].w, PACK.words[10].w];
     await linkByHand(page, a, b, 'means');
-    await page.locator('#lensbtn').click();
-    await page.locator('#linksbtn').click();
-    await page.locator('#lensbtn').click();
     await openCard(page, a);
     const card = page.locator(`.card[data-w="${a}"]`);
     const ex = await card.locator('.ex').boundingBox();

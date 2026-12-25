@@ -190,6 +190,23 @@ test('a short list is spread over four requests', async ({ page }) => {
   expect(sizes).toEqual([[1], [1, 1, 1, 1], [2, 1, 1, 1], [2, 2, 2, 1], [5, 5, 5, 5], [5, 4, 4, 4, 4]]);
 });
 
+/* Fault: drawings turned off in the console, and Copy prompt still asking for them, so that the
+   reader waits for a drawing nobody wanted. An answer from a gateway that does not say is On. */
+test('Copy prompt asks for no drawing once drawings are off', async ({ page }) => {
+  await page.goto('/index.local.html');
+  const [now, on, off] = await page.evaluate(() => [undefined, true, false].map(d => { FIELDS = FIELDS.length ? FIELDS : [{ id: 1, name: 'A', note: 'b' }]; GATEWAY = { drawings: d }; return promptText(); }));
+  expect(now).toContain('"s" = a drawing');
+  expect(on).toBe(now);
+  expect(off).not.toMatch(/"s"|"q"|svg|draw/i);
+  expect(off).toContain('"a" = Modern Standard Arabic');
+  /* and a prompt already on the page is written again when the answer comes */
+  const shown = await page.evaluate(() => { fresh = ['tribunal']; GATEWAY = { enabled: false }; buildPrompt(); const was = document.getElementById('prompt').textContent;
+    GATEWAY = { enabled: false, drawings: false }; gatewayShow(); return [was, document.getElementById('prompt').textContent]; });
+  expect(shown[0]).toContain('"s" = a drawing');
+  expect(shown[1]).not.toMatch(/"s"|svg/);
+  expect(shown[1]).toContain('- tribunal');
+});
+
 /* Faults: a gateway run in Mumbai for a database in Stockholm, which put 4 to 10 seconds on every
    request; no words at all while Frankfurt is down; and words sent, and charged for, twice
    because an answer was lost on its way back. */

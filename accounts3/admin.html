@@ -474,6 +474,19 @@ on conflict do nothing;</div>
         </div>
       </div>
 
+      <!-- Its own row and not a setting inside Words: it changes what every reader gets, and at
+           rest it has to be seen to be on. The photographs from Wikimedia are not this. -->
+      <div class="rw" id="rw-draw">
+        <button class="rh" aria-expanded="false" aria-controls="rb-draw"><b>AI drawings</b><span class="sum" id="drawby"></span><span class="state off" id="drawstate">Off</span><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4"/></svg></button>
+        <div class="rb" id="rb-draw" hidden>
+          <div class="setting"><div class="l">Readers have it</div><div>
+            <div class="seg" id="drawtoggle" role="radiogroup" aria-label="AI drawings for readers"><button role="radio" data-on="0">Off</button><button role="radio" data-on="1">On</button></div>
+            <p class="note" id="drawnote"></p></div></div>
+          <div class="setting"><div class="l">Who does it</div><div>
+            <p class="note" style="margin-top:9px">The same model that writes the words.</p></div></div>
+        </div>
+      </div>
+
       <!-- Named for what readers get, not for reading aloud: with it off the cards are still
            read aloud, in the device's own voice. -->
       <div class="rw" id="rw-voice">
@@ -956,6 +969,12 @@ function paint(d){
                           : 'Off, and never tried — send one word, then turn it on.'),
   });
   $('texttest').disabled = tmiss.length > 0;
+  /* on unless turned off, as the gateway reads it: before drawings.sql there is no answer */
+  const draws = c.drawings !== false;
+  paintJob('draw', {on: draws, missing: false, note: draws
+    ? 'A new word that can be drawn comes with a drawing. Wikimedia pictures are separate, and stay on either way.'
+    : 'No new drawings are made for anyone. Drawings already in a booklet stay, and Wikimedia pictures carry on.'});
+  $('drawby').textContent = draws ? 'A drawing with most new words' : 'New words get a Wikimedia picture, or none';
 
   /* left blank on purpose when unset: newer models refuse a request that carries a
      temperature at all, so "no value" has to survive a round trip through this form */
@@ -1669,6 +1688,13 @@ function onSwitch(key, act){
     act(b.dataset.on === '1');
   });
 }
+onSwitch('draw', async want=>{
+  say('drawnote', want ? 'Turning it on…' : 'Turning it off…');
+  try{
+    await api('/admin/config', {method:'POST', body: JSON.stringify({config:{drawings: want}})});
+    await refresh();
+  }catch(e){ say('drawnote','Could not change that — '+e.message,'bad'); }
+});
 onSwitch('aloud', async want=>{
   if(want && aloudNeeds.length) return say('aloudnote', 'Still needed first: ' + aloudNeeds.join(', ') + '.', 'warn');
   say('aloudnote', want ? 'Turning it on…' : 'Turning it off…');
@@ -2490,7 +2516,7 @@ const FEATURES = [
   {id:'aloud', name:'Spoken tests', on:()=> STATE.config.aloud_enabled === true, miss:()=> aloudNeeds},
   {id:'video', name:'Video call', on:()=> (STATE.config.video_for || 'off') !== 'off', miss:()=> videoNeeds[wayNow()] || []},
 ];
-const ROW = {words:'rw-words', voice:'rw-voice', aloud:'rw-aloud', video:'videorow', provs:'rw-provs', readers:'rw-readers', errs:'rw-errs'};
+const ROW = {words:'rw-words', draw:'rw-draw', voice:'rw-voice', aloud:'rw-aloud', video:'videorow', provs:'rw-provs', readers:'rw-readers', errs:'rw-errs'};
 const rowOf = id => $(ROW[id]), isOpen = id => rowOf(id).querySelector('.rh').getAttribute('aria-expanded') === 'true';
 
 /* One open at a time, and the row pressed stays under the finger when one above it closes. */

@@ -384,6 +384,17 @@ waited for one another. A list is now spread evenly over the four: the same thre
 effort was tried as well, on ten words. It was about a third faster and its drawings were mixed,
 a crown slipped down over a face, so the effort was left alone.
 
+**Drawings can be turned off (25 December 2026).** *AI drawings* in the console, `app_config.drawings`
+from `drawings.sql`, on unless it is false. Off, the rules for the drawing are left out of the
+instructions (`withoutDrawings()` in `enrich/drawings.ts`, and the same in the booklet for Copy
+prompt), so 10,683 characters become 2,105. Throwing the drawing away on arrival would have saved
+nothing. **Measured** on three words, one request each, through Claude Code and not the gateway:
+Haiku took 15, 25 and 36 seconds with drawings, and 9, 6 and 8 without. **Cost:** a word that
+cannot be photographed then has no picture, for every reader. Every word is then without a
+drawing, so photographs are looked for more often, and that request was not in the times above.
+Instructions the owner has reworded may not have the marks the cut is made at; they are answered
+with a last line instead, which should save the writing but not the reading.
+
 **The gateway beside the database (25 December 2026).** Some of the wait was never the model's.
 `runs.ms` counts only the model, so nothing in the log showed it: `/me`, which asks no model
 anything, took 4 to 10 seconds. Supabase runs a function near the reader, here Mumbai, and each
@@ -833,11 +844,22 @@ each row. Each press is saved at once and repaints both cards; Done only closes.
 
 On the card the links sit under the example, as small names in their own field's ink, each
 going to its card — a search or filter hiding that card is cleared first, because a link that
-leads nowhere is worse than one that loses your place. They are **off by default**, as the
-reader asked, behind a **Linked words** switch in View beside the Arabic one, and only on an
-opened card. The switch is a class on the body, not on each card, so a card drawn later
+leads nowhere is worse than one that loses your place. They were off until asked
+for, as the reader first wanted, and are **on by default** since 25 December 2026 (below), with a
+**Linked words** switch in View beside the Arabic one, and only on an opened card. The switch is a class on the body, not on each card, so a card drawn later
 needs nothing done to it. The label (*Close in meaning*) shares the first line with the
 words; on a line of its own, as first built, it cost 18px for two words of label.
+
+**Which cards have links (25 December 2026).** The switch above is now on from the start, at the
+reader's word, and remembered under `vocab-links-show`: it forgot the answer on every reload, which
+did not matter while off was what everyone got. A closed card says that it has links, and how many,
+in a tag beside its kinds of word (`linkTag()`); pressing it opens the card at them. 59 of the
+reader's 257 cards have links, and before this the only way to know was to open each one. Mocked:
+a mark by the number, a mark in the number's place, the linked word named at the foot, a second
+card behind, a dot for each link in its field's ink, and this. The reader chose this one. **Cost:**
+it stands among the kinds of word and is not one, so it has no fill; and at 320px one card with two
+kinds of word (*consort*) grows a line. The View button names the switch only when it is off, since
+naming it always took a phone's head to two rows.
 
 **A shorter opened card (December 2026, the same month).** With the links and the Careful
 note an opened card passed 430px on a phone. Measured on *blunt* at 375 wide, the parts an

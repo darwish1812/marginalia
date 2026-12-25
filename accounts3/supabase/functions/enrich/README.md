@@ -17,6 +17,9 @@ migrations at the end — run the file again after pulling and any new ones appl
 Then `supabase/effort.sql`, before the function is deployed: each run's update writes its two
 token counts, and is refused whole if the columns are not there.
 
+Then `supabase/drawings.sql`, before the function is deployed: the console's *AI drawings* switch
+cannot be saved without its column. Until then drawings are on.
+
 It creates six tables, **four of which have no policies at all** — that is deliberate and is
 the security model, not an omission. Only the service role reaches them, and the service role
 exists only inside this function.

@@ -690,10 +690,25 @@
   .card .ex:has(> .say-ex){position:relative; padding-right:38px}
   .card.open .ar{display:block}
   /* Linked words, under the example: on the paper, in the card's own ink, because what a word
-     is near to is part of the entry. Hidden unless the Linked words switch is on — the reader
-     wanted them off by default — and, like the example above them, only on an opened card. On
-     a card with none, nothing at all, not an empty rule. */
-  .links{display:none}
+     is near to is part of the entry. Shown while the Linked words switch is on, as it is until it
+     is turned off, and, like the example above them, only on an opened card. On a card with
+     none, nothing at all, not an empty rule. */
+  .links{display:none; scroll-margin:120px}   /* clear of the bars at the head and foot of a phone */
+  /* That a card has links, said while it is closed (December 2026): most have none, and the
+     only way to know was to open each one. A tag, because it stands in the row of tags; with no
+     fill, so it is not read as one more kind of word. It stays when the card opens, so the row
+     does not shift under the press. Mocked as well: a mark in the number's place, the linked
+     word named at the foot, a second card behind, and a dot for each link. */
+  .lk-n{display:none}
+  body.links-on .lk-n{display:inline-flex; align-items:center; gap:4px; position:relative; cursor:pointer;
+                      background:none; border-color:rgba(34,36,63,.28)}
+  .lk-n svg{width:11px; height:11px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; margin-top:-1px}
+  .lk-n::after{content:""; position:absolute; inset:-12px -10px}
+  .lk-n:hover{color:#22243F; border-color:rgba(34,36,63,.5)}
+  .lk-n:focus-visible{outline:2px solid var(--c); outline-offset:2px}
+  .links.lit{animation:lk-lit 1.6s ease-out}
+  @keyframes lk-lit{0%,40%{background:rgba(201,146,47,.28)} 100%{background:transparent}}
+  @media(prefers-reduced-motion:reduce){ .links.lit{animation:none} }
   body.links-on .card.open .links:not(:empty){display:grid; gap:5px; margin:11px 0 0; padding-top:9px;
                                    border-top:1px solid rgba(34,36,63,.12)}
   .lk{margin:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px}
@@ -708,7 +723,7 @@
   .lk-w i{width:7px; height:7px; border-radius:50%; background:var(--c); display:block; flex:none}
   /* where a link has taken you: a ring that fades, so the eye finds the card it landed on */
   .card.flash{box-shadow:0 0 0 3px var(--ink-1), 0 10px 26px rgba(0,0,0,.28)}
-  @media print{ .links{display:none !important} }
+  @media print{ .links, .lk-n{display:none !important} }
 
   /* ---------- the book by link: word families ----------
      On the night and not on a sheet: each word is a slip of the paper its card is made of, with
@@ -2393,7 +2408,7 @@
           <div class="ph">How they read</div>
           <button class="prow" id="study" aria-pressed="false">Study mode<span class="sw"></span></button>
           <button class="prow" id="arabic" aria-pressed="false">Arabic gloss<span class="sw"></span></button>
-          <button class="prow" id="linksbtn" aria-pressed="false">Linked words<span class="sw"></span></button>
+          <button class="prow" id="linksbtn" aria-pressed="true">Linked words<span class="sw"></span></button>
         </div>
       </div>
       <div class="chips" id="inkchips"></div>
@@ -3467,7 +3482,7 @@ shown.forEach(f=>{
                .sort((a,b)=>a.w.localeCompare(b.w,'en',{sensitivity:'base'}));
   const sec = document.createElement('section');
   sec.className='sec'; sec.id='f'+f.id; sec.style.setProperty('--c',f.ink);
-  sec.innerHTML = `<div class="sec-head"><h2>${esc(f.name)}</h2><span class="count">${items.length} words</span></div>
+  sec.innerHTML = `<div class="sec-head"><h2>${esc(f.name)}</h2><span class="count">${items.length} ${items.length===1?'word':'words'}</span></div>
                    <p class="sec-note">${esc(f.note)}</p><div class="grid"></div>`;
   const grid = sec.querySelector('.grid');
 
@@ -3488,7 +3503,7 @@ shown.forEach(f=>{
     el.dataset.ex = plainEx;
     el.innerHTML = `
       <div class="top">
-        <div><h3 class="word">${esc(x.w)}</h3>${picOf(x.i)?'<span class="pic-says">With a picture.</span>':''}<div class="pos">${posTags(x.p)}</div></div>
+        <div><h3 class="word">${esc(x.w)}</h3>${picOf(x.i)?'<span class="pic-says">With a picture.</span>':''}<div class="pos">${posTags(x.p)}${linkTag(x)}</div></div>
         <div class="acts">
           <button class="say" data-say="word" aria-label="Hear ${esc(sayWord)}">${SPK}</button>
           <button class="mark" aria-pressed="false" aria-label="Mark ${esc(x.w)} as learned">✓</button>
@@ -3916,6 +3931,15 @@ document.querySelector('.seg').addEventListener('click',e=>{
 book.addEventListener('click',e=>{
   const go = e.target.closest('.lk-w');
   if(go){ e.stopPropagation(); linkGo(go.dataset.go); return; }
+  const tag = e.target.closest('.lk-n');
+  if(tag){
+    e.stopPropagation();
+    const card = tag.closest('.card'), links = card.querySelector('.links');
+    openCard(card, true);
+    links.classList.remove('lit'); void links.offsetWidth; links.classList.add('lit');   // again on a second press
+    links.scrollIntoView({block:'nearest'});
+    return;
+  }
   const s = e.target.closest('[data-say]');
   if(s){
     e.stopPropagation();
@@ -4254,14 +4278,20 @@ arBtn.addEventListener('click',()=>{
   arBtn.setAttribute('aria-pressed', String(!on));
   keepStill(topCard(), ()=>setArabicAll(!on));
 });
-/* Linked words: off until asked for, as the reader wanted, and like the Arabic one switch for
-   the whole book. A class on the body rather than on each card, so a card drawn later — after
-   an add, or a link made — needs nothing doing to it. */
-const lkBtn = document.getElementById('linksbtn');
+/* Linked words: one switch for the whole book, like the Arabic. A class on the body rather than
+   on each card, so a card drawn later — after an add, or a link made — needs nothing doing to
+   it. It was off until asked for, and forgot the answer on every reload; the reader now wants
+   it on, so turning it off has to be remembered or it would be asked for at every visit. */
+const lkBtn = document.getElementById('linksbtn'), LKEY = 'vocab-links-show';
+function showLinks(on){
+  lkBtn.setAttribute('aria-pressed', String(on));
+  document.body.classList.toggle('links-on', on);
+}
+try{ showLinks(localStorage.getItem(LKEY) !== '0'); }catch(e){ showLinks(true); }
 lkBtn.addEventListener('click',()=>{
-  const on = lkBtn.getAttribute('aria-pressed')==='true';
-  lkBtn.setAttribute('aria-pressed', String(!on));
-  keepStill(topCard(), ()=>document.body.classList.toggle('links-on', !on));
+  const on = lkBtn.getAttribute('aria-pressed')!=='true';
+  keepStill(topCard(), ()=>showLinks(on));
+  try{ localStorage.setItem(LKEY, on ? '1' : '0'); }catch(e){}
 });
 
 /* speech speed */
@@ -4404,7 +4434,7 @@ function slipRight(w){
    Two of the reader's words can be linked as close in meaning, or as sounding alike. Asked
    for because words that are near each other, often filed in different fields, were being
    learned apart; seeing them side by side anchors them. On the card the links sit under the
-   example, hidden until the "Linked words" switch is on, as the reader asked. The Sounds
+   example, while the "Linked words" switch is on, and a tag by the word says how many. The Sounds
    alike row in the picker deals the second kind as a choice between the two words.
 
    The links are made by hand, from a card's ⋯ menu. The mockup also had the model suggest
@@ -4455,12 +4485,24 @@ function linksHTML(x){
       `<button class="lk-w" data-go="${esc(y.w)}" style="--c:${esc(aloudInk(y))}"><i aria-hidden="true"></i>${esc(y.w)}</button>`).join('')}</p>` : '';
   }).join('');
 }
+/* How many words a card is linked to, in its row of tags; nothing where there are none. A word
+   linked both ways, close in meaning and in sound, is one word. */
+function linkTag(x){
+  const n = new Set(Object.keys(LINK_KINDS).flatMap(k => linksOf(x.w, k).map(y => y.w))).size;
+  if(!n) return '';
+  const says = n + (n === 1 ? ' linked word' : ' linked words');
+  return `<button class="tag lk-n" title="${says}" aria-label="${says}. Show ${n === 1 ? 'it' : 'them'}."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></svg>${n}</button>`;
+}
 /* A link is made from one card and shows on two, so both are repainted. */
 function paintLinks(...ws){
   ws.forEach(w => {
     const el = book.querySelector(`.card[data-w="${CSS.escape(w)}"] .links`);
     const x = W.find(y => y.w === w);
-    if(el && x) el.innerHTML = linksHTML(x);
+    if(!el || !x) return;
+    el.innerHTML = linksHTML(x);
+    const pos = el.closest('.card').querySelector('.pos'), was = pos.querySelector('.lk-n');
+    if(was) was.remove();
+    pos.insertAdjacentHTML('beforeend', linkTag(x));
   });
 }
 /* To a linked word's card, wherever it is filed. A search or a filter that hides it is
@@ -7470,7 +7512,7 @@ function fieldRow(f){
   const nt=document.createElement('div'); nt.className='fld-note'; nt.textContent=f.note||'';
   main.append(nm, nt);
   const ct=document.createElement('span');
-  ct.className='fld-ct'; ct.textContent=fieldCount(f.id)+' words';
+  ct.className='fld-ct'; { const n=fieldCount(f.id); ct.textContent = n + (n===1 ? ' word' : ' words'); }
   const edit=document.createElement('button');
   edit.className='btn'; edit.textContent='Edit'; edit.dataset.edit=String(f.id);
   edit.setAttribute('aria-label','Edit '+f.name);
@@ -7852,7 +7894,8 @@ function lensLabel(){
   if(byLink) extra.push('by link');
   if(document.body.classList.contains('study')) extra.push('study');
   if(arBtn.getAttribute('aria-pressed')==='true') extra.push('عربي');
-  if(lkBtn.getAttribute('aria-pressed')==='true') extra.push('linked');
+  /* said when off: on is how the book comes, and naming it always took a phone's head to two rows */
+  if(lkBtn.getAttribute('aria-pressed')!=='true') extra.push('no links');
   document.getElementById('lenslabel').textContent =
     'View · ' + name + (extra.length ? ' · ' + extra.join(' · ') : '');
 }
@@ -7867,17 +7910,20 @@ book.addEventListener('click',e=>{
   if(e.target.closest('button, a, .card-menu')) return;
   const card = e.target.closest('.card'); if(!card) return;
   if(document.body.classList.contains('study')) return;   // study mode has its own reveal
-  const wasOpen = card.classList.contains('open');
+  openCard(card, !card.classList.contains('open'));
+});
+/* One card open at a time, whichever way it was opened. */
+function openCard(card, on){
   keepStill(card, ()=>{
     book.querySelectorAll('.card.open').forEach(c=>{ if(c!==card) c.classList.remove('open'); });
-    card.classList.toggle('open', !wasOpen);
+    card.classList.toggle('open', on);
     /* a picture grown on one reading is a thumbnail again on the next */
     book.querySelectorAll('.card:not(.open) .pic.big').forEach(f=>{
       f.classList.remove('big'); const g=f.querySelector('.pic-grow');
       g.setAttribute('aria-expanded','false'); g.setAttribute('aria-label','Show the picture larger');
     });
   });
-});
+}
 
 /* ---------- the keys ----------
    / to search, and Escape above. The book is long and a mouse should never be the only
@@ -8153,6 +8199,7 @@ function gatewayShow(){
   setEnrichMode(GATEWAY.enabled ? 'auto' : 'manual');
   try{ localStorage.setItem(ENRICH_SEEN, GATEWAY.enabled ? 'auto' : 'manual'); }catch(e){}
   showQuota();
+  if(fresh.length) buildPrompt();          // written before the answer came, it asked for drawings that may be off
   const row = document.getElementById('automerge-row');
   /* a toggle for something that cannot happen is worse than no toggle */
   if(row) row.hidden = !GATEWAY.enabled;
@@ -8414,10 +8461,21 @@ let TEMPLATE = '', PROPOSE = '';
    what it says. The gateway substitutes the same three tokens the same way. */
 function promptText(){
   const t = FIELDS.length ? (TEMPLATE || DEFAULT_TEMPLATE) : (PROPOSE || DEFAULT_PROPOSE);
-  return t
+  return (GATEWAY && GATEWAY.drawings === false ? withoutDrawings(t) : t)
     .replaceAll('{{WORDS}}',  fresh.map(x=>'- '+x).join('\n'))
     .replaceAll('{{FIELDS}}', FIELDS.map(f=>`${f.id} = ${f.name}: ${f.note}`).join('\n'))
     .replaceAll('{{COUNT}}',  String(fresh.length));
+}
+
+/* The instructions with the drawing left out, when drawings are off in the console: the rules
+   for "s" and "q", and both in the Schema line. Left out rather than thrown away on arrival,
+   because drawing is most of what the model reads and most of what it writes. Instructions the
+   owner has reworded may not have those marks, so whatever still asks is answered by a last
+   line. The gateway has the same function (enrich/drawings.ts); a test holds the two together. */
+function withoutDrawings(t){
+  const from = t.search(/^\d+\. "s" = /m), to = from < 0 ? -1 : t.indexOf('\n\nSchema:', from);
+  const cut = to < 0 ? t : (t.slice(0, from).trimEnd() + t.slice(to)).replace(', "s":…, "q":…', '');
+  return /"[sq]"/.test(cut) ? cut + '\n\nNo drawings this time, whatever is said above: leave "s" and "q" out of every object.' : cut;
 }
 
 function buildPrompt(){
