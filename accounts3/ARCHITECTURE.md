@@ -354,7 +354,28 @@ beside a lamp post. It also drew *grub* and *sustenance*, which are food and wer
 for a photograph. Twenty words took 117 seconds. All of this is one run of each, judged by eye.
 Sonnet is the answer if the weak ones come to matter, and it is a setting, not a change here.
 
-The same rewrite had Haiku putting English beside the Arabic, so rule 7 now says the clarifier is
+**Ready-made figures, and lists sent in groups (25 December 2026).** The reader wanted better
+drawings from Haiku without a dearer model. Five rules were tried on it: finished parts to copy,
+a plan written before the drawing, more examples, the parts mended, and the old rule with only
+the figures added. The reader chose the mended parts. The rule now carries three figures
+(standing, leaning, kneeling), an arm, a hand, a head and a few signs, to be copied rather than
+worked out, because working out a body is what Haiku cannot do. *Eavesdrop*, *quarrel* and
+*vandal* now show someone doing something.
+
+What it costs. Objects are no better, and some are worse: on eleven words no rule had been
+adjusted for, about three were better, two worse (*isolate* lost its prisoner, *tyranny* its
+chain) and six the same, one run each, judged by eye. *Downtrodden* came back as a boot and
+nobody under it. A word is about a sixth dearer, and slower: eleven words took 91 and 113
+seconds, and a third run was cut off by the gateway after 119.
+
+That last is why the booklet now sends a list in groups of five, four at a time. Lists of twenty
+are ordinary, and in one request they would have been lost. One group failing keeps the others,
+and its words stay in the box. The gateway's own division, one part after another inside a
+request, is left for a blank booklet, which must go whole so that its fields are proposed once;
+past `batch_size` it still joins its parts in a form the booklet cannot read. **Cost:** the
+instructions are sent once for each group, and a list counts as several runs in the log.
+
+The softer rule before this one had Haiku putting English beside the Arabic, so rule 7 now says the clarifier is
 in Arabic too. No later run showed it again; whether the longer rule was the cause is not known.
 
 Refresh on *pontiff* offered six playgrounds named after a Mr Pontiff. A word with a drawing is

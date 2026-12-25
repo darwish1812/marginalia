@@ -18,7 +18,17 @@ async function add(page, { size = PHONE, words = WORDS, auto = false } = {}) {
   await page.locator('.card').first().waitFor();
   await page.evaluate(auto => {
     window.__sent = [];
-    testEnrich = items => new Promise((ok, no) => { window.__sent.push(items); window.__ok = ok; window.__no = no; });
+    /* A long list goes in groups, each asked for by itself. __ok answers every group waiting,
+       each with its own words out of the reply; __one answers or fails the k-th group sent. */
+    let waiting = [];
+    const all = f => { const w = waiting; waiting = []; w.forEach(f); };
+    testEnrich = items => new Promise((ok, no) => { window.__sent.push(items); waiting.push({ items, ok, no }); (window.__all ||= []).push({ items, ok, no }); });
+    window.__ok = body => all((g, k, w) => {
+      let cards; try { cards = JSON.parse(body.text); } catch (e) {}
+      if (w.length === 1 || !Array.isArray(cards)) return g.ok(body);
+      g.ok({ text: JSON.stringify(cards.filter(c => g.items.includes(c.w))) });
+    });
+    window.__no = e => all(g => g.no(e));
     GATEWAY = { enabled: true, auto_merge: auto, quota_used: 0, quota_limit: 500, resets: '1 January' };
     gatewayShow(); go('add');
   }, auto);
@@ -47,14 +57,15 @@ test('a list is sent once', async ({ page }) => {
   await page.locator('#raw').pressSequentially(' x');
   await expect(page.locator('#enrich'), 'back after a key').toBeHidden();
   await page.evaluate(() => document.getElementById('enrich').click());
-  expect(await sent(page)).toEqual([WORDS]);
+  const once = [WORDS.slice(0, 5), WORDS.slice(5)];
+  expect(await sent(page)).toEqual(once);
   await page.locator('#raw').fill('parapet');
   await answer(page);
   await expect(page.locator('#keep')).toHaveText('Keep these 6 words');
   await expect(page.locator('#enrich'), 'offered over a list still to be read').toBeHidden();
   await page.evaluate(() => { gatewayShow(); document.getElementById('enrich').click(); });
   await expect(page.locator('#enrich')).toBeHidden();
-  expect((await sent(page)).length).toBe(1);
+  expect(await sent(page)).toEqual(once);
   expect(await page.evaluate(() => GATEWAY.quota_used), 'charged for what was typed, not what was sent').toBe(6);
 });
 
@@ -72,7 +83,7 @@ for (const size of [{ width: 667, height: 375 }, PHONE, { width: 768, height: 10
     });
     const wait = page.locator('.wt');
     await expect(wait).toContainText('Writing your 6 words');
-    await expect(wait).toContainText('This usually takes about 20 seconds');
+    await expect(wait).toContainText('This usually takes about 50 seconds');
     const clear = async l => {
       await expect(l).toBeInViewport({ ratio: 1 });
       await expect.poll(() => l.evaluate(n => { const r = n.getBoundingClientRect(), t = document.elementFromPoint(r.left + 4, r.bottom - 4); return n === t || n.contains(t); }), { message: 'behind something' }).toBe(true);
@@ -96,10 +107,10 @@ test('a wait that runs over says so', async ({ page }) => {
   await add(page, { words: ['dossier'] });
   await press(page);
   await expect(page.locator('.wt')).toContainText('Writing your word');
-  await expect(page.locator('.wt')).toContainText('about 10 seconds');
-  await page.clock.fastForward(15000);
+  await expect(page.locator('.wt')).toContainText('about 15 seconds');
+  await page.clock.fastForward(22000);
   await expect(page.locator('.wt')).toContainText('Taking longer than usual');
-  expect(await page.evaluate(() => [1, 3, 5, 15, 40].map(usualWait))).toEqual([10, 15, 20, 45, 115]);
+  expect(await page.evaluate(() => [1, 3, 5, 15, 40].map(usualWait))).toEqual([15, 30, 50, 50, 100]);
 });
 
 /* Faults: a wait that goes on after the answer has failed; the reason said off the screen; and a
@@ -120,8 +131,67 @@ test('what goes wrong ends the wait and is said in sight', async ({ page }) => {
   await page.evaluate(() => window.__ok({ text: 'I am sorry, I cannot.' }));
   await expect(msg).toContainText('The reply is in the box in Step 3.');
   await expect(msg).toBeInViewport({ ratio: 1 });
-  await expect(page.locator('#incoming')).toHaveValue('I am sorry, I cannot.');
+  await expect(page.locator('#incoming')).toHaveValue('I am sorry, I cannot.\nI am sorry, I cannot.');       // both groups' replies, neither lost
   await expect(page.locator('#s2b')).toBeHidden();
+});
+
+/* Fault: a request of eleven words cut off by the gateway after 119 seconds, and all eleven lost.
+   Also: a crowd of requests at once, which a provider's rate limit refuses; and words out of the
+   order they were typed in, because a later group answered first. */
+const MANY = Array.from({ length: 23 }, (_, k) => 'zword' + String.fromCharCode(97 + k));
+const one = (page, k, soft) => page.evaluate(([k, soft, make]) => {
+  const g = window.__all[k];
+  if (soft) return g.no(Object.assign(new Error('x'), { soft }));
+  g.ok({ text: JSON.stringify(g.items.map(w => ({ ...make, w, d: 'The meaning of ' + w + ', said shortly.' }))) });
+}, [k, soft, card('x')]);
+test('a long list goes in groups of five, four at a time, and comes back in order', async ({ page }) => {
+  await add(page, { words: MANY });
+  await press(page);
+  await expect.poll(async () => (await sent(page)).length).toBe(4);
+  expect((await sent(page)).map(g => g.length)).toEqual([5, 5, 5, 5]);
+  await one(page, 3);
+  await expect.poll(async () => (await sent(page)).length, 'the last group never went').toBe(5);
+  expect((await sent(page)).flat()).toEqual(MANY);
+  await expect(page.locator('#keep'), 'offered before all of it came').toBeHidden();
+  for (const k of [4, 2, 0, 1]) await one(page, k);
+  await expect(page.locator('#keep')).toHaveText('Keep these 23 words');
+  expect(await page.evaluate(() => PENDING.arr.map(x => x.w))).toEqual(MANY);
+});
+
+/* Faults: words already paid for thrown away because another group failed; the ones that did not
+   come back not named, gone from the box, or charged for. */
+for (const auto of [false, true])
+  test(`what came back is kept when one group fails${auto ? ', when words go in by themselves' : ''}`, async ({ page }) => {
+    const words = MANY.slice(0, 7), lost = words.slice(5);
+    await add(page, { words, auto });
+    await press(page);
+    await one(page, 0); await one(page, 1, 'The model is busy.');
+    const said = `2 words did not come back: ${lost.join(', ')}. Still in your list, to ask for again.`;
+    if (!auto) {
+      await expect(page.locator('#keep')).toHaveText('Keep these 5 words');
+      await expect(page.locator('#previewmsg')).toHaveText(said);
+      await page.locator('#keep').click();
+    } else await expect(page.locator('#mergemsg')).toContainText(said);
+    await expect(page.locator('#mergemsg')).toContainText('Merged 5 words.');
+    await expect(page.locator('#raw')).toHaveValue(lost.join('\n'));
+    await expect(page.locator('#enrich')).toHaveText('Enrich 2 words');
+    expect(await page.evaluate(() => GATEWAY.quota_used)).toBe(5);
+  });
+
+/* Faults: half a list spent before the gateway refuses the rest; and a blank booklet given a
+   different set of fields by each group. */
+test('a list that must go whole goes whole', async ({ page }) => {
+  await add(page, { words: MANY });
+  const sizes = set => page.evaluate(([set, words]) => {
+    const G = GATEWAY, F = FIELDS;
+    GATEWAY = { ...G, ...set }; if (set.blank) FIELDS = [];
+    const r = wordGroups(words).map(g => g.length); GATEWAY = G; FIELDS = F; return r;
+  }, [set, MANY]);
+  expect(await sizes({}), 'in groups to begin with').toEqual([5, 5, 5, 5, 3]);
+  expect(await sizes({ quota_used: 478 }), 'past the allowance').toEqual([23]);
+  expect(await sizes({ quota_used: 477 }), 'just inside it').toEqual([5, 5, 5, 5, 3]);
+  expect(await sizes({ max_per_run: 20 }), 'more than one press may ask').toEqual([23]);
+  expect(await sizes({ blank: true }), 'a blank booklet').toEqual([23]);
 });
 
 /* Faults: the next list, typed while waiting, with no button under it once the first was kept; or
@@ -138,7 +208,7 @@ for (const auto of [false, true])
     await expect(page.locator('#raw')).toHaveValue('parapet\nsextant');
     await expect(page.locator('#enrich')).toHaveText('Enrich 2 words');
     await press(page);
-    expect((await sent(page))[1]).toEqual(['parapet', 'sextant']);
+    expect((await sent(page)).at(-1)).toEqual(['parapet', 'sextant']);
   });
 test('a box nobody touched offers nothing again', async ({ page }) => {
   await add(page);

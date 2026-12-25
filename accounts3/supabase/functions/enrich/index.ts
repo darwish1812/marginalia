@@ -362,6 +362,8 @@ Deno.serve(async (req) => {
       auto_merge: !!prof.data?.auto_merge,
       quota_used: u.used,
       quota_limit: u.limit,
+      // The booklet sends a long list in small groups, so it has to know the most one press may ask.
+      max_per_run: cfg.max_per_run,
       resets: u.resets,
     });
   }

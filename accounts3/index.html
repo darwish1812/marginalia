@@ -8314,19 +8314,38 @@ Rules:
 7. "a" = Modern Standard Arabic for that specific sense, with diacritics on the head word. Keep it short; add " — " and a brief clarifier only where the bare gloss is ambiguous, and write that clarifier in Arabic too: no English and no Latin letters anywhere in "a".
 8. "n" = a short warning only where one is earned: archaic or offensive register, a stress or spelling trap, a false friend, or a near-synonym worth distinguishing. Otherwise null — most words get null.
 9. Plain text in "w", "d", "e", "a" and "n". No angle brackets, no ampersands, no HTML entities there: write "and", not "&".
-10. "s" = a drawing. Every word gets one except these two kinds, which get null. First, a physical thing — an object, a tool, a place, a part of the body, a creature, a plant, a food, a garment, a mark on the skin: a photograph is found for it separately. Second, a word that brings no object, person or deed to mind at all, such as nuance or magnanimity. For every other word, draw: a simple clear drawing is better than none, and you need not be sure it is the best one. This holds for each word in a long list as much as for a word sent alone. A drawing that arrives malformed is discarded on the way in and costs the word nothing.
+10. "s" = a drawing. Every word gets one except these two kinds, which get null. First, a physical thing — an object, a tool, a place, a part of the body, a creature, a plant, a food, a garment, a mark on the skin: a photograph is found for it separately. Second, a word that brings no object, person or deed to mind at all, such as nuance or magnanimity. A verb or a describing word is never one of these two, even when it is about a plant, a place or a food. For every other word, draw: a simple clear drawing is better than none, and you need not be sure it is the best one. This holds for each word in a long list as much as for a word sent alone. A drawing that arrives malformed is discarded on the way in and costs the word nothing.
     Choose what to draw from the meaning, by taking the first of these that fits:
     - a familiar object or emblem that stands for the word: an hourglass for urgency, a laurel wreath for victory, an empty bowl for famine, a telescope beside a star for astrology;
     - for work, its tool and the thing being made: a hammer on an anvil for blacksmith, not a man who might be anybody;
-    - for an action or a situation, one or two people and the one object that shows what is happening: a man bent under a sack for burdened;
+    - for something that happens to a thing, that thing caught as it happens: a candle with a curl of smoke for extinguish;
+    - for what people do or feel, and only then, one or two people in a telling pose, with the one object that shows what is happening: a man bent under a sack for burdened. If the deed changes something, draw it already changed, large and in red: the break, the mark, the gap, the thing taken;
     - for a describing word, the everyday thing most often called by it: a cracked vase for fragile, a crown for regal.
     A plain person standing alone tells nothing: always add the object. At most three people, except for a word that names a group (a cohort, a throng, a retinue): then five to eight matching figures, plain heads and shoulders with no faces, overlapping in two rows, all between x=80 and x=520, with the one thing that tells this group from another, such as a lord at the head of a retinue.
-    Then the style: filled, solid shapes with dark outlines, not bare lines, known by their silhouette even at the size of a thumbnail. Build it from three to eight large simple shapes: circles, rectangles, triangles and gentle curves. Put each part where it touches the next, so a head sits on its shoulders and a hand holds its tool.
-    Write a flat SVG and put every attribute value in single quotes — viewBox='0 0 600 400', stroke='#33365B', fill='#8b0000' — since it travels inside a JSON string, where double quotes would each need escaping. Finish with a closing </svg>. These three, for urgency, blacksmith and burdened, show the style to match, not shapes to reuse; work out each word's own picture from its meaning:
+    Then the style: filled, solid shapes with dark outlines, not bare lines, known by their silhouette even at the size of a thumbnail. Build it from three to eight large simple shapes (a figure counts as one), each touching the next. Fills come only from #DCD3BE cream, #C4485C red, #A5713F brown, #3F9A85 green and #B9BCC9 grey; the outline is #33365B.
+    Below is a kit of finished parts. Whenever your picture has a person, a hand, a head, a heart, a cloud or a sign of action in it, copy the part exactly instead of working out your own shapes, and spend your care on where it goes; only the rows of a group keep their plain heads and shoulders. The kit does not decide what to draw: when the best picture is an object that is not here, draw that object yourself, in the same style, and use no part at all.
+    Place a part by wrapping it: <g transform='translate(x,y)'>part</g>. Add scale(s) after translate to resize it, with s from 0.7 to 1.3, as it thickens or thins the outline too; scale(-1,1) turns it to face left. You may change a part's fill.
+    Figures: x,y is the ground between the feet, so use y=360. They face right, where the eye looks, stand 300 high and need 90 clear on each side. Copy a figure whole: never mix the legs of one with the body of another, and to face left turn all of it with scale(-1,1). Turn each figure towards what it is looking at or doing.
+    standing: <path d='M-20 -110 V-14 M20 -110 V-14' fill='none' stroke-width='30'/><path d='M-42 -212 Q0 -236 42 -212 L50 -98 H-50 Z' fill='#3F9A85'/><circle cx='0' cy='-262' r='40' fill='#DCD3BE'/><circle cx='16' cy='-266' r='5' fill='#33365B'/>
+    leaning, to walk, run, push or carry: <path d='M-34 -104 L-84 -14 M-20 -104 L26 -66 L16 -14' fill='none' stroke-width='30'/><path d='M-62 -98 L-10 -208 Q34 -218 58 -178 L10 -90 Z' fill='#3F9A85'/><circle cx='62' cy='-226' r='40' fill='#DCD3BE'/><circle cx='78' cy='-228' r='5' fill='#33365B'/>
+    kneeling: <path d='M-24 -84 L34 -16 H-70' fill='none' stroke-width='30'/><path d='M-62 -80 L-34 -186 Q4 -208 40 -180 L26 -72 Z' fill='#3F9A85'/><circle cx='30' cy='-222' r='40' fill='#DCD3BE'/><circle cx='46' cy='-224' r='5' fill='#33365B'/>
+    arm, for any figure, written inside the figure's own <g> after its head: <path d='M24 -172 L72 -142 L124 -174' fill='none' stroke-width='26'/><circle cx='130' cy='-178' r='17' fill='#DCD3BE'/>
+    Move the arm's last point, and the circle with it, to the thing or person it acts on; both are counted from the figure's x,y. Give an arm only to someone who touches, holds, gives or points; someone who only watches, waits or suffers has none.
+    Things and signs: x,y is the middle.
+    open hand, 310 wide, whatever it holds rests on it at 50 above y: <path d='M-150 -14 L-96 -50 Q-60 -72 -20 -50 H40 Q62 -34 40 -16 H70 L132 -58 Q160 -66 160 -40 L84 34 Q70 46 40 46 H-60 L-96 70 H-150 Z' fill='#DCD3BE'/>
+    head in profile, 290 high, for thought and character, with one small thing inside it to say which: <path d='M-70 150 V84 Q-124 40 -112 -40 Q-96 -140 10 -140 Q104 -134 106 -40 L134 16 L104 28 V66 Q100 90 46 84 V150 Z' fill='#DCD3BE'/>
+    heart, 150 wide: <path d='M0 70 Q-90 6 -76 -40 Q-50 -86 0 -38 Q50 -86 76 -40 Q90 6 0 70 Z' fill='#C4485C'/>
+    cloud, 270 wide: <path d='M-100 46 Q-150 40 -136 -6 Q-120 -40 -84 -30 Q-64 -84 -6 -74 Q36 -70 48 -36 Q104 -52 122 -6 Q134 42 92 46 Z' fill='#B9BCC9'/>
+    arrow, 180 wide, add rotate(degrees) to turn it: <path d='M-90 -18 H14 V-52 L90 0 L14 52 V18 H-90 Z' fill='#C4485C'/>
+    burst, 140 high, for a blow, a shock or an idea: <path d='M0 -70 L16 -26 L62 -36 L34 0 L62 36 L16 26 L0 70 L-16 26 L-62 36 L-34 0 L-62 -36 L-16 -26 Z' fill='#C4485C'/>
+    rays, around the top of something up to 200 wide: <path d='M-110 0 H-150 M-78 -78 L-106 -106 M0 -110 V-150 M78 -78 L106 -106 M110 0 H150' fill='none'/>
+    speed lines, x,y is just behind the thing that moves right: <path d='M0 -50 H-80 M-20 0 H-120 M0 50 H-80' fill='none'/>
+    anything long and thin, such as a rope, a road, a river or a ribbon: the same path twice, first with stroke-width='36', then on top with stroke='#C4485C' stroke-width='14', both fill='none'.
+    Parts and shapes that belong together must touch or overlap: draw what is behind first, what is in front last. Two people face each other and differ in pose or colour.
+    Write a flat SVG and put every attribute value in single quotes, since it travels inside a JSON string, where double quotes would each need escaping. Finish with a closing </svg>. Two examples: urgency, an object drawn without the kit, and plead, two figures from it:
     <svg viewBox='0 0 600 400'><g stroke='#33365B' stroke-width='12' stroke-linejoin='round' stroke-linecap='round'><path d='M210 72 H390 L312 200 L390 328 H210 L288 200 Z' fill='#DCD3BE'/><path d='M246 130 H354 L300 200 Z M300 262 L366 328 H234 Z' fill='#C4485C' stroke='none'/><path d='M180 40 H420 V74 H180 Z M180 326 H420 V360 H180 Z' fill='#A5713F'/></g></svg>
-    <svg viewBox='0 0 600 400'><g stroke='#33365B' stroke-width='12' stroke-linejoin='round' stroke-linecap='round'><path d='M110 210 H470 V262 H390 L360 318 H430 V368 H190 V318 H260 L236 272 Q150 266 110 210 Z' fill='#B9BCC9'/><path d='M330 178 L470 74' fill='none' stroke-width='26'/><path d='M262 128 L330 78 L388 156 L320 206 Z' fill='#A5713F'/><path d='M214 172 L176 146 M232 138 L212 98' fill='none' stroke='#C4485C'/></g></svg>
-    <svg viewBox='0 0 600 400'><g stroke='#33365B' stroke-width='12' stroke-linejoin='round' stroke-linecap='round'><path d='M280 270 L250 322 L262 376 M296 270 L346 314 L330 376' fill='none' stroke-width='30'/><path d='M252 282 L284 184 L372 176 L330 290 Z' fill='#3F9A85'/><circle cx='412' cy='196' r='38' fill='#DCD3BE'/><path d='M130 176 Q90 60 220 34 Q370 16 384 110 Q380 190 270 204 Q160 214 130 176 Z' fill='#A5713F'/><path d='M350 214 L372 262 L336 150' fill='none' stroke-width='20'/></g></svg>
-    The subject fills most of the frame and touches no edge. No background rectangle — the card supplies the paper. Three colours at most besides the outline, thick strokes, no text, no <style> blocks, presentation attributes only, under 1800 characters.
+    <svg viewBox='0 0 600 400'><g stroke='#33365B' stroke-width='12' stroke-linejoin='round' stroke-linecap='round'><g transform='translate(190,360)'><path d='M-24 -84 L34 -16 H-70' fill='none' stroke-width='30'/><path d='M-62 -80 L-34 -186 Q4 -208 40 -180 L26 -72 Z' fill='#3F9A85'/><circle cx='30' cy='-222' r='40' fill='#DCD3BE'/><circle cx='46' cy='-224' r='5' fill='#33365B'/><path d='M24 -172 L78 -140 L124 -190' fill='none' stroke-width='26'/><circle cx='128' cy='-196' r='17' fill='#DCD3BE'/></g><g transform='translate(430,360) scale(-1,1)'><path d='M-20 -110 V-14 M20 -110 V-14' fill='none' stroke-width='30'/><path d='M-42 -212 Q0 -236 42 -212 L50 -98 H-50 Z' fill='#C4485C'/><circle cx='0' cy='-262' r='40' fill='#DCD3BE'/><circle cx='16' cy='-266' r='5' fill='#33365B'/></g></g></svg>
+    The whole drawing is at least 300 high or 440 wide, and touches no edge. No background rectangle — the card supplies the paper. Three colours at most besides the outline, thick strokes, no text, no <style> blocks, presentation attributes only, under 1800 characters.
 11. "q" = only beside a drawing: the 1 to 4 plain words you would type into Wikimedia Commons to find a photograph, painting or engraving of the same thing in the same sense, should the reader want one instead. Not the bare word where it is rare, or is also a surname, a place or a species: "pope portrait" for pontiff, "roman lictor" for lictor. For a group, name a real example of one in the same sense: "graduating class" for cohort. Where "s" is null, "q" is null.
 
 Schema: {"w":…, "x":…, "f":…, "p":…, "d":…, "e":…, "a":…, "n":…, "s":…, "q":…}
@@ -9104,12 +9123,18 @@ document.getElementById('keep').addEventListener('click', async ()=>{
   /* The summary goes, because that batch is spent. The box does not: a reader waiting for
      a preview very often types the next list while they wait, and emptying it would throw
      away work they did with their own hands to tidy up after work they did not. */
-  listSpent(P.box);
+  listSpent(P.box, P.left);
 });
 /* The batch is spent. A next list typed while this one was written or read is offered: it sat in
    the box with no button under it until another key was pressed. */
-function listSpent(box){
+function listSpent(box, left){
   document.getElementById('report').textContent = '';
+  /* words that never came back stay to be asked for again, ahead of any next list */
+  if(left && left.length){
+    const raw = document.getElementById('raw');
+    raw.value = left.join('\n') + (raw.value===box ? '' : '\n' + raw.value);
+    return examineList();
+  }
   if(box!=null && document.getElementById('raw').value!==box) return examineList();
   fresh = []; setReady(false);
 }
@@ -9149,13 +9174,58 @@ async function fileWaiting(H){
    Sends the word list and the field list as data. Never the assembled prompt: the function
    builds that from a template it holds itself, because a shared key that forwards whatever
    text a browser sends is an open proxy. */
-let testEnrich = null;        // a test lends the gateway's reply here
+let testEnrich = null;        // a test lends the gateway's reply here, once for each group
+/* In groups, side by side (December 2026). A drawing made from the ready-made figures takes about
+   nine seconds a word, and a request of eleven words was cut off by the gateway after 119, so a
+   whole list in one request would lose the longer lists. Five words take about 50 seconds. No
+   more than four at once, because a crowd of requests is what a provider's rate limit refuses.
+   One request still: a blank booklet, whose fields have to be proposed for the whole list
+   together, and a list too long for the allowance or for one press, so that the gateway refuses
+   it whole rather than after half of it has been spent. */
+function wordGroups(items){
+  const G = GATEWAY || {}, whole = !FIELDS.length || items.length > (G.max_per_run || 60)
+    || (G.quota_limit != null && (G.quota_used||0) + items.length > G.quota_limit);
+  const out = [];
+  for(let k=0; k<items.length; k += whole ? items.length : 5) out.push(items.slice(k, whole ? items.length : k+5));
+  return out;
+}
 async function askWords(items){
-  if(testEnrich) return {body: await testEnrich(items)};
-  const {data:{session}} = await sb.auth.getSession();
-  if(!session) throw Object.assign(new Error('signed out'), {soft:'You are signed out.'});
-  const direct = await localTarget();
-  if(direct) return {direct, body: await askLocal(direct, promptText())};
+  let ask = testEnrich;
+  if(!ask){
+    const {data:{session}} = await sb.auth.getSession();
+    if(!session) throw Object.assign(new Error('signed out'), {soft:'You are signed out.'});
+    const direct = await localTarget();
+    if(direct) return {direct, missed:[], body: await askLocal(direct, promptText())};
+    ask = words=> askGateway(session, words);
+  }
+  const groups = wordGroups(items);
+  if(groups.length===1) return {body: await ask(items), missed:[]};
+  const came = [], odd = []; let next = 0, first = null;
+  const one = async ()=>{
+    while(next < groups.length){
+      const k = next++;
+      try{
+        const b = await ask(groups[k]);
+        let arr; try{ arr = JSON.parse(String(b.text).trim().replace(/^```(json)?|```$/g,'').trim()); }catch(e){}
+        if(!Array.isArray(arr)){ odd.push(b.text); throw new Error('unreadable'); }
+        came[k] = arr;
+      }catch(e){ first = first || e; }
+    }
+  };
+  await Promise.all([one(), one(), one(), one()]);
+  /* What came back is kept: one group failing must not throw away words already paid for. */
+  const missed = groups.filter((g, k)=>!came[k]).flat();
+  if(missed.length===items.length){
+    /* Nothing readable at all: the replies themselves, to be read and mended by hand. */
+    if(odd.length) return {body:{text: odd.join('\n')}, missed:[]};
+    throw first;
+  }
+  return {body:{text: JSON.stringify(came.filter(Boolean).flat())}, missed};
+}
+function missedMsg(missed){
+  return missed.length ? `${missed.length===1 ? 'One word' : missed.length + ' words'} did not come back: ${missed.join(', ')}. Still in your list, to ask for again.` : '';
+}
+async function askGateway(session, items){
   const r = await fetch(FN + '/run', {
     method:'POST',
     headers:{Authorization:'Bearer '+session.access_token, 'Content-Type':'application/json'},
@@ -9166,13 +9236,13 @@ async function askWords(items){
      place. None of them requires visiting settings to recover from. */
   if(!r.ok) throw Object.assign(new Error((body && (body.message||body.error)) || ('HTTP '+r.status)),
                                 {soft:(body && body.message) || 'That did not go through.'});
-  return {body};
+  return body;
 }
 
-/* How long it usually takes, from the live log of December 2026: one word 5 to 12 seconds, three
-   about 14, five 20 to 32, fifteen 44 to 47. Said because a wait with no length is taken for a
-   fault. */
-function usualWait(n){ return Math.max(10, Math.round((5 + 2.7 * n) / 5) * 5); }
+/* How long it usually takes: five words took 46 seconds and six 57 in December 2026, with the
+   ready-made figures. Four groups of five are written at once, so twenty words take as long as
+   five. Said because a wait with no length is taken for a fault. */
+function usualWait(n){ return Math.round((5 + 9 * Math.min(n, 5)) * Math.ceil(n / 20) / 5) * 5; }
 function showWaiting(items){
   const el = (tag, cls, ...kids)=>{ const e = document.createElement(tag); if(cls) e.className = cls; e.append(...kids); return e; };
   const secs = usualWait(items.length), n = items.length;
@@ -9206,7 +9276,7 @@ document.getElementById('enrich').addEventListener('click', async ()=>{
   /* Said once the waiting is off the screen, so that it is said where it will stay. */
   let after = null;
   try{
-    const {body, direct} = await askWords(items);
+    const {body, direct, missed} = await askWords(items);
     if(!body || typeof body.text !== 'string')
       throw Object.assign(new Error('no text'), {soft:'The reply came back empty.'});
     const p = await parseReply(body.text);
@@ -9224,7 +9294,7 @@ document.getElementById('enrich').addEventListener('click', async ()=>{
     /* What was spent was spent whether or not the words are kept. A direct call spent
        nothing — it never reached the gateway, so there is no run to bill and nothing to
        count. */
-    if(!direct){ GATEWAY.quota_used += items.length; showQuota(); }
+    if(!direct){ GATEWAY.quota_used += items.length - missed.length; showQuota(); }
 
     if(GATEWAY.auto_merge){
       let res;
@@ -9233,15 +9303,16 @@ document.getElementById('enrich').addEventListener('click', async ()=>{
       if(!res.ok){ after = ()=> tell('bad', 'No words merged — '+res.errors.slice(0,3).join('; ')); return; }
       after = ()=>{
         const same = raw.value===box;              // if not, it is the next list, typed meanwhile
-        listSpent(box);
-        if(same) raw.value = '';
-        tell('good', (p.madeFields?`${p.madeFields} field${p.madeFields===1?'':'s'} made. `:'') + mergeMsg(res));
+        listSpent(box, missed);
+        if(same && !missed.length) raw.value = '';
+        tell(missed.length ? 'warn' : 'good', (p.madeFields?`${p.madeFields} field${p.madeFields===1?'':'s'} made. `:'') + mergeMsg(res) + (missed.length ? ' ' + missedMsg(missed) : ''));
       };
     }else{
       /* The default, and the reason the preview exists: it is your booklet and these are
          your words, so look at them as words before they go in. */
       showPreview(p.arr, p.madeFields);
-      PENDING.box = box;
+      PENDING.box = box; PENDING.left = missed;
+      if(missed.length){ const pm = document.getElementById('previewmsg'); pm.className = 'note warn'; pm.textContent = missedMsg(missed); }
       if(direct){ msg.className='note'; msg.textContent='Answered by the model on this machine — no quota used.'; }
     }
   }catch(e){
