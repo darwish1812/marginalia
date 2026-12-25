@@ -8903,7 +8903,8 @@ async function lookAhead(P){
     let got = null;
     try{ got = await askPictures(part.map(askFor)); }catch(e){}
     if(P.saving) await P.saving;                              // kept or not? not known until it is saved
-    part.forEach(x=>{ const n=norm(x.w); P.looking.delete(n); (got ? P.asked : P.missed).add(n); });
+    const late = new Set((got||[]).filter(g=>g && g.missed).map(g=>norm(String(g.w||''))));
+    part.forEach(x=>{ const n=norm(x.w); P.looking.delete(n); (got && !late.has(n) ? P.asked : P.missed).add(n); });
     if(P.kept){ if(got) await landPhotos(got.filter(g=>g && !P.bare.has(norm(String(g.w||''))))); continue; }
     (got||[]).forEach(g=>{
       if(g && g.q) P.phrase.set(norm(String(g.w||'')), String(g.q));      // better words to search by than the word
@@ -9300,8 +9301,8 @@ function picHTML(x){
 }
 /* ---------- finding photographs ----------
    For words that name a thing: while they are being read (lookAhead, beside the preview) or,
-   where there was no preview, after they are merged. The gateway's /picture searches
-   Commons and has the model choose (supabase/functions/enrich/pictures.ts). Only with a
+   where there was no preview, after they are merged. The gateway's /picture says
+   what to search Commons for and chooses from what is found (supabase/functions/enrich/pictures.ts). Only with a
    gateway, since the choice is the model's, and only for words with no picture yet — a
    drawing the reply made is a scene, kept. `replace` is for the pass over a booklet's
    existing words, where a drawing of a thing is what the photograph is meant to replace;
@@ -9387,8 +9388,38 @@ function paintArabic(x){
 function photosOn(){
   return !!testPicture || (ACCOUNTS && store===cloudStore && !!(GATEWAY && GATEWAY.enabled));
 }
+/* The gateway says what to search for; the search is made here; the gateway's model then picks
+   the one that shows the word, or none. The gateway used to search as well, and Commons turns
+   a program away as "too busy" nearly every time, where it answers a reader's browser: for a
+   week no word was given a photograph. A search that did not go through is marked `missed`,
+   which is not the same as finding nothing: the row then offers to try again. */
 async function askPictures(words){
   if(testPicture) return testPicture(words);
+  const asked = await pictureCall(words);
+  if(!asked) return null;
+  const part = [];
+  let refused = 0;
+  for(const g of asked){                                    // one at a time: Commons asks not to be hammered
+    const x = g && g.q && words.find(o=>norm(o.w)===norm(String(g.w||'')));
+    if(!x) continue;
+    if(refused > 1){ g.missed = true; continue; }           // it is busy: do not queue the rest behind it
+    try{
+      const found = (await commonsPics(String(g.q))).slice(0, 3).map(v=>JSON.parse(v));
+      refused = 0;
+      if(found.length) part.push({...x, found});
+    }catch(e){ g.missed = true; refused++; }
+  }
+  if(!part.length) return asked;
+  let picks = null;
+  try{ picks = await pictureCall(part); }catch(e){}
+  for(const x of part){
+    const g = asked.find(o=>o && norm(String(o.w||''))===norm(x.w));
+    const p = picks && picks.find(o=>o && norm(String(o.w||''))===norm(x.w));
+    if(!picks) g.missed = true; else if(p && p.pic) g.pic = p.pic;
+  }
+  return asked;
+}
+async function pictureCall(words){
   const {data:{session}} = await sb.auth.getSession();
   if(!session) return null;
   const r = await fetch(FN + '/picture', {method:'POST',

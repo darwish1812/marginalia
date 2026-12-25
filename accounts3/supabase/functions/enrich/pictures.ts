@@ -13,13 +13,17 @@
 // pen" a quill-shaped cloud; "apothecary shop" found brick house fronts. So the lookup is
 // three steps, and the model is in the first and the last:
 //   1. the model says which words name a physical thing, and the words to search for each
-//   2. Commons is searched, and the top three images kept
+//   2. the booklet searches Commons for them, and sends back the first three of each
 //   3. the model is shown those three images and says which one shows the word in the
 //      card's meaning — or none, and a card with no picture is better than a wrong one.
+// The search was made here until 25 December 2026, and for a week found nothing: Commons answers a
+// program's search "too busy" while a reader's browser, asking the same thing in the same minute,
+// is answered every time. Its refusal is a 200 with an error inside, which was read as "no such
+// photograph". Asking again did not mend it: five tries in fourteen seconds, then 429.
 // The images are fetched here and sent as data, not as addresses for the provider to fetch:
 // Commons asks every client to name itself, and a provider's fetcher is not ours to name.
 
-export type Word = { w: string; p?: string; d?: string };
+export type Word = { w: string; p?: string; d?: string; found?: Candidate[] };
 export type Candidate = { src: string; look: string; by: string; lic: string; page: string };
 export type Picture = { src: string; by: string; lic: string; page: string };
 
@@ -39,7 +43,8 @@ export function cleanWords(raw: unknown): Word[] | null {
   for (const r of raw) {
     const w = typeof r?.w === 'string' ? r.w.trim().slice(0, 80) : '';
     if (!w) return null;
-    out.push({ w, p: String(r.p ?? '').slice(0, 40), d: String(r.d ?? '').slice(0, 400) });
+    out.push({ w, p: String(r.p ?? '').slice(0, 40), d: String(r.d ?? '').slice(0, 400),
+      ...(Array.isArray(r.found) ? { found: candidatesFrom(r.found) } : {}) });
   }
   return out;
 }
@@ -82,30 +87,22 @@ export function parsePhrases(text: string, words: Word[]): (string | null)[] {
 
 const strip = (s: unknown) => String(s ?? '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
 
-export function commonsUrl(q: string): string {
-  return 'https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search'
-    + '&gsrnamespace=6&gsrlimit=3&gsrsearch=' + encodeURIComponent(q + ' filetype:bitmap')
-    + '&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=500';
-}
-
-// The search's top three, in Commons' own order. Each carries two sizes of the same image:
+// The first three the booklet found, in Commons' own order. They come from a reader's browser, so
+// nothing about them is taken on trust: this gateway fetches these addresses, and only a file on
+// Commons' own hosts may be one. Each carries two sizes of the same image:
 // 500px to show on the card, and 250px for the model to look at, which is cheaper. Both are
 // among the widths Commons keeps ready: asked for 640 it answered with 960, at up to half a
 // megabyte an image, so the width is set in the address rather than left to the request.
 // An image narrower than that comes back as the file itself, with no width in the address,
 // and is used as it is. The tracking query Commons appends is dropped.
-export function candidatesFrom(j: any): Candidate[] {
-  return Object.values(j?.query?.pages ?? {})
-    .sort((a: any, b: any) => (a.index ?? 0) - (b.index ?? 0))
+export function candidatesFrom(raw: any[]): Candidate[] {
+  return raw.slice(0, 3)
     .map((p: any) => {
-      const ii = p?.imageinfo?.[0] ?? {}, m = ii.extmetadata ?? {};
-      const raw = String(ii.thumburl ?? '').split('?')[0];
-      const src = raw.replace(/\/\d+px-([^/]+)$/, '/500px-$1');
-      return { src, look: src.replace(/\/500px-([^/]+)$/, '/250px-$1'), by: strip(m.Artist?.value) || 'unknown',
-               lic: strip(m.LicenseShortName?.value) || 'see Commons', page: String(ii.descriptionurl ?? '') };
+      const src = String(p?.src ?? '').split('?')[0].replace(/\/\d+px-([^/]+)$/, '/500px-$1');
+      return { src, look: src.replace(/\/500px-([^/]+)$/, '/250px-$1'), by: strip(p?.by) || 'unknown',
+               lic: strip(p?.lic) || 'see Commons', page: String(p?.page ?? '') };
     })
-    .filter((c) => SRC_OK.test(c.src) && PAGE_OK.test(c.page))
-    .slice(0, 3);
+    .filter((c) => SRC_OK.test(c.src) && PAGE_OK.test(c.page));
 }
 
 export function choosePrompt(words: Word[]): string {

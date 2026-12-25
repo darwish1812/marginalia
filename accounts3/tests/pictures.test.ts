@@ -2,7 +2,7 @@
 // fault it stands for.
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import {
-  candidatesFrom, chooseContent, cleanWords, parsePhrases, parsePicks, SRC_OK,
+  chooseContent, cleanWords, parsePhrases, parsePicks,
 } from '../supabase/functions/enrich/pictures.ts';
 
 const words = [{ w: 'loom', p: 'noun', d: 'A machine for weaving.' }, { w: 'nuance', p: 'noun', d: 'A subtle difference.' }];
@@ -25,24 +25,29 @@ Deno.test('phrases land on their own words, and only plain words are searched', 
   assertEquals(parsePhrases('no json here', words), [null, null]);
 });
 
-// Faults: an image from anywhere but Commons' own hosts kept as a candidate, and later shown;
-// Commons' own thumbnail host refused (every result was on it); and the size Commons chose
-// kept, 960px at up to half a megabyte, where the card wants 500 and the model 250.
-Deno.test('only Commons files are candidates, in the search\'s order', () => {
-  const page = (i: number, src: string) => ({ index: i, imageinfo: [{ thumburl: src,
-    descriptionurl: 'https://commons.wikimedia.org/wiki/File:X' + i + '.jpg',
-    extmetadata: { Artist: { value: '<a href="u">Jane <b>Doe</b></a>' }, LicenseShortName: { value: 'CC BY 4.0' } } }] });
-  const c = candidatesFrom({ query: { pages: {
-    b: page(2, 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/B.jpg/960px-B.jpg?utm_source=x'),
-    a: page(1, 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aa/A.jpg/960px-A.jpg'),
-    z: page(3, 'https://evil.example/640px-Z.jpg'),
-  } } });
+// Faults: an address from anywhere but Commons' own file hosts fetched by this gateway, now that
+// the addresses come from a browser; Commons' own thumbnail host refused (every result was on it);
+// more than three shown to the model, and paid for; and the size Commons chose kept, 960px at up
+// to half a megabyte, where the card wants 500 and the model 250.
+Deno.test('only Commons files are candidates, whatever the booklet sends', () => {
+  const at = (i: number, src: string) => ({ src, by: '<b>Jane</b> Doe', lic: 'CC BY 4.0', page: `https://commons.wikimedia.org/wiki/File:X${i}.jpg` });
+  const [w] = cleanWords([{ w: 'loom', found: [
+    at(1, 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aa/A.jpg/960px-A.jpg'),
+    at(2, 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/B.jpg/960px-B.jpg?utm_source=x'),
+    at(3, 'https://evil.example/wikipedia/commons/640px-Z.jpg'),
+    at(4, 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ac/C.jpg/500px-C.jpg'),
+  ] }])!;
+  const c = w.found!;
   assertEquals(c.map((x) => x.page.slice(-6)), ['X1.jpg', 'X2.jpg']);
   assertEquals(c[0].by, 'Jane Doe');
   assertEquals(c[0].src, 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aa/A.jpg/500px-A.jpg');
   assertEquals(c[0].look, 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aa/A.jpg/250px-A.jpg');
   assertEquals(c[1].src, 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/B.jpg/500px-B.jpg', 'the tracking query was kept');
-  assert(c.every((x) => SRC_OK.test(x.src)));
+  for (const src of ['http://169.254.169.254/', 'https://upload.wikimedia.org.evil.example/wikipedia/commons/a.jpg', 'https://evil.example/?https://upload.wikimedia.org/wikipedia/commons/a.jpg', '', null]) {
+    assertEquals(cleanWords([{ w: 'loom', found: [at(1, src as string)] }])![0].found, [], String(src));
+  }
+  assertEquals(cleanWords([{ w: 'loom', found: [null, 'x', 3] }])![0].found, []);
+  assertEquals('found' in cleanWords([{ w: 'loom' }])![0], false, 'a word not searched for yet is not one with nothing found');
 });
 
 // Faults: a pick past the images shown taken as a picture; "none" taken as the first.

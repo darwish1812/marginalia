@@ -551,6 +551,55 @@ test.describe('before a word is kept', () => {
     if (hold) await page.route(u => u.href === at(hold), async r => { await held; await r.fulfill({ body: PIXEL, contentType: 'image/png' }); });
     return said;
   }
+  /* The gateway's two answers, lent: what to search for, then the photograph it picks. The search
+     between them is the booklet's own. */
+  async function gateway(page, words) {
+    await page.evaluate((arr) => {
+      window.__asked = [];
+      testPicture = null; photosOn = () => true;
+      pictureCall = async (ws) => {
+        __asked.push(ws);
+        return ws.some(x => x.found) ? ws.map(x => ({ w: x.w, pic: x.found[1] || null }))
+                                     : ws.map(x => ({ w: x.w, q: x.w === 'nuance' ? null : 'plain ' + x.w, pic: null }));
+      };
+      clearPreview(); showPreview(arr, 0);
+    }, words);
+  }
+  const looked = (page) => expect(page.locator('.pv-pics')).not.toContainText('Looking', { timeout: 5000 });
+
+  /* Faults: the search left to the gateway, which Commons turns away, so that no word was given a
+     photograph for a week; the picture the model picked not being the one shown; every result sent
+     on to be looked at, and paid for; and a word nothing should be searched for searched for. */
+  test('the booklet searches, and the photograph the model picks is the one shown', async ({ page }) => {
+    await list(page, []);
+    const c = await commons(page, ['A.jpg', 'B.jpg', 'C.jpg', 'D.jpg']);
+    await gateway(page, [back('tankard'), back('nuance')]);
+    await looked(page);
+    expect(await shown(page, 'tankard')).toBe(at('B.jpg'));
+    expect(c.searches).toEqual(['plain tankard filetype:bitmap -filemime:gif']);
+    const asked = await page.evaluate(() => __asked);
+    expect(asked[1].map(x => [x.w, x.found.length])).toEqual([['tankard', 3]]);
+    await expect(row(page, 'nuance').locator('.pv-slot img')).toHaveCount(0);
+    await expect(page.locator('.pv-again')).toHaveCount(0);
+  });
+
+  /* Faults: Commons' "too busy", which it sends as a success, taken for "there is no photograph",
+     with no way to ask again; and twenty words queued behind a search that is refusing them. */
+  test('a search Commons turned away can be tried again, and is not "no picture"', async ({ page }) => {
+    await list(page, []);
+    const c = await commons(page, ['A.jpg', 'B.jpg']);
+    c.reply = r => r.fulfill({ json: { error: { code: 'cirrussearch-too-busy-error' } }, headers: { 'access-control-allow-origin': '*' } });
+    await gateway(page, [back('tankard'), back('ewer'), back('loom'), back('nuance')]);
+    await looked(page);
+    await expect(page.locator('.pv-pics')).toContainText('Pictures did not arrive');
+    expect(c.searches.length, 'it stops after two refusals').toBe(2);
+    c.reply = null;
+    await page.locator('.pv-again').click();
+    await looked(page);
+    for (const w of ['tankard', 'ewer', 'loom']) expect(await shown(page, w)).toBe(at('B.jpg'));
+    expect(await page.evaluate(() => __asked.filter(ws => ws.some(x => x.w === 'nuance')).length), 'a word already answered is not asked about again').toBe(1);
+  });
+
   const next = (page, w) => row(page, w).locator('.pv-next');
   const press = async (page, w) => { await next(page, w).click(); await expect(next(page, w)).not.toHaveClass(/busy/); };
   const shown = (page, w) => row(page, w).locator('.pv-slot img').getAttribute('src');

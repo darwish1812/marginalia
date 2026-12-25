@@ -374,8 +374,8 @@ The Met's search answered 410 Gone. Pixabay needs a key and was not tried.
 
 Commons' first result is not enough — "blister" found blister beetles first — so the gateway's
 `/picture` (`enrich/pictures.ts`) is three steps: the model says which words name a thing and
-what to search for; Commons is searched and the top three kept; the model is shown the three
-images and picks one or none. A wrong picture is worse than none, so none is an answer. The
+what to search for; the booklet searches Commons and sends back the first three; the model is
+shown the three images and picks one or none. A wrong picture is worse than none, so none is an answer. The
 search phrase matters as much as the choice: on the mock, "blister on skin" and "apothecary
 shop" found the wrong things where "blister foot" and "apothecary shop interior" did not.
 The images are fetched by the gateway and sent as data, since Commons asks clients to name
@@ -385,6 +385,18 @@ asked for 640, Commons answered with 960 at up to half a megabyte. Its thumbnail
 both were allowed. A lookup is logged as a run of no words, so failures show in the console
 and it is not charged against the allowance — words already enriched are not words again.
 Known gap: nothing limits how often a reader asks.
+
+**The search is the booklet's, not the gateway's (25 December 2026).** The gateway made it at
+first, and from 20 December no lookup found anything. Commons answers a search from a program
+"too busy" nearly every time, as a 200 with an error inside, and the gateway read that as "no
+such photograph". Tried side by side in one minute from one connection, a browser was answered six
+times in six and the gateway's request once in six. Asking again was tried and rejected: two
+words in three were still refused after five tries in fourteen seconds, and then came 429. Nor
+does the gateway pretend to be a browser. So it is asked twice, for the words to search by and
+then to choose, and a search that did not go through leaves the word *No picture yet* with a way
+to try again. What it costs: a second request, and the search words for a thing now go to Commons
+from the reader's browser without a press, as they already did when the icon was pressed. The
+gateway will fetch only from Commons' own file hosts, since the addresses now come from outside.
 
 A photograph is stored in the existing picture column as `{src, by, lic, page}`, not in a new
 column: its licence wants the author and licence shown, a bare address has nowhere to keep

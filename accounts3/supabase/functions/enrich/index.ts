@@ -18,7 +18,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
-  asPicture, type Candidate, candidatesFrom, chooseContent, cleanWords, commonsUrl, MAX_WORDS as PIC_MAX,
+  asPicture, type Candidate, chooseContent, cleanWords, MAX_WORDS as PIC_MAX,
   parsePhrases, parsePicks, phrasesPrompt, type Picture, toBase64, UA as PIC_UA,
 } from './pictures.ts';
 import { cleanLoose, MAX_FIELDS, MAX_LOOSE, parseSuggestion, shelve, suggestPrompt } from './suggest.ts';
@@ -526,8 +526,9 @@ Deno.serve(async (req) => {
 
   // ---- POST /picture ----------------------------------------------------
   //
-  // A photograph for each word that names a thing, from Wikimedia Commons, chosen by the
-  // model from the search's top three. See pictures.ts for why it is three steps. The words
+  // A photograph for each word that names a thing, from Wikimedia Commons. Asked twice: with the
+  // words, for what to search for; then with what the booklet found for them, for the one that
+  // shows the word. See pictures.ts for why, and why the search is not made here. The words
   // are already in the booklet, so this is not counted against the monthly allowance of
   // words; it is logged as a run of no words, so a failure shows in the console's log.
   if (route === '/picture' && req.method === 'POST') {
@@ -551,15 +552,12 @@ Deno.serve(async (req) => {
       .select('id').single();
     const started = Date.now();
     try {
-      const phrases = parsePhrases((await callOnce(phrasesPrompt(words))).text, words);
-
-      // Searched one after another: a few words a run, and Commons asks clients not to hammer it.
-      const found: Candidate[][] = [];
-      for (const q of phrases) {
-        if (!q) { found.push([]); continue; }
-        const r = await fetch(commonsUrl(q), { headers: { 'User-Agent': PIC_UA } });
-        found.push(r.ok ? candidatesFrom(await r.json().catch(() => null)) : []);
+      if (!words.some((x) => x.found)) {
+        const phrases = parsePhrases((await callOnce(phrasesPrompt(words))).text, words);
+        await db.from('runs').update({ returned: 0, ms: Date.now() - started }).eq('id', run.data!.id);
+        return json({ pictures: words.map((x, k) => ({ w: x.w, q: phrases[k], pic: null })) });
       }
+      const found: Candidate[][] = words.map((x) => x.found ?? []);
 
       // The model looks at the smaller copy. An image that will not download is left out
       // rather than failing the word, and so is a word left with nothing to look at.
@@ -575,6 +573,8 @@ Deno.serve(async (req) => {
         }
         if (data.length) looked.push({ at: k, i: got, data });
       }
+      // Photographs were found and not one would download: that is a failure, not "none fits".
+      if (!looked.length && found.some((f) => f.length)) throw new Error('no photograph would download');
 
       const pics: (Picture | null)[] = words.map(() => null);
       if (looked.length) {
@@ -587,7 +587,7 @@ Deno.serve(async (req) => {
         });
       }
       await db.from('runs').update({ returned: pics.filter(Boolean).length, ms: Date.now() - started }).eq('id', run.data!.id);
-      return json({ pictures: words.map((x, k) => ({ w: x.w, q: phrases[k], pic: pics[k] })) });
+      return json({ pictures: words.map((x, k) => ({ w: x.w, pic: pics[k] })) });
     } catch (e: any) {
       await db.from('runs').update({ error: ('pictures: ' + String(e.message ?? e)).slice(0, 300), ms: Date.now() - started })
         .eq('id', run.data!.id);
