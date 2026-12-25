@@ -747,6 +747,22 @@ const FN_BASE = (['localhost','127.0.0.1'].includes(location.hostname) &&
                  localStorage.getItem('fn')) || SUPABASE_URL;
 const FN = FN_BASE + '/functions/v1/enrich';
 const FN_SPK = FN_BASE + '/functions/v1/speak';
+/* Run beside the database, in Frankfurt; why, and why it is left so carefully, is said in
+   index.html, which has the same function word for word. */
+async function toGateway(path, opts, at = FN){
+  const there = p => p + (p.includes('?') ? '&' : '?') + 'forceFunctionRegion=eu-central-1';
+  let r = null, why = null;
+  try{ r = await fetch(there(at + path), opts); }
+  catch(e){ if(opts.signal && opts.signal.aborted) throw e; why = e; }
+  if(r && r.status!==503) return r;
+  let up = false;
+  /* Asked signed in: without a token Supabase's own door answers, whether or not there is a
+     gateway running behind it. */
+  try{ up = (await fetch(there(FN + '/me'), {headers:{Authorization: opts.headers.Authorization}, signal: AbortSignal.timeout(5000)})).status < 500; }catch(e){}
+  if(!up) return fetch(at + path, opts);
+  if(why) throw why;
+  return r;
+}
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -797,7 +813,7 @@ async function token(){
 async function api(path, opts){
   const t = await token();
   if(!t) throw new Error('not signed in');
-  const r = await fetch(FN + path, Object.assign({}, opts, {
+  const r = await toGateway(path, Object.assign({}, opts, {
     headers: Object.assign({'Authorization':'Bearer '+t, 'Content-Type':'application/json'}, (opts||{}).headers)
   }));
   let body = null;
@@ -1834,8 +1850,8 @@ $('videocall').addEventListener('click', async ()=>{
   const me = videoCall = {call:null}, p = {...videoPick}, W = WAYS[p.by], past = ()=> videoCall !== me;
   paintVideoPick(); say('videosetnote', 'Calling ' + p.face + '…');
   const ask = async (path, body)=>{
-    const r = await fetch(FN_SPK + path, {method:'POST', body: JSON.stringify(body),
-      headers:{'Content-Type':'application/json', Authorization:'Bearer ' + await token()}});
+    const r = await toGateway(path, {method:'POST', body: JSON.stringify(body),
+      headers:{'Content-Type':'application/json', Authorization:'Bearer ' + await token()}}, FN_SPK);
     if(!r.ok){ const j = await r.json().catch(()=>null); throw new Error(j && j.error || 'the gateway answered ' + r.status); }
     return r;
   };
@@ -1971,12 +1987,12 @@ async function sayWord(text, voice, tests){
   const t0 = performance.now();
   const {data:{session}} = await sb.auth.getSession();
   if(!session) throw new Error('you are not signed in');
-  const r = await fetch(FN_SPK + '/test', {
+  const r = await toGateway('/test', {
     method: 'POST',
     headers: {Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json'},
     /* stream: this page reads the sound piece by piece; see the reading below. */
     body: JSON.stringify({text, voice, stream: true, ...(tests ? {for: 'aloud'} : {})}),
-  });
+  }, FN_SPK);
   if(!r.ok){
     let said = ''; try{ said = (await r.json())?.error || ''; }catch(_){}
     throw new Error(said || ('it answered ' + r.status));
@@ -2604,7 +2620,7 @@ async function loadErrors(){
   try{
     const t = await token();
     /* the gateway's most, each of the words and the voice; the page keeps the last 30 days of them */
-    const r = await fetch(FN + '/admin/errors?source=all&limit=100', {headers:{'Authorization':'Bearer '+t}});
+    const r = await toGateway('/admin/errors?source=all&limit=100', {headers:{'Authorization':'Bearer '+t}});
     if(!r.ok) throw new Error('HTTP '+r.status);
     ERRS = (await r.json()).errors || [];
     paintErrors();

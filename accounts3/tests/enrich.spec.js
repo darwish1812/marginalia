@@ -199,24 +199,33 @@ test('the gateway is asked for in Frankfurt, and left only when Frankfurt is dow
     const real = window.fetch, went = [];
     window.fetch = async (url, o) => {
       const far = !String(url).includes('forceFunctionRegion=eu-central-1'), me = String(url).includes('/me');
+      /* unsigned, Supabase's door answers 401 for a gateway that is not running */
+      if (me && !(o.headers || {}).Authorization) return new Response('{}', { status: 401 });
       went.push((far ? 'nearest' : 'frankfurt') + (me ? ' /me' : ' /run ' + o.body));
       const s = far ? 200 : me ? probe : first;
       if (!s) throw new TypeError('Failed to fetch');
       return new Response('{}', { status: s });
     };
-    try { return { went, got: await toGateway('/run', { method: 'POST', body: 'x' }).then(r => r.status, e => e.message) }; }
+    try { return { went, got: await toGateway('/run', { method: 'POST', body: 'x', headers: { Authorization: 'Bearer t' } }).then(r => r.status, e => e.message) }; }
     finally { window.fetch = real; }
   }, [first, probe]);
   const F = 'frankfurt /run x', ME = 'frankfurt /me', N = 'nearest /run x';
-  expect(await go(200, 401)).toEqual({ went: [F], got: 200 });
-  expect(await go(502, 401), 'an answer, if a bad one').toEqual({ went: [F], got: 502 });
+  expect(await go(200, 200)).toEqual({ went: [F], got: 200 });
+  expect(await go(502, 200), 'an answer, if a bad one').toEqual({ went: [F], got: 502 });
   expect(await go(0, 0), 'down').toEqual({ went: [F, ME, N], got: 200 });
   expect(await go(503, 503), 'down, and saying so').toEqual({ went: [F, ME, N], got: 200 });
-  expect(await go(0, 401), 'an answer lost, and the words sent twice').toEqual({ went: [F, ME], got: 'Failed to fetch' });
-  expect(await go(503, 401), 'the gateway\'s own refusal').toEqual({ went: [F, ME], got: 503 });
+  expect(await go(0, 200), 'an answer lost, and the words sent twice').toEqual({ went: [F, ME], got: 'Failed to fetch' });
+  expect(await go(503, 200), 'the gateway\'s own refusal').toEqual({ went: [F, ME], got: 503 });
   /* and nothing goes round it */
-  const src = readFileSync('index.html', 'utf8');
-  expect(src.match(/fetch\(FN \+ [^)]*/g)).toEqual(["fetch(FN + path + there, opts", "fetch(FN + '/me' + there, {signal: AbortSignal.timeout(5000", 'fetch(FN + path, opts']);
+  const of = f => readFileSync(f, 'utf8').replaceAll('\r\n', '\n'), body = s => s.match(/async function toGateway[\s\S]*?\n}\n/)[0];
+  const [book, console_] = [of('index.html'), of('admin.html')];
+  expect(body(console_), 'the console has its own way').toBe(body(book));
+  for (const s of [book, console_]) expect(s.replace(body(s), '').match(/fetch\((FN|FN_BASE|FN_SPK|SPEAK|WIPE)\b.*/g)).toBe(null);
+  /* the voice goes to its own gateway, and a question already in the address is kept */
+  expect(await page.evaluate(async () => {
+    const real = window.fetch, went = []; window.fetch = async url => { went.push(String(url)); return new Response('{}'); };
+    try { await toGateway('/aloud/line', { headers: {} }, 'S'); await toGateway('/e?a=1', { headers: {} }, 'S'); return went; } finally { window.fetch = real; }
+  })).toEqual(['S/aloud/line?forceFunctionRegion=eu-central-1', 'S/e?a=1&forceFunctionRegion=eu-central-1']);
 });
 
 /* Faults: half a list spent before the gateway refuses the rest; and a blank booklet given a

@@ -400,7 +400,7 @@ test.describe('tested aloud', () => {
       window.__asked = []; window.__src = [];
       const _fetch = window.fetch;
       window.fetch = function (url, opts) {
-        if (!String(url).endsWith('/functions/v1/speak')) return _fetch.call(this, url, opts);
+        if (!String(url).split('?')[0].endsWith('/functions/v1/speak')) return _fetch.call(this, url, opts);
         const id = window.__asked.push(JSON.parse(opts.body).text) - 1;
         if (firstAfter === Infinity && id === 0) return new Promise(() => {});    /* a voice that never answers */
         const pcm = new Int16Array(24000 * 0.4).fill(id + 1);
@@ -472,7 +472,7 @@ test.describe('tested aloud', () => {
     await stock(page);
     await lend(page);
     const asked = [];
-    await page.route('**/functions/v1/speak', async (route) => {
+    await page.route('**/functions/v1/speak?*', async (route) => {
       asked.push(JSON.parse(route.request().postData() || '{}'));
       return route.fulfill({ status: 200, contentType: 'audio/mpeg', body: Buffer.from([0x49, 0x44, 0x33, 0]) });
     });
@@ -503,7 +503,7 @@ test.describe('tested aloud', () => {
     test(`a test line is never read by the phone's own voice: ${how}`, async ({ page }) => {
       await stock(page);
       await lend(page);
-      await page.route('**/functions/v1/speak', route => fail === 'abort' ? route.abort()
+      await page.route('**/functions/v1/speak?*', route => fail === 'abort' ? route.abort()
         : route.fulfill(fail ? { status: fail, contentType: 'application/json', body: '{"error":"no"}' }
           : { status: 200, contentType: 'audio/mpeg', body: Buffer.from([0x49, 0x44, 0x33, 0]) }));
       await page.evaluate((odd) => {
@@ -692,7 +692,7 @@ test.describe('tested aloud', () => {
     await lend(page);
     const asked = [];
     let slow = null;
-    await page.route('**/functions/v1/speak', async (route) => {
+    await page.route('**/functions/v1/speak?*', async (route) => {
       const b = JSON.parse(route.request().postData());
       asked.push(b.text);
       if (slow && b.text === slow.text) await slow.until;

@@ -37,7 +37,7 @@ async function withStubs(page, { fail = false } = {}) {
       return Promise.resolve();
     };
   });
-  await page.route('**/functions/v1/speak', async (route) => {
+  await page.route('**/functions/v1/speak?*', async (route) => {
     if (fail) return route.abort();
     return route.fulfill({ status: 200, contentType: 'audio/mpeg', body: Buffer.from(BYTES) });
   });
@@ -154,7 +154,7 @@ test('absurd input never reaches the network', async ({ page }) => {
    where the browser sniffs past the label, so the type has to come from the server. */
 test('a WAV from the gateway is kept and played as WAV', async ({ page }) => {
   await withStubs(page);
-  await page.route('**/functions/v1/speak', (route) =>
+  await page.route('**/functions/v1/speak?*', (route) =>
     route.fulfill({ status: 200, contentType: 'audio/wav', body: Buffer.from(BYTES) }));
   await stock(page);
   const r = await page.evaluate(async () => {
@@ -201,7 +201,7 @@ test('the voices offered are those of whoever reads the cards', async ({ page })
   await page.addInitScript(() => { try { localStorage.setItem('vocab-voice-ai', 'coral'); } catch (e) {} });
   await withStubs(page);
   const sent = [];
-  page.on('request', r => { if (r.url().endsWith('/functions/v1/speak')) sent.push(JSON.parse(r.postData())); });
+  page.on('request', r => { if (r.url().split('?')[0].endsWith('/functions/v1/speak')) sent.push(JSON.parse(r.postData())); });
   await stock(page);
   await page.evaluate(() => { window.__account = true; testSession = async () => ({ access_token: 'test' }); });
   const now = more => page.evaluate(m => {

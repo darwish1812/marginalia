@@ -51,8 +51,8 @@ async function booklet(page, { seen = true, size = PHONE, words = 3, seconds = 1
   await page.setViewportSize(size);
   const net = { voice: [], calls: [] };
   await page.route(SDK, r => r.fulfill({ contentType: 'text/javascript', body: FAKE, headers: { 'Access-Control-Allow-Origin': '*' } }));
-  await page.route('**/functions/v1/speak', r => { net.voice.push(JSON.parse(r.request().postData())); return r.fulfill({ contentType: 'audio/pcm;rate=24000', body: Buffer.alloc(2400) }).catch(() => {}); });
-  await page.route('**/functions/v1/speak/aloud/call', r => {
+  await page.route('**/functions/v1/speak?*', r => { net.voice.push(JSON.parse(r.request().postData())); return r.fulfill({ contentType: 'audio/pcm;rate=24000', body: Buffer.alloc(2400) }).catch(() => {}); });
+  await page.route('**/functions/v1/speak/aloud/call?*', r => {
     const b = JSON.parse(r.request().postData()); net.calls.push(b);
     return refuse ? r.fulfill({ status: 502, json: { error: refuse } }) : r.fulfill({ json: { pass: 'one-call', name: b.face, seconds, notes: b.cards.map((c, i) => `NOTE ${i + 1} ${c.w}`) } });
   });

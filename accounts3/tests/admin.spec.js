@@ -446,7 +446,7 @@ test('test voice plays a streamed word whole and says how soon a reader would he
     let played = null;
     window.Audio = function (url) { return { play: async () => { played = new Uint8Array(await (await fetch(url)).arrayBuffer()); } }; };
     const _fetch = window.fetch;
-    window.fetch = (url, opts) => String(url).endsWith('/speak/test')
+    window.fetch = (url, opts) => String(url).split('?')[0].endsWith('/speak/test')
       ? (window.__testBody = JSON.parse(opts.body), Promise.resolve(new Response(new Uint8Array([1, 0, 2, 0]), { headers: {
           'Content-Type': 'audio/pcm;rate=24000', 'Server-Timing': 'gateway;dur=300, voice;dur=400' } })))
       : _fetch(url, opts);

@@ -3135,7 +3135,7 @@ async function cloudKeep(key, bytes, type, playRate){
 async function cloudAsk(text, voice, rate, test){
   const session = await cloudSession();
   if(!session) throw new Error('signed out');
-  const r = await fetch(FN_BASE + '/functions/v1/speak', {
+  const r = await toGateway('', {
     method:'POST',
     headers:{Authorization:'Bearer '+session.access_token, 'Content-Type':'application/json'},
     /* The rate goes too: a streamed word is made at the reader's speed by OpenAI, because the
@@ -3143,7 +3143,7 @@ async function cloudAsk(text, voice, rate, test){
     /* stream: this booklet can play sound piece by piece. A booklet from before streaming
        does not say so, and the gateway sends it one whole WAV, which it can play. */
     body: JSON.stringify(test ? {text, voice, rate, stream: true, for: 'aloud'} : {text, voice, rate, stream: true}),
-  });
+  }, SPEAK);
   if(!r.ok) throw new Error('it answered ' + r.status);
   return r;
 }
@@ -5191,8 +5191,8 @@ async function faceJoin(a){
   const gone = ()=>{ if(A !== a || a.ended) throw new Error('closed while joining'); };
   const [face, session] = await Promise.all([import('./face.js'), cloudSession()]);
   if(!session) throw new Error('signed out');
-  const r = await fetch(FN_BASE + '/functions/v1/speak/aloud/face', {
-    method:'POST', headers:{Authorization:'Bearer ' + session.access_token, 'Content-Type':'application/json'}, body: JSON.stringify({face: a.face.name})});
+  const r = await toGateway('/aloud/face', {
+    method:'POST', headers:{Authorization:'Bearer ' + session.access_token, 'Content-Type':'application/json'}, body: JSON.stringify({face: a.face.name})}, SPEAK);
   const got = await r.json().catch(()=>null);
   if(!r.ok || !got || !got.pass) throw new Error(got && got.error || 'it answered ' + r.status);
   gone();
@@ -5251,9 +5251,9 @@ async function anamJoin(a){
     question: aloudQuestion(x, aloudKind(a.words, i)), hint: aloudHint(a.words, i).split(AL_GAP).join('…')}));
   const [anam, session] = await Promise.all([import('./anam.js').then(async m=>{ await m.sdk(a.face.by); return m; }), cloudSession()]);
   if(!session) throw new Error('signed out');
-  const r = await fetch(FN_BASE + '/functions/v1/speak/aloud/call', {
+  const r = await toGateway('/aloud/call', {
     method:'POST', headers:{Authorization:'Bearer ' + session.access_token, 'Content-Type':'application/json'},
-    body: JSON.stringify({by: a.face.by, face: a.face.name, cards: cards.map(({w, d, kind})=>({w, d, kind}))})});
+    body: JSON.stringify({by: a.face.by, face: a.face.name, cards: cards.map(({w, d, kind})=>({w, d, kind}))})}, SPEAK);
   const got = await r.json().catch(()=>null);
   if(!r.ok || !got || !got.pass) throw new Error(got && got.error || 'it answered ' + r.status);
   gone();
@@ -5502,8 +5502,8 @@ function aloudOwn(a, kind, about){
 async function aloudLinePost(b){
   const session = await cloudSession();
   if(!session) return '';
-  const r = await fetch(FN_BASE + '/functions/v1/speak/aloud/line', {
-    method:'POST', headers:{Authorization:'Bearer ' + session.access_token, 'Content-Type':'application/json'}, body: JSON.stringify(b)});
+  const r = await toGateway('/aloud/line', {
+    method:'POST', headers:{Authorization:'Bearer ' + session.access_token, 'Content-Type':'application/json'}, body: JSON.stringify(b)}, SPEAK);
   return r.ok ? String((await r.json()).text || '') : '';
 }
 
@@ -5653,8 +5653,8 @@ async function aloudPost(blob, x, kind){
   f.append('audio', blob, 'answer');
   f.append('card', JSON.stringify({w: x.w, d: x.d || ''}));
   f.append('kind', kind);
-  const r = await fetch(FN_BASE + '/functions/v1/speak/aloud/answer', {
-    method:'POST', headers:{Authorization:'Bearer ' + session.access_token}, body: f});
+  const r = await toGateway('/aloud/answer', {
+    method:'POST', headers:{Authorization:'Bearer ' + session.access_token}, body: f}, SPEAK);
   const got = await r.json().catch(()=>null);
   if(!r.ok || !got || !got.verdict) throw Object.assign(new Error((got && got.error) || ('it answered ' + r.status)), {status: r.status});
   return got;
@@ -7983,25 +7983,29 @@ function paintEnrich(){
 const FN_BASE = (['localhost','127.0.0.1'].includes(location.hostname) &&
                  localStorage.getItem('fn')) || SUPABASE_URL;
 const FN = ACCOUNTS ? FN_BASE + '/functions/v1/enrich' : null;
-/* Every request to the gateway, run beside the database (December 2026). Supabase runs a function
+const SPEAK = FN_BASE + '/functions/v1/speak';
+/* Every request to a gateway, run beside the database (December 2026). Supabase runs a function
    in the region nearest the reader; for this reader that is Mumbai, and the database is in
-   Stockholm. Each request reads the database about ten times, one after another, and with no
+   Stockholm. Each request reads the database several times, one after another, and with no
    model in it at all took 4 to 10 seconds. In Frankfurt it took about one. Stockholm itself
    cannot be asked for: Mumbai answers instead.
 
    A region that is asked for is not left when it fails, so that is done here, and only once
    Frankfurt has been asked again and does not answer. A lost answer is not proof: the words may
-   have been written and charged for, and sending them again would charge for them twice. */
-async function toGateway(path, opts){
-  const there = '?forceFunctionRegion=eu-central-1';
+   have been written and charged for, and sending them again would charge for them twice.
+
+   admin.html keeps the same function, word for word; a test holds the two together. */
+async function toGateway(path, opts, at = FN){
+  const there = p => p + (p.includes('?') ? '&' : '?') + 'forceFunctionRegion=eu-central-1';
   let r = null, why = null;
-  try{ r = await fetch(FN + path + there, opts); }
+  try{ r = await fetch(there(at + path), opts); }
   catch(e){ if(opts.signal && opts.signal.aborted) throw e; why = e; }
   if(r && r.status!==503) return r;
   let up = false;
-  /* asked without signing in: the gateway's own refusal says that it is running */
-  try{ up = (await fetch(FN + '/me' + there, {signal: AbortSignal.timeout(5000)})).status===401; }catch(e){}
-  if(!up) return fetch(FN + path, opts);
+  /* Asked signed in: without a token Supabase's own door answers, whether or not there is a
+     gateway running behind it. */
+  try{ up = (await fetch(there(FN + '/me'), {headers:{Authorization: opts.headers.Authorization}, signal: AbortSignal.timeout(5000)})).status < 500; }catch(e){}
+  if(!up) return fetch(at + path, opts);
   if(why) throw why;
   return r;
 }
@@ -9923,10 +9927,10 @@ async function deleteAccount(){
   try{
     const {data:{session}} = await sb.auth.getSession();
     if(!session) throw new Error('You are not signed in any more.');
-    const r = await fetch(WIPE, {
+    const r = await toGateway('', {
       method:'POST',
       headers:{Authorization:'Bearer ' + session.access_token},
-    });
+    }, WIPE);
     if(!r.ok){
       let why = 'HTTP ' + r.status;
       try{ const j = await r.json(); if(j && j.error) why = j.error; }catch(e){}

@@ -31,11 +31,11 @@ async function booklet(page, { seen = true, size = PHONE, video = { name: 'Hank'
   await page.setViewportSize(size);
   const net = { voice: [], passes: 0, face: null };
   await page.route(SDK, r => r.fulfill({ contentType: 'text/javascript', body: FAKE }));
-  await page.route('**/functions/v1/speak', r => {
+  await page.route('**/functions/v1/speak?*', r => {
     net.voice.push(JSON.parse(r.request().postData()));
     return r.fulfill({ status: 200, contentType: 'audio/pcm;rate=24000', body: Buffer.alloc(sound) }).catch(() => {});
   });
-  await page.route('**/functions/v1/speak/aloud/face', r => { net.passes++; net.face = JSON.parse(r.request().postData()).face; return r.fulfill({ status: pass.status, json: pass.body }); });
+  await page.route('**/functions/v1/speak/aloud/face?*', r => { net.passes++; net.face = JSON.parse(r.request().postData()).face; return r.fulfill({ status: pass.status, json: pass.body }); });
   await page.goto('/index.local.html');
   await page.locator('#packs button').first().click();
   await page.locator('#packgo button').click();

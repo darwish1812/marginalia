@@ -33,8 +33,8 @@ async function booklet(page, { seen = true } = {}) {
   await page.setViewportSize({ width: 375, height: 812 });
   const net = { calls: [], anam: 0 };
   await page.route('https://esm.sh/**', r => { if (/anam/.test(r.request().url())) net.anam++; return r.fulfill({ contentType: 'text/javascript', body: ROOM, headers: { 'Access-Control-Allow-Origin': '*' } }); });
-  await page.route('**/functions/v1/speak', r => r.fulfill({ contentType: 'audio/pcm;rate=24000', body: Buffer.alloc(2400) }).catch(() => {}));
-  await page.route('**/functions/v1/speak/aloud/call', r => {
+  await page.route('**/functions/v1/speak?*', r => r.fulfill({ contentType: 'audio/pcm;rate=24000', body: Buffer.alloc(2400) }).catch(() => {}));
+  await page.route('**/functions/v1/speak/aloud/call?*', r => {
     const b = JSON.parse(r.request().postData()); net.calls.push(b);
     return r.fulfill({ json: { pass: PASS, name: b.face, seconds: 178, notes: b.cards.map((c, i) => `NOTE ${i + 1} ${c.w}`) } });
   });
