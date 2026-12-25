@@ -83,7 +83,7 @@ for (const size of [{ width: 667, height: 375 }, PHONE, { width: 768, height: 10
     });
     const wait = page.locator('.wt');
     await expect(wait).toContainText('Writing your 6 words');
-    await expect(wait).toContainText('This usually takes about 50 seconds');
+    await expect(wait).toContainText('This usually takes about 65 seconds');
     const clear = async l => {
       await expect(l).toBeInViewport({ ratio: 1 });
       await expect.poll(() => l.evaluate(n => { const r = n.getBoundingClientRect(), t = document.elementFromPoint(r.left + 4, r.bottom - 4); return n === t || n.contains(t); }), { message: 'behind something' }).toBe(true);
@@ -110,7 +110,7 @@ test('a wait that runs over says so', async ({ page }) => {
   await expect(page.locator('.wt')).toContainText('about 15 seconds');
   await page.clock.fastForward(22000);
   await expect(page.locator('.wt')).toContainText('Taking longer than usual');
-  expect(await page.evaluate(() => [1, 3, 5, 15, 40].map(usualWait))).toEqual([15, 30, 50, 50, 100]);
+  expect(await page.evaluate(() => [1, 3, 5, 15, 40].map(usualWait))).toEqual([15, 35, 55, 70, 160]);
 });
 
 /* Faults: a wait that goes on after the answer has failed; the reason said off the screen; and a

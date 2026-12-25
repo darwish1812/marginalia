@@ -9239,10 +9239,14 @@ async function askGateway(session, items){
   return body;
 }
 
-/* How long it usually takes: five words took 46 seconds and six 57 in December 2026, with the
-   ready-made figures. Four groups of five are written at once, so twenty words take as long as
-   five. Said because a wait with no length is taken for a fault. */
-function usualWait(n){ return Math.round((5 + 9 * Math.min(n, 5)) * Math.ceil(n / 20) / 5) * 5; }
+/* How long it usually takes, with the ready-made figures of December 2026: five words 44 to 75
+   seconds. Four groups of five are written at once, but the wait is for the slowest, so twenty
+   words took 81 and not the 50 first promised here. Said because a wait with no length is taken
+   for a fault. */
+function usualWait(n){
+  const groups = Math.min(Math.ceil(n / 5), 4);
+  return Math.round((5 + 10 * Math.min(n, 5) + 8 * (groups - 1)) * Math.ceil(n / 20) / 5) * 5;
+}
 function showWaiting(items){
   const el = (tag, cls, ...kids)=>{ const e = document.createElement(tag); if(cls) e.className = cls; e.append(...kids); return e; };
   const secs = usualWait(items.length), n = items.length;

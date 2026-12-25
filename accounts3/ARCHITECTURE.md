@@ -365,11 +365,12 @@ worked out, because working out a body is what Haiku cannot do. *Eavesdrop*, *qu
 What it costs. Objects are no better, and some are worse: on eleven words no rule had been
 adjusted for, about three were better, two worse (*isolate* lost its prisoner, *tyranny* its
 chain) and six the same, one run each, judged by eye. *Downtrodden* came back as a boot and
-nobody under it. A word is about a sixth dearer, and slower: eleven words took 91 and 113
-seconds, and a third run was cut off by the gateway after 119.
+nobody under it. A word is dearer: 0.11 to 0.15 of a cent against about 0.09, by the tokens
+counted, the higher figure from twenty words sent through the published page. It is slower too:
+eleven words took 91 and 113 seconds, and a third run was cut off by the gateway after 119.
 
 That last is why the booklet now sends a list in groups of five, four at a time. Lists of twenty
-are ordinary, and in one request they would have been lost. One group failing keeps the others,
+are ordinary, and in one request they would have been lost; in groups, twenty took 81 seconds. One group failing keeps the others,
 and its words stay in the box. The gateway's own division, one part after another inside a
 request, is left for a blank booklet, which must go whole so that its fields are proposed once;
 past `batch_size` it still joins its parts in a form the booklet cannot read. **Cost:** the
