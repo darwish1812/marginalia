@@ -100,11 +100,12 @@ to pending words.
 
 Two functions, chosen by whether the booklet has any fields.
 
-**`DEFAULT_TEMPLATE` — the normal one.** Prints the field list as `id = name: note`, then ten
+**`DEFAULT_TEMPLATE` — the normal one.** Prints the field list as `id = name: note`, then eleven
 numbered rules. The rules cover: one object per word in order; base forms and misspelling
 correction returned as `x`; the field as an integer **or `null`**; part of speech; the shape
-of `d` and `e`; the Arabic; when a caution is earned; a no-markup rule; and when a drawing
-is appropriate.
+of `d` and `e`; the Arabic; when a caution is earned; a no-markup rule; when a drawing
+is appropriate and how to draw it; and `q`, the words to search for a photograph by, beside a
+drawing only.
 
 The field `note` is doing real work here — it is the only thing telling the model what
 belongs where. A field with a blank note quietly degrades every later classification.
@@ -236,6 +237,10 @@ export. Pairs are de-duplicated against each other and against `CORRECTIONS`.
 The result becomes the `src` of an `<img>` — **never inline markup** — so the browser will not
 run script even if some survived the strip. A rejected drawing does not block the merge; the
 reason is reported in the merge message.
+
+**Search words.** A `q` key beside a drawing is what the picture's icon searches Wikimedia
+Commons by. `searchWords()` takes plain words, 60 characters at most, or nothing. It is used in
+the preview only and never saved.
 
 **Carry pictures across.** A word being re-enriched keeps its existing picture unless this
 reply drew a new one, and a corrected spelling inherits the picture from the misspelling.

@@ -645,6 +645,10 @@
   .pic:not(.big) .pic-grow{position:absolute; inset:0}
   .pic img{display:block; width:100%; height:100%; object-fit:cover; border-radius:4px;
            box-shadow:0 0 0 1px rgba(34,36,63,.14)}
+  /* Cut from near the top, not the middle: a portrait's middle is its chest, and a pope by
+     Titian was a thumbnail of red cloth with no head. A wide picture is cut at its sides, so
+     this does nothing to it. */
+  .pic:not(.big) img{object-position:50% 12%}
   /* A drawing is a whole scene on a wide canvas: cropped to a square it loses its edges, so
      it is fitted whole, on the Arabic box's own tint, small or grown. It was on white, which
      read as a tile stuck onto the card and changed to the tint when the picture grew. Fitted
@@ -1423,7 +1427,7 @@
   button.pv-slot{cursor:pointer}
   button.pv-slot:focus-visible{outline:2px solid var(--ink-1); outline-offset:2px}
   .pv-slot.shown{background:rgba(241,239,233,.05)}
-  .pv-slot img{display:block; width:100%; height:100%; object-fit:cover}
+  .pv-slot img{display:block; width:100%; height:100%; object-fit:cover; object-position:50% 12%}   /* as on the card: a portrait keeps its head */
   /* a drawing is dark ink on the card's paper; on the panel's night it all but vanished */
   .pv-slot.drawn,.pv-big.drawn img{background:var(--paper)}
   .pv-slot.drawn img{object-fit:contain}
@@ -8311,11 +8315,13 @@ Rules:
 8. "n" = a short warning only where one is earned: archaic or offensive register, a stress or spelling trap, a false friend, or a near-synonym worth distinguishing. Otherwise null — most words get null.
 9. Plain text in "w", "d", "e", "a" and "n". No angle brackets, no ampersands, no HTML entities there: write "and", not "&".
 10. "s" = a drawing, only for a word that is not a physical thing but that one small scene or familiar emblem would bring to mind at a glance: an action or a role you could see (a quarrel, a huddle, a bystander), a condition with a visible sign (famine, a tantrum), or a practice with a well-known emblem (astrology, alchemy). Draw the scene or the emblem, not a diagram of the idea. A physical thing — an object, a tool, a place, a part of the body, a creature, a plant, a food, a garment, a mark on the skin — gets null: a photograph is found for it separately. So does any word no picture would bring to mind, such as nuance or magnanimity: if the picture would need words or arrows to be understood, give null. A drawing that arrives malformed is discarded on the way in and costs the word nothing.
-    Write a flat SVG and put every attribute value in single quotes — viewBox='0 0 600 400', stroke='#8b0000', fill='none' — since it travels inside a JSON string, where double quotes would each need escaping. Finish with a closing </svg>. This is the shape of a valid value, not a template to copy:
-    <svg viewBox='0 0 600 400'><circle cx='300' cy='200' r='120' fill='none' stroke='#7a4b2a' stroke-width='14'/></svg>
-    The subject fills most of the frame and touches no edge. No background rectangle — the card supplies the paper. Three colours at most, dark outlines, thick strokes, no text, no <style> blocks, presentation attributes only, under 1800 characters.
+    Build it from filled, solid shapes with dark outlines, not from bare lines: one large subject, known by its silhouette even at the size of a thumbnail. For a role, draw the person, head and shoulders with a simple face, wearing or holding the one or two things that mark the role, and draw those things large and whole. For an action or a condition, draw the people or things in it, at most three. A few abstract lines, or an object floating by itself that could be anything, is worse than no drawing.
+    Write a flat SVG and put every attribute value in single quotes — viewBox='0 0 600 400', stroke='#33365B', fill='#8b0000' — since it travels inside a JSON string, where double quotes would each need escaping. Finish with a closing </svg>. This one, for pilgrim, shows the style to match, not a picture to copy:
+    <svg viewBox='0 0 600 400'><g stroke='#33365B' stroke-width='12' stroke-linejoin='round' stroke-linecap='round'><path d='M120 380 C124 300 180 262 236 254 H324 C380 262 436 300 440 380 Z' fill='#A5713F'/><path d='M226 150 V196 C226 286 334 286 334 196 V150 Z' fill='#DCD3BE'/><path d='M150 142 Q280 176 410 142 Q350 122 340 72 Q280 34 220 72 Q210 122 150 142 Z' fill='#A5713F'/><path d='M258 192 v4 M302 192 v4 M262 230 Q280 240 298 230' fill='none'/><path d='M490 380 V60' fill='none' stroke-width='18'/><circle cx='490' cy='50' r='18' fill='#DCD3BE'/></g></svg>
+    The subject fills most of the frame and touches no edge. No background rectangle — the card supplies the paper. Three colours at most besides the outline, thick strokes, no text, no <style> blocks, presentation attributes only, under 1800 characters.
+11. "q" = only beside a drawing: the 1 to 4 plain words you would type into Wikimedia Commons to find a photograph, painting or engraving of the same thing in the same sense, should the reader want one instead. Not the bare word where it is rare, or is also a surname, a place or a species: "pope portrait" for pontiff, "roman lictor" for lictor. Where "s" is null, "q" is null.
 
-Schema: {"w":…, "x":…, "f":…, "p":…, "d":…, "e":…, "a":…, "n":…, "s":…}
+Schema: {"w":…, "x":…, "f":…, "p":…, "d":…, "e":…, "a":…, "n":…, "s":…, "q":…}
 Straight quotes only, valid JSON, nothing before or after the array.`;
 
 /* A booklet with no fields is a real state — a blank start, or every field deleted — and it
@@ -8790,7 +8796,7 @@ async function anotherPic(x){
   let say = '', pool = P.pools.get(x), at = 0;
   try{
     if(!pool){
-      const now = previewPic(x), found = await commonsPics(P.phrase.get(norm(x.w)) || x.w);
+      const now = previewPic(x), found = await commonsPics(P.phrase.get(norm(x.w)) || searchWords(x.q) || x.w);
       pool = {at:0, all:[null, ...found.filter(v=>!now || picOf(v).src!==now.src)]};      // null: as it came
       P.pools.set(x, pool);
     }
@@ -8816,6 +8822,14 @@ async function anotherPic(x){
     if(!previewPic(x)) P.big.delete(x);
   }
   paintSlot(x); paintPics();
+}
+/* The words a reply gives to search by, beside a drawing. A word with a drawing is never sent
+   to the gateway's search, which is where the better words come from, so the icon searched for
+   the bare word: "pontiff" found six playgrounds named after a Mr Pontiff, and "lictor" two
+   birds. The same test as the gateway's parsePhrases: plain words, or nothing. */
+function searchWords(q){
+  q = typeof q==='string' ? q.trim() : '';
+  return q && q.length<=60 && /^[\p{L}\p{N} '\-]+$/u.test(q) ? q : '';
 }
 /* Whether a picture loads, and soon enough to be worth showing. */
 function arrives(src){
@@ -9284,7 +9298,8 @@ function picHTML(x){
    drawing the reply made is a scene, kept. `replace` is for the pass over a booklet's
    existing words, where a drawing of a thing is what the photograph is meant to replace;
    the gateway gives no photograph for a word that is not a thing, so a scene's drawing
-   stays either way. Twenty words a request, which is the gateway's limit. */
+   stays either way — but a role known on sight, such as a pontiff, does get one there, and
+   that pass would put it in the drawing's place. Twenty words a request, which is the gateway's limit. */
 let testPicture = null;     // a test lends the gateway's answer here
 /* ---------- one word's Arabic, written again ----------
    Asked for in December 2026: a word that came back with poor Arabic could only be kept with

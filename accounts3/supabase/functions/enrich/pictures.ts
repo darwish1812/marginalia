@@ -44,12 +44,16 @@ export function cleanWords(raw: unknown): Word[] | null {
   return out;
 }
 
+// Roles were all refused here until 25 December 2026, so a pontiff or a lictor whose card came
+// back without a drawing had no picture at all, though Commons has good ones of both. The line
+// is whether you would know the role on sight; a bystander looks like anybody. This is asked
+// only of words with no drawing, so a drawing still comes first.
 export function phrasesPrompt(words: Word[]): string {
-  return `For each word below, decide whether it names a physical thing you could photograph: an object, a tool, a building or place, a part of the body, a creature, a plant, a food, a garment, a mark or wound on the skin. Read it in the sense given, not in any other.
+  return `For each word below, decide whether it names a physical thing you could photograph: an object, a tool, a building or place, a part of the body, a creature, a plant, a food, a garment, a mark or wound on the skin — or a role or office known on sight by its dress or by what it carries, such as a pontiff, a knight or a lictor. Read it in the sense given, not in any other.
 
-For each physical thing, give the words you would type into Wikimedia Commons to find a plain photograph or engraving of that thing alone, 1 to 4 words, in that sense: "hand loom weaving", "blister foot", "pewter tankard", "apothecary shop interior". Search for the thing, not for an idea of it.
+For each physical thing, give the words you would type into Wikimedia Commons to find a plain photograph, painting or engraving of that thing alone, 1 to 4 words, in that sense: "hand loom weaving", "blister foot", "pewter tankard", "apothecary shop interior", "pope portrait" for pontiff. Not the bare word where it is also a surname, a place or a species. Search for the thing, not for an idea of it.
 
-For anything else — an action, a quality, a feeling, an idea, a role, a practice — give null, even if a scene could suggest it. A photograph of an idea misleads.
+For anything else — an action, a quality, a feeling, an idea, a practice, a role with no dress or tool of its own (a bystander, a rival) — give null, even if a scene could suggest it. A photograph of an idea misleads.
 
 Words:
 ${words.map((x, i) => `${i + 1}. ${x.w}${x.p ? ` (${x.p})` : ''}: ${x.d || ''}`).join('\n')}

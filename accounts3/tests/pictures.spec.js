@@ -5,6 +5,7 @@
  * transport, and Commons itself is answered by a route, so nothing here reaches the network.
  * Each case names the fault it stands for. */
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 const PHONE = { width: 390, height: 844 };
 const SRC = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/aa/Loom.jpg/500px-Loom.jpg';
@@ -596,6 +597,62 @@ test.describe('before a word is kept', () => {
     expect((await saved(page, 'quiddity')).pic.src).toBe(at('Found.jpg'));
     expect((await saved(page, 'ewer')).pic).toBeNull();
     expect((await asked(page)).length).toBe(1);
+  });
+
+  /* Faults: a word that came with a drawing searched for by the bare word — "pontiff" offered six
+     playgrounds named after a Mr Pontiff; search words that are not plain words passed on to
+     Commons, where a colon is an instruction; and those words left on the saved word. */
+  test('beside a drawing, the icon searches by the words the reply gave', async ({ page }) => {
+    await list(page, [back('pontiff', { s: DRAWING, q: 'pope portrait' }), back('lictor', { s: DRAWING, q: 'insource:x <b>' }),
+                      back('quarrel', { s: DRAWING, q: null })]);
+    const c = await commons(page, ['Found.jpg']);
+    for (const w of ['pontiff', 'lictor', 'quarrel']) await press(page, w);
+    expect(c.searches).toEqual(['pope portrait', 'lictor', 'quarrel'].map(q => q + ' filetype:bitmap -filemime:gif'));
+    expect(await shown(page, 'pontiff')).toBe(at('Found.jpg'));
+    await page.locator('#keep').click();
+    await expect(page.locator('#s2b')).toBeHidden();
+    expect(await page.evaluate(() => W.filter(x => 'q' in x).length)).toBe(0);
+  });
+
+  /* Fault: a tall picture cut to its middle, which for a portrait is the chest: the pope's head
+     was gone from the small picture, in the list and on the card. The top quarter here is red. */
+  test('a portrait made small keeps its head', async ({ page }) => {
+    await page.route(u => u.href === SRC, r => r.fulfill({ contentType: 'image/svg+xml',
+      body: "<svg xmlns='http://www.w3.org/2000/svg' width='100' height='200'><rect width='100' height='200' fill='#00f'/><rect width='100' height='50' fill='#f00'/></svg>" }));
+    const red = async (img) => {
+      await img.evaluate(i => i.decode());
+      const png = (await img.screenshot({ timeout: 5000 })).toString('base64');
+      return page.evaluate(async (png) => { const i = new Image(); i.src = 'data:image/png;base64,' + png; await i.decode();
+        const c = document.createElement('canvas'); c.width = i.width; c.height = i.height;
+        const g = c.getContext('2d'); g.drawImage(i, 0, 0);
+        const d = g.getImageData(i.width >> 1, 0, 1, i.height).data; let n = 0;
+        for (let k = 0; k < d.length; k += 4) if (d[k] > 200 && d[k + 2] < 60) n++;
+        return n / i.height; }, png);
+    };
+    await list(page, [back('pontiff')]);
+    await answer(page);
+    expect(await red(row(page, 'pontiff').locator('.pv-slot img')), 'in the list').toBeGreaterThan(0.2);
+    await page.locator('#keep').click();
+    await expect(page.locator('#s2b')).toBeHidden();
+    await page.reload();                                  // the panel is over the cards
+    await card(page, 'pontiff').locator('.def').click();
+    expect(await red(card(page, 'pontiff').locator('.pic img')), 'on the card').toBeGreaterThan(0.2);
+  });
+
+  /* Faults: the instructions the gateway loads and the ones Copy prompt gives drifting apart; and
+     an example drawing the booklet itself would refuse, or one of bare outlines — which is what
+     the model was shown, and what it drew. */
+  test('the example drawing is one the booklet would take, and both copies of the prompt agree', async ({ page }) => {
+    await page.goto('/index.local.html');
+    const { prompt, art } = await page.evaluate(() => {
+      const svg = DEFAULT_TEMPLATE.match(/<svg viewBox.*<\/svg>/)[0];
+      return { prompt: DEFAULT_TEMPLATE, art: { len: svg.length, filled: (svg.match(/fill='#/g) || []).length, ...artToSrc(svg) } };
+    });
+    expect(art.why).toBeUndefined();
+    expect(art.len).toBeLessThan(1800);
+    expect(art.filled).toBeGreaterThan(2);
+    const sql = readFileSync('supabase/load-templates.sql', 'utf8').replaceAll('\r\n', '\n');
+    expect(sql).toContain("template = '" + prompt.replaceAll("'", "''") + "',\n  propose_template");
   });
 
   /* Faults: a search that failed, was refused or found nothing looking like a press that did

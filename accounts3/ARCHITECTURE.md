@@ -317,6 +317,25 @@ whole batch fails, which had not happened since the limit was raised; one word's
 covers only words that are not things but that a scene or emblem shows — a quarrel, famine,
 astrology. Words nothing shows get no picture.
 
+**Drawings in filled shapes, and search words beside them (25 December 2026).** *Pontiff* came
+back as a trapezium, a diamond and a hooked stick, and *lictor* as three sticks and a flag. The
+rule's one example was a bare unfilled circle, and bare outlines are what the model drew; the
+rule asked for "a familiar emblem", which only helps a reader who knows the emblem. It now asks
+for one filled subject, a role drawn as a person wearing or holding what marks it, and shows a
+complete drawing in that style (a pilgrim). Mocked beside a photograph on both cards, the reader
+chose the drawing first, with a photograph to change to. What it costs: a longer prompt on every
+request, and one worked example that later drawings may lean on too much. The drawings in the
+mock were made by Claude Opus, not by the model the booklet uses: how well that model follows the
+rule had not been tried when this was written.
+
+Refresh on *pontiff* offered six playgrounds named after a Mr Pontiff. A word with a drawing is
+never sent to the gateway's search, which is where the better search words come from, so the icon
+fell back on the bare word. The reply now gives them itself, as `q`, beside a drawing only.
+Nothing filters what they find: "pope portrait" gave four portraits and two caricatures. And a
+role known on sight that comes back with no drawing is no longer refused a photograph by the
+gateway; a bystander still is. Small pictures are cut from near the top, since the middle of a
+portrait is its chest.
+
 Five libraries were tried on the same eight searches. Commons had the right picture in its top
 three for all eight, every licence allows any use, and it needs no key. Openverse is mostly
 Flickr, with almost half its results barred from commercial use or change; the Smithsonian and
@@ -360,7 +379,7 @@ not asked, and paid for, twice. What it costs: a search for words that are then 
 A picture the reader does not like is changed by an icon on it (`anotherPic()`): each press
 shows the next, and the one showing is what is kept, ahead of a drawing in the reply. The
 search goes from the browser straight to Commons (`commonsPics()`), by the phrase the gateway
-found for the word or, where it gave none, by the word itself. No model is asked, since the
+found for the word, or the `q` that came beside a drawing, or, where there is neither, by the word itself. No model is asked, since the
 reader is the judge, so it spends nothing; what it costs is that nothing filters the results,
 and a word for an idea finds whatever is called by it — "opulence" finds a shop. The word does
 go to Commons from the reader's own browser, as the request for its picture already did. A
