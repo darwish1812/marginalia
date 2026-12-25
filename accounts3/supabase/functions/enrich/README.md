@@ -14,6 +14,9 @@ costs a reader an explanation, not the ability to add words.
 `supabase/gateway.sql`, whole, in the SQL editor. It is idempotent, and it carries its own
 migrations at the end — run the file again after pulling and any new ones apply.
 
+Then `supabase/effort.sql`, before the function is deployed: each run's update writes its two
+token counts, and is refused whole if the columns are not there.
+
 It creates six tables, **four of which have no policies at all** — that is deliberate and is
 the security model, not an omission. Only the service role reaches them, and the service role
 exists only inside this function.

@@ -15,10 +15,14 @@ export type CallArgs = {
   temperature: number | null;
   maxTokens: number;
   drop?: string[];        // parameters a previous attempt was told this model will not take
+  effort?: string;        // how hard Claude works at the answer; '' or absent is its own default
   content?: unknown[];    // in place of the prompt: text and images, for the picture lookup
 };
 
-export async function callModel(a: CallArgs): Promise<{ text: string; ms: number }> {
+// What a request was charged for. Null when the provider does not say.
+export type Spent = { tokens_in: number | null; tokens_out: number | null };
+
+export async function callModel(a: CallArgs): Promise<{ text: string; ms: number; spent: Spent }> {
   const started = Date.now();
   const drop = a.drop ?? [];
 
@@ -36,6 +40,11 @@ export async function callModel(a: CallArgs): Promise<{ text: string; ms: number
   if (!drop.includes('max_tokens')) {
     // Anthropic requires it; the OpenAI shape treats it as optional.
     body[a.adapter === 'anthropic' ? 'max_tokens' : 'max_tokens'] = a.maxTokens;
+  }
+  // Anthropic's own field, and only when an administrator has chosen a level: a model that has
+  // never heard of effort refuses the request over it, and OpenAI's name for it is another.
+  if (a.adapter === 'anthropic' && a.effort && !drop.includes('effort')) {
+    body.output_config = { effort: a.effort };
   }
 
   const res = a.adapter === 'anthropic'
@@ -105,7 +114,18 @@ export async function callModel(a: CallArgs): Promise<{ text: string; ms: number
     );
   }
 
-  return { text: String(text), ms: Date.now() - started };
+  // Thinking is inside the output count, which is the point of keeping it: it is paid for and
+  // never seen, so what a card costs could only be guessed at from the length of the reply.
+  const n = (...xs: unknown[]) => {
+    const got = xs.filter((x): x is number => typeof x === 'number');
+    return got.length ? got.reduce((x, y) => x + y, 0) : null;
+  };
+  const u = j?.usage;
+  const spent: Spent = a.adapter === 'anthropic'
+    ? { tokens_in: n(u?.input_tokens, u?.cache_creation_input_tokens, u?.cache_read_input_tokens), tokens_out: n(u?.output_tokens) }
+    : { tokens_in: n(u?.prompt_tokens), tokens_out: n(u?.completion_tokens) };
+
+  return { text: String(text), ms: Date.now() - started, spent };
 }
 
 // When a provider refuses a request because of one named parameter — "`temperature` is
@@ -113,24 +133,31 @@ export async function callModel(a: CallArgs): Promise<{ text: string; ms: number
 // parameter and asking once more is unambiguous, because the request is otherwise identical.
 // Only ever tried once, and only for a parameter we actually sent. Shared by the words and
 // the pictures, so the two cannot drift into treating the same refusal differently.
-export function modelCaller(prov: any, apiKey: string, model: string, temperature: number | null, maxTokens: number) {
+export function modelCaller(prov: any, apiKey: string, model: string, temperature: number | null, maxTokens: number, effort = '') {
   const dropped: string[] = [];
+  // Added up over every request the caller makes, because a long list goes out in several.
+  const spent: Spent = { tokens_in: null, tokens_out: null };
+  const counted = (r: Awaited<ReturnType<typeof callModel>>) => {
+    if (r.spent.tokens_in != null) spent.tokens_in = (spent.tokens_in ?? 0) + r.spent.tokens_in;
+    if (r.spent.tokens_out != null) spent.tokens_out = (spent.tokens_out ?? 0) + r.spent.tokens_out;
+    return r;
+  };
   const callOnce = async (prompt: string, content?: unknown[]) => {
     const args = () => ({
       adapter: prov.adapter, endpoint: prov.endpoint, apiKey,
-      model, prompt, temperature, maxTokens, drop: dropped, content,
+      model, prompt, temperature, maxTokens, drop: dropped, content, effort,
     });
     try {
-      return await callModel(args());
+      return counted(await callModel(args()));
     } catch (e: any) {
       const said = String(e.said ?? '');
-      const blamed = ['temperature', 'max_tokens', 'top_p'].find(
+      const blamed = ['temperature', 'max_tokens', 'top_p', 'effort'].find(
         p => said.includes(p) && !dropped.includes(p));
       if (!blamed || !(e.status >= 400 && e.status < 500)) throw e;
       dropped.push(blamed);
-      return await callModel(args());
+      return counted(await callModel(args()));
     }
   };
-  return { callOnce, dropped };
+  return { callOnce, dropped, spent };
 }
 

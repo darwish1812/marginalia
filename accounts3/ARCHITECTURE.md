@@ -2417,6 +2417,14 @@ role, which exists only inside an Edge Function:
 | `quota_overrides` | a raised monthly allowance for one reader | no |
 | `runs` | quota accounting. Never prompts or replies | no |
 
+`effort.sql` adds `providers.effort` (how hard Claude works at an answer; empty is not sent,
+so the model's own default applies) and `runs.tokens_in` and `tokens_out`, what each request
+was charged for. Until December 2026 the cost of a card was estimated from the length of the
+reply, which leaves out the thinking, and that is paid for. It must run before `enrich` is
+deployed: the counts go in the same update as `requested`, and a missing column refuses it all.
+Effort is set in the table; the console has no control for it yet. `speak` does not send it:
+its judge is allowed 300 tokens, and a high effort could spend them all before answering.
+
 `tts-voice.sql` holds `tts_log` — what each synthesis cost and whether it
 worked. No policies, same reasoning. `aloud.sql` gives it a `kind`, `read` or `aloud`, so the
 day's spoken tests can be counted apart from words read out; `video-call.sql` adds `line`, a

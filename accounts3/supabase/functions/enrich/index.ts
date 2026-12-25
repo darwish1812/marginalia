@@ -445,7 +445,7 @@ Deno.serve(async (req) => {
     const temperature = cfg.temperature ?? prov.data.temperature ?? null;
     const maxTokens = cfg.max_tokens ?? prov.data.max_tokens ?? 4000;
 
-    const { callOnce, dropped } = modelCaller(prov.data, apiKey, model, temperature, maxTokens);
+    const { callOnce, dropped, spent } = modelCaller(prov.data, apiKey, model, temperature, maxTokens, prov.data.effort);
 
     const chunks: string[][] = [];
     for (let i = 0; i < items.items.length; i += batch) chunks.push(items.items.slice(i, i + batch));
@@ -470,7 +470,7 @@ Deno.serve(async (req) => {
       }
     } catch (e: any) {
       await db.from('runs').update({
-        error: String(e.message ?? e).slice(0, 300), ms, requested: sent,
+        error: String(e.message ?? e).slice(0, 300), ms, requested: sent, ...spent,
       }).eq('id', run.data!.id);
       const s = e.status ?? 0;
       const admin = await isAdmin(user.id);
@@ -514,7 +514,7 @@ Deno.serve(async (req) => {
       }, kind === 'limited' ? 429 : 502);
     }
 
-    await db.from('runs').update({ returned: parts.length, ms }).eq('id', run.data!.id);
+    await db.from('runs').update({ returned: parts.length, ms, ...spent }).eq('id', run.data!.id);
 
     return json({
       run_id: run.data!.id, chunks: parts.length, text: parts.join('\n'), parts,
@@ -546,7 +546,7 @@ Deno.serve(async (req) => {
     if (!apiKey && !isLocalEndpoint(prov.endpoint)) return json({ error: 'no key' }, 503);
     const temperature = cfg.temperature ?? prov.temperature ?? null;
     const maxTokens = cfg.max_tokens ?? prov.max_tokens ?? 4000;
-    const { callOnce } = modelCaller(prov, apiKey, tcap.model, temperature, maxTokens);
+    const { callOnce, spent } = modelCaller(prov, apiKey, tcap.model, temperature, maxTokens, prov.effort);
 
     const run = await db.from('runs').insert({ app_id: APP_ID, subject: user.id, model: tcap.model, requested: 0 })
       .select('id').single();
@@ -554,7 +554,7 @@ Deno.serve(async (req) => {
     try {
       if (!words.some((x) => x.found)) {
         const phrases = parsePhrases((await callOnce(phrasesPrompt(words))).text, words);
-        await db.from('runs').update({ returned: 0, ms: Date.now() - started }).eq('id', run.data!.id);
+        await db.from('runs').update({ returned: 0, ms: Date.now() - started, ...spent }).eq('id', run.data!.id);
         return json({ pictures: words.map((x, k) => ({ w: x.w, q: phrases[k], pic: null })) });
       }
       const found: Candidate[][] = words.map((x) => x.found ?? []);
@@ -586,10 +586,10 @@ Deno.serve(async (req) => {
           if (p != null) pics[l.at] = asPicture(found[l.at][l.i[p]]);
         });
       }
-      await db.from('runs').update({ returned: pics.filter(Boolean).length, ms: Date.now() - started }).eq('id', run.data!.id);
+      await db.from('runs').update({ returned: pics.filter(Boolean).length, ms: Date.now() - started, ...spent }).eq('id', run.data!.id);
       return json({ pictures: words.map((x, k) => ({ w: x.w, pic: pics[k] })) });
     } catch (e: any) {
-      await db.from('runs').update({ error: ('pictures: ' + String(e.message ?? e)).slice(0, 300), ms: Date.now() - started })
+      await db.from('runs').update({ error: ('pictures: ' + String(e.message ?? e)).slice(0, 300), ms: Date.now() - started, ...spent })
         .eq('id', run.data!.id);
       return json({ error: 'pictures', message: 'No pictures this time.' }, 502);
     }
@@ -621,18 +621,18 @@ Deno.serve(async (req) => {
     const prov = tcap.provider;
     const apiKey = await keyFor(tcap.provider_id, user.id);
     if (!apiKey && !isLocalEndpoint(prov.endpoint)) return json({ error: 'no key' }, 503);
-    const { callOnce } = modelCaller(prov, apiKey, tcap.model, cfg.temperature ?? prov.temperature ?? null, cfg.max_tokens ?? prov.max_tokens ?? 4000);
+    const { callOnce, spent } = modelCaller(prov, apiKey, tcap.model, cfg.temperature ?? prov.temperature ?? null, cfg.max_tokens ?? prov.max_tokens ?? 4000, prov.effort);
 
     const run = await db.from('runs').insert({ app_id: APP_ID, subject: user.id, model: tcap.model, requested: 1 }).select('id').single();
     const started = Date.now();
     try {
       const said = parseSuggestion((await callOnce(suggestPrompt(fields, loose))).text, fields, loose);
       if (!said) throw new Error('the reply was not the JSON asked for');
-      await db.from('runs').update({ returned: 1, ms: Date.now() - started }).eq('id', run.data!.id);
+      await db.from('runs').update({ returned: 1, ms: Date.now() - started, ...spent }).eq('id', run.data!.id);
       return json(said);
     } catch (e: any) {
       // Not charged for: the reader got nothing.
-      await db.from('runs').update({ error: ('suggestion: ' + String(e.message ?? e)).slice(0, 300), ms: Date.now() - started, requested: 0 })
+      await db.from('runs').update({ error: ('suggestion: ' + String(e.message ?? e)).slice(0, 300), ms: Date.now() - started, requested: 0, ...spent })
         .eq('id', run.data!.id);
       return json({ error: 'model' }, 502);
     }
@@ -659,18 +659,18 @@ Deno.serve(async (req) => {
     const prov = tcap.provider;
     const apiKey = await keyFor(tcap.provider_id, user.id);
     if (!apiKey && !isLocalEndpoint(prov.endpoint)) return json({ error: 'no key' }, 503);
-    const { callOnce } = modelCaller(prov, apiKey, tcap.model, cfg.temperature ?? prov.temperature ?? null, cfg.max_tokens ?? prov.max_tokens ?? 4000);
+    const { callOnce, spent } = modelCaller(prov, apiKey, tcap.model, cfg.temperature ?? prov.temperature ?? null, cfg.max_tokens ?? prov.max_tokens ?? 4000, prov.effort);
 
     const run = await db.from('runs').insert({ app_id: APP_ID, subject: user.id, model: tcap.model, requested: 1 }).select('id').single();
     const started = Date.now();
     try {
       const a = parseArabic((await callOnce(arabicPrompt(x))).text, x);
       if (!a) throw new Error('the reply was not one new Arabic gloss');
-      await db.from('runs').update({ returned: 1, ms: Date.now() - started }).eq('id', run.data!.id);
+      await db.from('runs').update({ returned: 1, ms: Date.now() - started, ...spent }).eq('id', run.data!.id);
       return json({ a });
     } catch (e: any) {
       // Not charged for: the reader got nothing.
-      await db.from('runs').update({ error: ('arabic: ' + String(e.message ?? e)).slice(0, 300), ms: Date.now() - started, requested: 0 })
+      await db.from('runs').update({ error: ('arabic: ' + String(e.message ?? e)).slice(0, 300), ms: Date.now() - started, requested: 0, ...spent })
         .eq('id', run.data!.id);
       return json({ error: 'model', message: 'No new Arabic this time.' }, 502);
     }
