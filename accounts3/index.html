@@ -9175,18 +9175,23 @@ async function fileWaiting(H){
    builds that from a template it holds itself, because a shared key that forwards whatever
    text a browser sends is an open proxy. */
 let testEnrich = null;        // a test lends the gateway's reply here, once for each group
-/* In groups, side by side (December 2026). A drawing made from the ready-made figures takes about
-   nine seconds a word, and a request of eleven words was cut off by the gateway after 119, so a
-   whole list in one request would lose the longer lists. Five words take about 50 seconds. No
-   more than four at once, because a crowd of requests is what a provider's rate limit refuses.
-   One request still: a blank booklet, whose fields have to be proposed for the whole list
-   together, and a list too long for the allowance or for one press, so that the gateway refuses
-   it whole rather than after half of it has been spent. */
+/* In groups, side by side (December 2026). Drawing with the ready-made figures, the model thinks
+   for most of the wait and takes the words of a request one after another: three words took 41
+   and 53 seconds together, and 25 as three requests. So a list is spread evenly over four. Never
+   more than five words in one, since a request of eleven was cut off by the gateway after 119
+   seconds; nor more than four at once, because a crowd of requests is what a provider's rate
+   limit refuses. One request still: a blank booklet, whose fields have to be proposed for the
+   whole list together, and a list too long for the allowance or for one press, so that the
+   gateway refuses it whole rather than after half of it has been spent. */
 function wordGroups(items){
-  const G = GATEWAY || {}, whole = !FIELDS.length || items.length > (G.max_per_run || 60)
-    || (G.quota_limit != null && (G.quota_used||0) + items.length > G.quota_limit);
+  const G = GATEWAY || {}, n = items.length, whole = !FIELDS.length || n > (G.max_per_run || 60)
+    || (G.quota_limit != null && (G.quota_used||0) + n > G.quota_limit);
+  const many = whole ? 1 : Math.max(Math.min(n, 4), Math.ceil(n / 5));
   const out = [];
-  for(let k=0; k<items.length; k += whole ? items.length : 5) out.push(items.slice(k, whole ? items.length : k+5));
+  for(let k=0, at=0; k<many; k++){
+    const size = Math.ceil((n - at) / (many - k));
+    out.push(items.slice(at, at += size));
+  }
   return out;
 }
 async function askWords(items){
@@ -9239,13 +9244,13 @@ async function askGateway(session, items){
   return body;
 }
 
-/* How long it usually takes, with the ready-made figures of December 2026: five words 44 to 75
-   seconds. Four groups of five are written at once, but the wait is for the slowest, so twenty
-   words took 81 and not the 50 first promised here. Said because a wait with no length is taken
-   for a fault. */
+/* How long it usually takes, with the ready-made figures of December 2026: about fifteen seconds
+   for a word and ten more for each one after it in the same request. The wait is for the slowest
+   of the four written at once, which is half as long again: three words took 25 seconds, and
+   twenty took 81. Said because a wait with no length is taken for a fault. */
 function usualWait(n){
-  const groups = Math.min(Math.ceil(n / 5), 4);
-  return Math.round((5 + 10 * Math.min(n, 5) + 8 * (groups - 1)) * Math.ceil(n / 20) / 5) * 5;
+  const groups = Math.max(Math.min(n, 4), Math.ceil(n / 5));
+  return Math.round((5 + 10 * Math.ceil(n / groups)) * (n>1 ? 1.5 : 1) * Math.ceil(groups / 4) / 5) * 5;
 }
 function showWaiting(items){
   const el = (tag, cls, ...kids)=>{ const e = document.createElement(tag); if(cls) e.className = cls; e.append(...kids); return e; };

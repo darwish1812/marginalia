@@ -369,12 +369,20 @@ nobody under it. A word is dearer: 0.11 to 0.15 of a cent against about 0.09, by
 counted, the higher figure from twenty words sent through the published page. It is slower too:
 eleven words took 91 and 113 seconds, and a third run was cut off by the gateway after 119.
 
-That last is why the booklet now sends a list in groups of five, four at a time. Lists of twenty
+That last is why the booklet now sends a list in groups of at most five, four at a time. Lists of twenty
 are ordinary, and in one request they would have been lost; in groups, twenty took 81 seconds. One group failing keeps the others,
 and its words stay in the box. The gateway's own division, one part after another inside a
 request, is left for a blank booklet, which must go whole so that its fields are proposed once;
 past `batch_size` it still joins its parts in a form the booklet cannot read. **Cost:** the
-instructions are sent once for each group, and a list counts as several runs in the log.
+instructions are sent once for each group, about 0.05 of a cent, and a list counts as several
+runs in the log.
+
+The reader then waited 53 seconds for three words that had taken about 14 the week before, sent
+them again, and asked what was wrong. Between eight and nine parts in ten of what the model
+writes for this rule is thinking, and a list of up to five went as one request, so its words
+waited for one another. A list is now spread evenly over the four: the same three took 25. Low
+effort was tried as well, on ten words. It was about a third faster and its drawings were mixed,
+a crown slipped down over a face, so the effort was left alone.
 
 The softer rule before this one had Haiku putting English beside the Arabic, so rule 7 now says the clarifier is
 in Arabic too. No later run showed it again; whether the longer rule was the cause is not known.
