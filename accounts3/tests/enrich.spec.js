@@ -2,6 +2,7 @@
 /* One press on Enrich: the list sent once, a wait that can be seen, and one word left out of what
  * comes back (December 2026). The gateway's reply is lent through testEnrich, and comes when the
  * test says. Each case names the fault it stands for. */
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 
 const PHONE = { width: 375, height: 812 };
@@ -187,6 +188,35 @@ test('a short list is spread over four requests', async ({ page }) => {
   await expect.poll(() => sent(page)).toEqual(MANY.slice(0, 3).map(w => [w]));
   const sizes = await page.evaluate(m => [1, 4, 5, 7, 20, 21].map(n => wordGroups(m.slice(0, n)).map(g => g.length)), Array.from({ length: 21 }, (_, k) => 'w' + k));
   expect(sizes).toEqual([[1], [1, 1, 1, 1], [2, 1, 1, 1], [2, 2, 2, 1], [5, 5, 5, 5], [5, 4, 4, 4, 4]]);
+});
+
+/* Faults: a gateway run in Mumbai for a database in Stockholm, which put 4 to 10 seconds on every
+   request; no words at all while Frankfurt is down; and words sent, and charged for, twice
+   because an answer was lost on its way back. */
+test('the gateway is asked for in Frankfurt, and left only when Frankfurt is down', async ({ page }) => {
+  await page.goto('/index.local.html');
+  const go = (first, probe) => page.evaluate(async ([first, probe]) => {
+    const real = window.fetch, went = [];
+    window.fetch = async (url, o) => {
+      const far = !String(url).includes('forceFunctionRegion=eu-central-1'), me = String(url).includes('/me');
+      went.push((far ? 'nearest' : 'frankfurt') + (me ? ' /me' : ' /run ' + o.body));
+      const s = far ? 200 : me ? probe : first;
+      if (!s) throw new TypeError('Failed to fetch');
+      return new Response('{}', { status: s });
+    };
+    try { return { went, got: await toGateway('/run', { method: 'POST', body: 'x' }).then(r => r.status, e => e.message) }; }
+    finally { window.fetch = real; }
+  }, [first, probe]);
+  const F = 'frankfurt /run x', ME = 'frankfurt /me', N = 'nearest /run x';
+  expect(await go(200, 401)).toEqual({ went: [F], got: 200 });
+  expect(await go(502, 401), 'an answer, if a bad one').toEqual({ went: [F], got: 502 });
+  expect(await go(0, 0), 'down').toEqual({ went: [F, ME, N], got: 200 });
+  expect(await go(503, 503), 'down, and saying so').toEqual({ went: [F, ME, N], got: 200 });
+  expect(await go(0, 401), 'an answer lost, and the words sent twice').toEqual({ went: [F, ME], got: 'Failed to fetch' });
+  expect(await go(503, 401), 'the gateway\'s own refusal').toEqual({ went: [F, ME], got: 503 });
+  /* and nothing goes round it */
+  const src = readFileSync('index.html', 'utf8');
+  expect(src.match(/fetch\(FN \+ [^)]*/g)).toEqual(["fetch(FN + path + there, opts", "fetch(FN + '/me' + there, {signal: AbortSignal.timeout(5000", 'fetch(FN + path, opts']);
 });
 
 /* Faults: half a list spent before the gateway refuses the rest; and a blank booklet given a

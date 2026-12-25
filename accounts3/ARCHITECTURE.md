@@ -384,6 +384,15 @@ waited for one another. A list is now spread evenly over the four: the same thre
 effort was tried as well, on ten words. It was about a third faster and its drawings were mixed,
 a crown slipped down over a face, so the effort was left alone.
 
+**The gateway beside the database (25 December 2026).** Some of the wait was never the model's.
+`runs.ms` counts only the model, so nothing in the log showed it: `/me`, which asks no model
+anything, took 4 to 10 seconds. Supabase runs a function near the reader, here Mumbai, and each
+request reads the database in Stockholm about ten times in turn. Asked for in Frankfurt the same
+request took about one second (`toGateway` in `index.html`). **Cost:** a region asked for is not
+left by itself when it fails. The booklet leaves it only after asking again and getting no
+answer, since words sent twice are charged twice. A reader elsewhere gains less, but the
+database is in the same place for everyone.
+
 The softer rule before this one had Haiku putting English beside the Arabic, so rule 7 now says the clarifier is
 in Arabic too. No later run showed it again; whether the longer rule was the cause is not known.
 
@@ -1733,8 +1742,9 @@ streams, and closes. What that cost, and what was decided:
   OpenAI's. What it costs: a change in the console reaches readers up to a minute late;
   a signed-out token stays good here until it expires; a cold gateway still pays the full
   lookups once. Running the gateway in the database's region (Stockholm) was tried with
-  `forceFunctionRegion` and made no difference; whether that setting took effect is not
-  known. What is left is OpenAI's: about 0.9 s to connect, which only a held connection
+  `forceFunctionRegion` and made no difference, because it did not take effect: asked for
+  Stockholm, Mumbai answers (seen on 25 December in `x-sb-edge-region`). Frankfurt does take
+  effect, and the booklet's requests to `enrich` now go there; `speak` has not been moved. What is left is OpenAI's: about 0.9 s to connect, which only a held connection
   removes, and about 0.9 s to the first sound.
 - **A held connection (2026-12-09).** The gateway now keeps its connection to OpenAI open for
   a minute between taps (`Line` and `linePool` in `readAloud.ts`), one per voice, because

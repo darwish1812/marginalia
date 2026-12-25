@@ -7908,7 +7908,7 @@ document.getElementById('automerge').addEventListener('click', async ()=>{
   btn.disabled = true;
   try{
     const {data:{session}} = await sb.auth.getSession();
-    const r = await fetch(FN + '/me', {
+    const r = await toGateway('/me', {
       method:'POST',
       headers:{Authorization:'Bearer '+session.access_token, 'Content-Type':'application/json'},
       body: JSON.stringify({auto_merge: want})
@@ -7983,6 +7983,28 @@ function paintEnrich(){
 const FN_BASE = (['localhost','127.0.0.1'].includes(location.hostname) &&
                  localStorage.getItem('fn')) || SUPABASE_URL;
 const FN = ACCOUNTS ? FN_BASE + '/functions/v1/enrich' : null;
+/* Every request to the gateway, run beside the database (December 2026). Supabase runs a function
+   in the region nearest the reader; for this reader that is Mumbai, and the database is in
+   Stockholm. Each request reads the database about ten times, one after another, and with no
+   model in it at all took 4 to 10 seconds. In Frankfurt it took about one. Stockholm itself
+   cannot be asked for: Mumbai answers instead.
+
+   A region that is asked for is not left when it fails, so that is done here, and only once
+   Frankfurt has been asked again and does not answer. A lost answer is not proof: the words may
+   have been written and charged for, and sending them again would charge for them twice. */
+async function toGateway(path, opts){
+  const there = '?forceFunctionRegion=eu-central-1';
+  let r = null, why = null;
+  try{ r = await fetch(FN + path + there, opts); }
+  catch(e){ if(opts.signal && opts.signal.aborted) throw e; why = e; }
+  if(r && r.status!==503) return r;
+  let up = false;
+  /* asked without signing in: the gateway's own refusal says that it is running */
+  try{ up = (await fetch(FN + '/me' + there, {signal: AbortSignal.timeout(5000)})).status===401; }catch(e){}
+  if(!up) return fetch(FN + path, opts);
+  if(why) throw why;
+  return r;
+}
 let GATEWAY = {enabled:false, auto_merge:false, quota_used:0, quota_limit:0, resets:''};
 
 /* ---------- a model on this machine ----------
@@ -8007,7 +8029,7 @@ async function localTarget(){
   try{
     const {data:{session}} = await sb.auth.getSession();
     if(!session) return null;
-    const r = await fetch(FN + '/admin/config', {headers:{Authorization:'Bearer '+session.access_token}});
+    const r = await toGateway('/admin/config', {headers:{Authorization:'Bearer '+session.access_token}});
     if(!r.ok) return null;
     const d = await r.json();
     const prov = (d.providers||[]).find(x => x.id === d.config.provider_id);
@@ -8112,7 +8134,7 @@ async function loadGateway(){
   try{
     const {data:{session}} = await sb.auth.getSession();
     if(!session) throw new Error('signed out');
-    const r = await fetch(FN + '/me', {headers:{Authorization:'Bearer '+session.access_token}});
+    const r = await toGateway('/me', {headers:{Authorization:'Bearer '+session.access_token}});
     if(!r.ok) throw new Error('me ' + r.status);
     GATEWAY = await r.json();
   }catch(e){
@@ -8579,7 +8601,7 @@ async function askHome(body){
   if(!session) throw new Error('signed out');
   const stop = new AbortController(), late = setTimeout(()=>stop.abort(), 60000);
   try{
-    const r = await fetch(FN + '/suggest', {method:'POST', signal:stop.signal,
+    const r = await toGateway('/suggest', {method:'POST', signal:stop.signal,
       headers:{Authorization:'Bearer ' + session.access_token, 'Content-Type':'application/json'}, body:JSON.stringify(body)});
     const b = await r.json().catch(()=>null);
     if(!r.ok) throw Object.assign(new Error('HTTP ' + r.status), {soft: r.status===429 && b ? b.message : ''});
@@ -9231,7 +9253,7 @@ function missedMsg(missed){
   return missed.length ? `${missed.length===1 ? 'One word' : missed.length + ' words'} did not come back: ${missed.join(', ')}. Still in your list, to ask for again.` : '';
 }
 async function askGateway(session, items){
-  const r = await fetch(FN + '/run', {
+  const r = await toGateway('/run', {
     method:'POST',
     headers:{Authorization:'Bearer '+session.access_token, 'Content-Type':'application/json'},
     body: JSON.stringify({items, fields: FIELDS.map(({id,name,note})=>({id,name,note}))})
@@ -9416,7 +9438,7 @@ async function askArabic(x){
   else{
     const {data:{session}} = await sb.auth.getSession();
     if(!session) throw Object.assign(new Error('signed out'), {soft:'You are signed out.'});
-    const r = await fetch(FN + '/arabic', {method:'POST',
+    const r = await toGateway('/arabic', {method:'POST',
       headers:{Authorization:'Bearer ' + session.access_token, 'Content-Type':'application/json'},
       body: JSON.stringify({word})});
     const body = await r.json().catch(()=>null);
@@ -9502,7 +9524,7 @@ async function askPictures(words){
 async function pictureCall(words){
   const {data:{session}} = await sb.auth.getSession();
   if(!session) return null;
-  const r = await fetch(FN + '/picture', {method:'POST',
+  const r = await toGateway('/picture', {method:'POST',
     headers:{Authorization:'Bearer ' + session.access_token, 'Content-Type':'application/json'},
     body: JSON.stringify({words})});
   if(!r.ok) return null;
