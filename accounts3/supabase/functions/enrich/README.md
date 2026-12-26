@@ -66,8 +66,8 @@ curl -s "$FN/admin/config" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: a
 ```
 
 `adapter` selects the request shape, not the company: `openai` covers OpenAI, Groq, DeepSeek,
-OpenRouter, vLLM and LM Studio; `anthropic` is the one other that writes words. `elevenlabs` can
-hold the voice and nothing else; `simli`, `anam` and `tavus` make video calls. Omit `api_key` to
+OpenRouter, vLLM and LM Studio; `anthropic` and `google` are the others that write words. `google` can
+hold the voice too; `elevenlabs` can hold the voice and nothing else; `simli`, `anam` and `tavus` make video calls. Omit `api_key` to
 keep the key already stored, and omit `id` to create a row rather than edit one.
 
 | Route | Body | What it does |
@@ -85,6 +85,7 @@ calls it directly. `index.html` does not call it at all yet; the booklet still u
 device's own voice.
 | `POST /admin/config` | `{"config":{"template":"…"}}` | The prompt. Must contain `{{WORDS}}`. |
 | `POST /admin/config` | `{"config":{"eleven_voice":"George"}}` | The voice a new reader hears first while ElevenLabs reads the cards. One of the seven in `_shared/eleven.ts`. |
+| `POST /admin/config` | `{"config":{"google_voice":"Sulafat"}}` | The same while Google reads them. One of the seven in `_shared/google.ts`. |
 | `POST /admin/config` | `{"config":{"aloud_manner":"playful"}}` | `warm`, `playful` or `strict`. |
 | `POST /admin/config` | `{"config":{"video_for":"me"}}` | `off`, `me` or `all`. Refused until a Simli key is saved and one test call has worked. `video_face` and `video_voice` choose who is called. |
 | `POST /admin/config` | `{"video_tested":true}` | Sent by the console when its test call has been said to the end. |

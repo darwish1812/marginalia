@@ -56,7 +56,7 @@ stand-in is made to speak, mark and go, and what is checked is the place, the re
 screen. Whether Anam's person follows our instructions can only be heard in a real call.
 Tavus's calls go through the same code, so only what is different is tested (`tests/tavus.spec.js`):
 its room is a stand-in that sends what a real call sent, in the order it was sent.
-ElevenLabs is a stand-in too (`tests/eleven.test.ts`): what is asked of it, in whose voice, and who
+ElevenLabs and Google are stand-ins too (`tests/eleven.test.ts`, `tests/google.test.ts`): what is asked of it, in whose voice, and who
 runs the spoken tests meanwhile. What it sounds like, and whether it accepts a key, is the Test
 voice button's job.
 The book by date (`tests/timeline.spec.js`) holds the clock still and gives the words their dates

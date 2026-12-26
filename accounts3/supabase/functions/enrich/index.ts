@@ -26,12 +26,14 @@ import { arabicPrompt, cleanSense, parseArabic } from './arabic.ts';
 import { cleanNear, MAX_NEW, nearPrompt, parseNear } from './near.ts';
 import { parseSounds, soundPairs, soundPrompt } from './sounds.ts';
 import { drawingsOn, withoutDrawings } from './drawings.ts';
-import { modelCaller } from '../_shared/model.ts';
+import { modelCaller, whyRefused } from '../_shared/model.ts';
 import { aloudWordsOf, CALL_FROM, faceOf, hasAloudWords, hasFace, MANNERS, mannerOf, VIDEO_BY, VIDEO_FOR, videoBy, videoChange, videoFor } from '../_shared/company.ts';
 import { anamFaceOf, anamLengthOf, hasAnamFace, hasAnamLength, hasAnamVoice } from '../_shared/anam.ts';
 import { hasTavusFace, hasTavusLength, tavusFaceOf, tavusLengthOf } from '../_shared/tavus.ts';
 import { VOICES } from '../_shared/voices.ts';
-import { ELEVEN_VOICES, elevenVoiceFor, hasElevenVoice, testsProvider } from '../_shared/eleven.ts';
+import { hasElevenVoice, testsProvider } from '../_shared/eleven.ts';
+import { cardVoices } from '../_shared/cardVoices.ts';
+import { hasGoogleVoice } from '../_shared/google.ts';
 
 const APP_ID = 'marginalia';
 
@@ -324,19 +326,19 @@ Deno.serve(async (req) => {
     // Spoken tests have their own switch (aloud-switch.sql). They used to need the voice on
     // as well, so turning the natural voice off to let the device read the cards took the
     // tests away with it. Each needs its own provider to have answered the voice test once, and
-    // while ElevenLabs reads the cards those are two providers (testsProvider).
+    // while ElevenLabs or Google reads the cards those are two providers (testsProvider).
     const on = !!cfg.tts_enabled && !!cfg.tts_tested_at;
     const testsOn = (cfg as any).aloud_enabled === true && !!(cfg as any).aloud_tested_at;
     const [scap, ear] = await Promise.all([
       on || testsOn ? capability('speech') : null, testsOn ? testsHeld() : null]);
-    const eleven = scap?.provider?.adapter === 'elevenlabs', own = String(cfg.tts_voice || 'cedar');
+    const theirs = cardVoices(scap?.provider?.adapter), own = String(cfg.tts_voice || 'cedar');
     const tts = {
       enabled: on,
-      voice: eleven ? elevenVoiceFor('', cfg) : own,
+      voice: theirs ? theirs.pick('', cfg) : own,
       // Sent only while somebody other than OpenAI reads the cards: the voices there are to choose
       // from, and the one the spoken test keeps, since the reader's choice is then not one it has.
-      voices: eleven ? Object.entries(ELEVEN_VOICES).map(([name, v]) => [name, v.about]) : null,
-      test_voice: eleven ? own : null,
+      voices: theirs?.list ?? null,
+      test_voice: theirs ? own : null,
       aloud: !!ear
         && !!(tcap?.enabled && tcap.provider_id && tcap.model && tcap.tested_at),
       // How the test is, so the booklet's own opening words are in the same manner.
@@ -773,8 +775,9 @@ Deno.serve(async (req) => {
         const row = {
           name: String(p.name ?? 'provider'),
           // 'simli', 'anam' and 'tavus' hold neither job: they are the ways of making a video call, and
-          // are here because a key belongs with the other keys. 'elevenlabs' can hold the voice.
-          adapter: ['anthropic', 'simli', 'anam', 'tavus', 'elevenlabs'].includes(p.adapter) ? p.adapter : 'openai',
+          // are here because a key belongs with the other keys. 'elevenlabs' can hold the voice,
+          // and 'google' the voice or the words.
+          adapter: ['anthropic', 'simli', 'anam', 'tavus', 'elevenlabs', 'google'].includes(p.adapter) ? p.adapter : 'openai',
           endpoint: String(p.endpoint ?? ''),
           // ElevenLabs writes no words, and no model here is what keeps it from being given them.
           model: p.adapter === 'elevenlabs' ? '' : String(p.model ?? ''),
@@ -833,7 +836,7 @@ Deno.serve(async (req) => {
         // list, and anything else is refused rather than quietly written as the first of them.
         for (const [k, ok] of [
           ['aloud_manner', (v: any) => MANNERS.includes(v)], ['aloud_words', hasAloudWords], ['video_for', (v: any) => VIDEO_FOR.includes(v)],
-          ['eleven_voice', hasElevenVoice], ['video_face', hasFace], ['video_voice', (v: any) => VOICES.has(v)],
+          ['eleven_voice', hasElevenVoice], ['google_voice', hasGoogleVoice], ['video_face', hasFace], ['video_voice', (v: any) => VOICES.has(v)],
           ['video_by', (v: any) => VIDEO_BY.includes(v)], ['anam_face', hasAnamFace], ['anam_voice', hasAnamVoice], ['anam_length', hasAnamLength],
           ['tavus_face', hasTavusFace], ['tavus_length', hasTavusLength],
         ] as [string, (v: any) => boolean][]) {
@@ -1165,7 +1168,7 @@ Deno.serve(async (req) => {
       }
       if (!res.ok) {
         const said = await res.text();
-        let msg = ''; try { msg = JSON.parse(said)?.error?.message ?? ''; } catch (_) {}
+        const msg = whyRefused(said);
         return json({ error: 'refused', status: res.status, message: msg || 'It would not list its models.' }, 502);
       }
 
@@ -1175,6 +1178,8 @@ Deno.serve(async (req) => {
       const models = raw
         .map((m: any) => (typeof m === 'string' ? m : m?.id ?? m?.name))
         .filter((x: any) => typeof x === 'string' && x)
+        // Google lists "models/gemini-…" and answers to the plain name, which is the one it is known by.
+        .map((x: string) => x.replace(/^models\//, ''))
         .slice(0, 500);   // a catalogue, not a payload
 
       return json({ models });

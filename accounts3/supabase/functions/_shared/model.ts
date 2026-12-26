@@ -19,6 +19,12 @@ export type CallArgs = {
   content?: unknown[];    // in place of the prompt: text and images, for the picture lookup
 };
 
+// The provider's own sentence out of a refusal. Google puts the same shape inside a list, and read
+// as an object that gave nothing: its reason was lost, and so was the retry below that depends on it.
+export function whyRefused(body: string): string {
+  try { const j = JSON.parse(body); return String((Array.isArray(j) ? j[0] : j)?.error?.message ?? ''); } catch (_) { return ''; }
+}
+
 // What a request was charged for. Null when the provider does not say.
 export type Spent = { tokens_in: number | null; tokens_out: number | null };
 
@@ -75,8 +81,7 @@ export async function callModel(a: CallArgs): Promise<{ text: string; ms: number
     // low", "model not found", "max_tokens too large" — and both the OpenAI and Anthropic
     // shapes keep it in the same place. Flattening that to "could not be reached" throws
     // away the only part of the answer worth reading.
-    let said = '';
-    try { said = JSON.parse(body)?.error?.message ?? ''; } catch (_) {}
+    const said = whyRefused(body);
     // The status is carried so the app can tell "the key was refused" from "slow down",
     // which are different messages to a reader and different actions to an administrator.
     throw Object.assign(new Error(body.slice(0, 400)), { status: res.status, said });

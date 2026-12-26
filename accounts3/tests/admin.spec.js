@@ -986,14 +986,14 @@ test('ElevenLabs is a provider of the voice and not of the words, and is not the
   await expect(page.locator('#voicemodel')).toBeHidden();
   await expect(page.locator('#keyneeds')).toContainText('Text to Speech');
   await expect(page.locator('#voicenote')).toHaveText('$0.08 per 1,000 characters.');
-  await page.locator('#elevenmodel').selectOption('eleven_flash_v2_5');
+  await page.locator('#pickmodel').selectOption('eleven_flash_v2_5');
   await expect(page.locator('#voicenote')).toHaveText('$0.04 per 1,000 characters.');
   await page.locator('#apikey').fill('a-key-for-the-test');
   await page.locator('#saveprov').click();
   await expect.poll(async () => (await posts(page)).length).toBe(1);
   expect((await posts(page))[0].provider).toEqual({ name: 'ElevenLabs', adapter: 'elevenlabs', endpoint: 'https://api.elevenlabs.io', model: '', voice_model: 'eleven_flash_v2_5', api_key: 'a-key-for-the-test' });
   await row.locator('[data-edit]').click();
-  await expect(page.locator('#elevenmodel')).toHaveValue('eleven_v4');
+  await expect(page.locator('#pickmodel')).toHaveValue('eleven_v4');
   await page.locator('#preset').selectOption('openai');
   await expect(page.locator('#voicemodel'), 'its model was left for OpenAI').toHaveValue('');
   await expect(page.locator('#keyneeds')).toBeHidden();
@@ -1003,6 +1003,78 @@ test('ElevenLabs is a provider of the voice and not of the words, and is not the
   await expect(page.locator('#voicemodel'), 'OpenAI lost the model it was saved with').toHaveValue('gpt-realtime-2.1-mini');
   await expect(page.locator('#voicemodel')).toBeVisible();
   await expect(page.locator('#model')).toBeVisible();
+});
+
+/* ---- Google, for either job ----
+   Faults: Google left out of the words, which it can write, or given a job by being added; its price
+   lost under the count the model list leaves; a comment back in the names, which the administrator
+   asked to have out; its models offered to ElevenLabs or left for OpenAI; and nobody told that a key
+   without billing stops after three cards. */
+const GOOGLE = { id: 16, name: 'Google', adapter: 'google', endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: 'gemini-3.5-flash-lite', voice_model: 'gemini-3.8-flash-lite-tts', key_last4: 'goog' };
+const google = (change = () => {}) => s => {
+  s.providers.push({ ...GOOGLE }); s.keys.push({ provider_id: 16 }); s.tests_provider_id = 4;
+  Object.assign(s.config, { tts_enabled: true, google_voice: 'Aoede' }); change(s);
+};
+test('Google can be given the words or the voice, and is given neither by being added', async ({ page }) => {
+  await videoConsole(page, google());
+  expect(await page.locator('#textprov option').allTextContents()).toContain('Google');
+  expect(await page.locator('#voiceprov option').allTextContents()).toContain('Google');
+  await expect(page.locator('#voiceprov'), 'OpenAI lost the voice').toHaveValue('4');
+  await expect(page.locator('#ttsstate')).toHaveText('On');
+  await show(page, 'provs');
+  const row = page.locator('#provrows tr[data-id="16"]');
+  await expect(row, 'a provider nothing uses is among the ones in use').toHaveClass(/idle/);
+  await page.locator('#addprov').click();
+  await page.locator('#preset').selectOption('google');
+  await expect(page.locator('#pname')).toHaveValue('Google');
+  await expect(page.locator('#model')).toBeVisible();
+  await expect(page.locator('#keyneeds')).toContainText('billing');
+  await expect(page.locator('#pickmodel option')).toHaveText(['Gemini 3.8 Flash', 'Gemini 3.8 Flash-Lite', 'Gemini 3.1 Flash (preview)']);
+  await expect(page.locator('#voicenote')).toHaveText('1.4¢ a minute of speech; 2.7¢ from 1 January 2027.');
+  await page.locator('#pickmodel').selectOption('gemini-3.1-flash-tts-preview');
+  await expect(page.locator('#voicenote')).toHaveText('3¢ a minute of speech.');
+  await page.evaluate(() => { const was = api; api = async (p, o) => p === '/admin/provider/models' ? { models: ['gemini-3.5-flash-lite', 'gemini-3.8-flash-tts'] } : was(p, o); });
+  await page.locator('#apikey').fill('a-key-for-the-test');
+  await page.locator('#fetchmodels').click();
+  await expect(page.locator('#modelnote')).toContainText('1 can answer a prompt');
+  await expect(page.locator('#voicenote'), 'the price gave way to a count').toHaveText('3¢ a minute of speech.');
+  await page.locator('#editortitle').click();
+  await page.locator('#saveprov').click();
+  await expect.poll(async () => (await posts(page)).length).toBe(1);
+  expect((await posts(page))[0].provider).toEqual({ name: 'Google', adapter: 'google', endpoint: GOOGLE.endpoint, model: 'gemini-3.5-flash-lite', voice_model: 'gemini-3.1-flash-tts-preview', api_key: 'a-key-for-the-test' });
+  await row.locator('[data-edit]').click();
+  await expect(page.locator('#pickmodel'), 'opened on a model it was not saved with').toHaveValue('gemini-3.8-flash-lite-tts');
+  await page.locator('#preset').selectOption('elevenlabs');
+  await expect(page.locator('#pickmodel')).toHaveValue('eleven_v4');
+  await expect(page.locator('#keyneeds')).toContainText('Text to Speech');
+  await page.locator('#preset').selectOption('openai');
+  await expect(page.locator('#voicemodel'), 'its model was left for OpenAI').toHaveValue('');
+  await expect(page.locator('#keyneeds')).toBeHidden();
+});
+
+/* Faults: Google's cards offered, tried or saved in ElevenLabs' voices or OpenAI's; the spoken tests
+   going with the cards; and a voice in the console that the gateway has never heard of. */
+test('while Google reads the cards, the voices are its own and OpenAI keeps the tests', async ({ page }) => {
+  const asked = await videoConsole(page, google(s => {
+    s.capabilities[1].provider_id = 16; s.capabilities[1].tested_at = null;
+    Object.assign(s.config, { tts_enabled: false, tts_tested_at: null });
+  }));
+  await page.evaluate(() => { window.Audio = function () { return { play: async () => {}, pause() {} }; }; });
+  await expect(page.locator('#ttsby')).toHaveText('Google · Aoede');
+  await expect(page.locator('#aloudstate')).toHaveText('On');
+  await expect(page.locator('#aloudby')).toContainText('OpenAI');
+  await show(page, 'voice');
+  await expect(page.locator('#googlebox')).toBeVisible();
+  await expect(page.locator('#elevenbox')).toBeHidden();
+  await expect(page.locator('#ttsinstructions'), 'directions nobody follows').toBeHidden();
+  const known = [...readFileSync('supabase/functions/_shared/google.ts', 'utf8').matchAll(/(\w+): '(\w+)'/g)].map(m => [m[1], m[2]]);
+  expect(known).toHaveLength(7);
+  expect(await page.evaluate(() => GOOGLE_VOICES)).toEqual(known);
+  await pickVoice(page, 'googlevoice', 'Puck');
+  await expect.poll(() => posts(page)).toEqual([{ config: { google_voice: 'Puck' } }]);
+  await page.locator('#ttssay').click();
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0]).toMatchObject({ path: '/test', voice: 'Puck' });
 });
 
 /* Faults: the tests and the video call taken from every reader because the cards moved; tests said
@@ -1276,7 +1348,7 @@ test('ElevenLabs fits a phone, a tablet and a laptop', async ({ page }) => {
         const c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(s).font;
         return Math.max(...[...s.options].map(o => c.measureText(o.text).width)) > s.clientWidth - 34; };
       const cut = [], side = [];
-      for (const [row, id] of [['provs', 'elevenmodel'], ['voice', 'elevenvoice'], ['voice', 'voiceprov'], ['aloud', 'ttsvoice']]) {
+      for (const [row, id] of [['provs', 'pickmodel'], ['voice', 'elevenvoice'], ['voice', 'voiceprov'], ['aloud', 'ttsvoice']]) {
         if (row === 'provs') openEditor(STATE.providers.find(p => p.id === 15)); else openRow(row);
         if (cuts(id)) cut.push(id);
         side.push(document.documentElement.scrollWidth - innerWidth);

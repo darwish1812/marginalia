@@ -1,4 +1,4 @@
-// Marginalia — spoken words (text-to-speech through the gateway, by OpenAI or ElevenLabs).
+// Marginalia — spoken words (text-to-speech through the gateway, by OpenAI, ElevenLabs or Google).
 //
 // It exists for one reason: the administrator's key must never reach a reader's browser,
 // so the browser asks here and this asks the company holding the voice.
@@ -20,8 +20,10 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { firstSound, isRealtime, linePool, RATE, realtimeUrl, speedFor, wantsStream } from './readAloud.ts';
 import { voiceFor } from '../_shared/voices.ts';
-import { elevenVoiceFor, testsProvider } from '../_shared/eleven.ts';
+import { testsProvider } from '../_shared/eleven.ts';
+import { cardVoices } from '../_shared/cardVoices.ts';
 import { elevenSpeech } from './eleven.ts';
+import { googleSpeech } from './google.ts';
 import { keepFor } from './keep.ts';
 import { audioName, cleanCard, hearForm, judgePrompt, KINDS, MAX_AUDIO, perDay, readVerdict, type Kind } from './aloud.ts';
 import { LINES_PER_DAY, linePrompt, MANNER } from './lines.ts';
@@ -110,7 +112,7 @@ function speechBase(endpoint: string): string {
 // both jobs on one key.
 //
 // Two jobs since ElevenLabs (December 2026): 'cards' is the provider holding the voice, and
-// 'tests' the one that runs the spoken tests, which is the same one unless that is ElevenLabs.
+// 'tests' the one that runs the spoken tests, which is the same one unless that is ElevenLabs or Google.
 // See testsProvider.
 type Voice = { key: string; endpoint: string; model: string; adapter: string };
 async function ttsKey(job: 'cards' | 'tests'): Promise<Voice | { error: string }> {
@@ -125,7 +127,7 @@ async function ttsKey(job: 'cards' | 'tests'): Promise<Voice | { error: string }
     return { error: 'no provider holds the voice — give one the Voice column in the console' };
   }
   if (!p) return { error: 'the provider holding the voice no longer exists' };
-  if (p.adapter !== 'openai' && p.adapter !== 'elevenlabs') {
+  if (p.adapter !== 'openai' && !cardVoices(p.adapter)) {
     return { error: 'that provider has no voice this can call' };
   }
   if (!p.voice_model) {
@@ -241,7 +243,7 @@ Deno.serve(async (req) => {
     try {
       const resolved = early ?? await ttsKey(forTest ? 'tests' : 'cards');
       if ('error' in resolved) throw new Error(resolved.error);
-      voice = resolved.adapter === 'elevenlabs' ? elevenVoiceFor(asked, cfg) : voiceFor(asked.toLowerCase(), cfg);
+      voice = cardVoices(resolved.adapter)?.pick(asked, cfg) ?? voiceFor(asked.toLowerCase(), cfg);
       if (isRealtime(resolved.model) && !stream) {
         // A page that did not ask for a stream: the whole word, as one WAV, still down a held
         // line. A booklet that never asked also never sent a speed, so this is ordinary speed.
@@ -285,9 +287,11 @@ Deno.serve(async (req) => {
         });
       }
       // Any other model is read whole, at ordinary speed; the booklet slows it itself. The style
-      // is OpenAI's to follow: ElevenLabs takes no directions, only a voice.
-      const audio = resolved.adapter === 'elevenlabs'
-        ? await elevenSpeech(resolved, text, voice) : await callSpeech(resolved, text, voice, style);
+      // is OpenAI's to follow: ElevenLabs takes no directions, only a voice, and Google takes them
+      // in the same line as the words to be read, where they could be read out.
+      const audio = resolved.adapter === 'elevenlabs' ? await elevenSpeech(resolved, text, voice)
+        : resolved.adapter === 'google' ? await googleSpeech(resolved, text, voice)
+        : await callSpeech(resolved, text, voice, style);
       await logSpeech(chars, voice, null);
       await done?.(resolved);
       return new Response(audio.bytes, {

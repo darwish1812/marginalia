@@ -1877,6 +1877,24 @@ streams, and closes. What that cost, and what was decided:
   - **Not verified:** any sound from ElevenLabs through this code. The key it was built with could
     not make speech. The requests follow its documentation and are tested against a stand-in, so
     how it reads one word alone, and how long it takes, are not known.
+- **Google is a provider for either job, and holds neither (December 2026).** The administrator
+  asked for it to be there to choose, not to be used. It is the one provider besides OpenAI that can
+  write the words or read the cards.
+  - *Its own adapter and not Custom.* Google serves the OpenAI shape for words, so a Custom row could
+    already write them. It does not serve `/audio/speech`: asked there, it answered 404. The row keeps
+    the words' address, and `speak/google.ts` works out the voice's from it.
+  - *What reads the cards is asked in one place* (`_shared/cardVoices.ts`), now that two companies
+    have voices of their own. The spoken tests stay with OpenAI under either, by the rule above.
+  - *What it costs, measured on 26 December 2026:* 2.4 to 2.9 seconds for a short sentence, whole and not
+    streamed; and billing, because a key without it was refused the fourth word in a minute. The form
+    says so. *How it sounds* is hidden: Google takes directions in the same text as the words to be read.
+  - *A choice of one company's voices is still kept in one place on the reader's device*
+    (`vocab-voice-ai-2`), so a reader who chose under ElevenLabs and again under Google keeps the later.
+  - *Its refusals come inside a list.* Read as an object they said nothing, and a setting it refused was
+    never dropped and asked again without. `whyRefused` (`_shared/model.ts`) reads both.
+  - **Verified** with a real key, outside the gateway: all three voice models and one meaning through this
+    code. **Not verified:** a whole card written with the booklet's own instructions, or either job
+    through the deployed gateway. One Arabic sentence tried on `gemini-3.5-flash-lite` had a mistake in it.
 - **A voice is heard before it is chosen (December 2026).** The console's voices were a
   `<select>`, and choosing one saved it at once as every new reader's first voice; *Say it* spoke
   only the voice saved. So the only way to hear Ash was to make Ash everyone's voice, listen, and

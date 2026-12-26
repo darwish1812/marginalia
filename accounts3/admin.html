@@ -500,6 +500,7 @@ on conflict do nothing;</div>
             <p class="note">Only the cards.<span id="alsotests"></span></p></div></div>
           <div class="setting"><div class="l">First voice</div><div>
             <div id="elevenbox" hidden><div class="vpick" id="elevenvoice" data-label="First voice for the cards"></div></div>
+            <div id="googlebox" hidden><div class="vpick" id="googlevoice" data-label="First voice for the cards"></div></div>
             <div id="ttsvoicehome"><span id="ttsvoicewrap"><span id="ttsvoicel" class="sr">First voice</span><div class="vpick" id="ttsvoice" data-labelledby="ttsvoicel"></div></span></div>
             <p class="note">What a new reader hears. Each reader can choose another.</p></div></div>
           <!-- Always open now: the press that spends money is Say it, and it was one press
@@ -615,6 +616,7 @@ on conflict do nothing;</div>
                   <option value="">Choose…</option>
                   <option value="anthropic">Anthropic</option>
                   <option value="openai">OpenAI</option>
+                  <option value="google">Google</option>
                   <option value="groq">Groq</option>
                   <option value="deepseek">DeepSeek</option>
                   <option value="openrouter">OpenRouter</option>
@@ -629,7 +631,7 @@ on conflict do nothing;</div>
               <div><label for="pname">Name</label>
                 <input id="pname" readonly tabindex="-1"></div>
               <!-- The body shape is a property of the preset, not a decision: 'openai' covers
-                   every provider here except Anthropic, ElevenLabs, Simli, Anam and Tavus, and choosing wrongly only
+                   every provider here except Anthropic, Google, ElevenLabs, Simli, Anam and Tavus, and choosing wrongly only
                    produces a reply the page cannot read. Carried, not asked for. -->
               <input type="hidden" id="adapter" value="openai">
             </div>
@@ -651,12 +653,10 @@ on conflict do nothing;</div>
                   <input id="voicemodel" autocomplete="off" placeholder="none">
                   <button id="fetchvoices">Fetch</button>
                 </div>
-                <!-- ElevenLabs' two, chosen rather than typed: it lists a dozen more, for music,
-                     sound effects and listening, and its names say nothing of what they cost. -->
-                <select id="elevenmodel" aria-label="Voice model" hidden>
-                  <option value="eleven_v4">Eleven v4 — most natural</option>
-                  <option value="eleven_flash_v2_5">Flash v2.5 — half the price</option>
-                </select>
+                <!-- ElevenLabs' and Google's, chosen rather than typed: each lists dozens more, for
+                     music, pictures and listening, and the names say nothing of what they cost.
+                     Filled from VOICE_MODELS. -->
+                <select id="pickmodel" aria-label="Voice model" hidden></select>
                 <div class="suggest" id="voicelist" hidden></div>
                 <span class="modelnote" id="voicenote"></span>
               </div>
@@ -673,8 +673,7 @@ on conflict do nothing;</div>
                  out from the rows above, the same way their own notes are. -->
             <div class="delsure" id="delsure" role="alert" hidden><p></p>
               <div class="row"><button class="danger" id="delyes"></button><button id="delno">Cancel</button></div></div>
-            <p class="note" id="keyneeds" hidden>On the ElevenLabs key, set <b>Text to Speech</b> to
-              <b>Access</b>. It needs nothing else.</p>
+            <p class="note" id="keyneeds" hidden></p>
             <p class="note" id="keynote">Written once, never read back — only its last four
               characters are ever shown.</p>
 
@@ -788,11 +787,28 @@ const DEV_DIRECT = ['localhost','127.0.0.1'].includes(location.hostname);
    is a fact about the endpoint rather than something left undone. */
 const isLocal = u => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(String(u||'').trim());
 
+/* The voice models of a company whose list is no help, each with what it costs. The price is
+   its own line and not part of the name: the administrator asked for the names alone. */
+const VOICE_MODELS = {
+  elevenlabs: [['eleven_v4','Eleven v4 — most natural','$0.08 per 1,000 characters.'],
+               ['eleven_flash_v2_5','Flash v2.5 — half the price','$0.04 per 1,000 characters.']],
+  google:     [['gemini-3.8-flash-tts','Gemini 3.8 Flash','1.4¢ a minute of speech; 2.7¢ from 1 January 2027.'],
+               ['gemini-3.8-flash-lite-tts','Gemini 3.8 Flash-Lite','0.9¢ a minute of speech; 1.8¢ from 1 January 2027.'],
+               ['gemini-3.1-flash-tts-preview','Gemini 3.1 Flash (preview)','3¢ a minute of speech.']],
+};
+/* What a key has to be allowed before it can speak, said where the key is pasted. Google's was
+   met with a new key on 26 December 2026: the fourth word in a minute was refused. */
+const KEY_NEEDS = {
+  elevenlabs: 'On the ElevenLabs key, set <b>Text to Speech</b> to <b>Access</b>. It needs nothing else.',
+  google: 'In Google AI Studio, turn on <b>billing</b> for this key. Without it Google reads only 3 cards a minute, for all readers together.',
+};
+
 let EDITING = null;   /* a provider id, or 'new', or null when the editor is shut */
 
 const PRESETS = {
   anthropic:  {adapter:'anthropic', endpoint:'https://api.anthropic.com/v1/messages',        model:'claude-sonnet-5'},
   openai:     {adapter:'openai',    endpoint:'https://api.openai.com/v1/chat/completions',   model:'gpt-4o-mini'},
+  google:     {adapter:'google',    endpoint:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model:'gemini-3.5-flash-lite', voice_model:'gemini-3.8-flash-tts'},
   groq:       {adapter:'openai',    endpoint:'https://api.groq.com/openai/v1/chat/completions', model:'llama-3.3-70b-versatile'},
   deepseek:   {adapter:'openai',    endpoint:'https://api.deepseek.com/chat/completions',    model:'deepseek-chat'},
   openrouter: {adapter:'openai',    endpoint:'https://openrouter.ai/api/v1/chat/completions', model:''},
@@ -1092,26 +1108,27 @@ function syncFaceBox(){
   const face = ['simli','anam','tavus'].includes($('adapter').value);
   $('modelbox').hidden = $('voicebox').hidden = face;
   if(face) $('model').value = $('voicemodel').value = '';
-  /* ElevenLabs reads and does not write, so it has the one box, and the box is a choice of two. */
-  const eleven = $('adapter').value === 'elevenlabs', pick = $('elevenmodel');
-  const known = [...pick.options].some(o=>o.value === $('voicemodel').value);
-  if(eleven){
-    $('modelbox').hidden = true; $('model').value = '';
-    pick.value = $('voicemodel').value = known ? $('voicemodel').value : PRESETS.elevenlabs.voice_model;
-    elevenPrice();
-  }else if(known){
-    /* Its own two names only. Cleared whenever the box had last been ElevenLabs', opening
+  /* ElevenLabs reads and does not write, so it has the one box. */
+  const who = $('adapter').value, few = VOICE_MODELS[who], pick = $('pickmodel'), held = $('voicemodel').value;
+  if(who === 'elevenlabs'){ $('modelbox').hidden = true; $('model').value = ''; }
+  if(few){
+    pick.innerHTML = few.map(m=>'<option value="' + m[0] + '">' + m[1] + '</option>').join('');
+    pick.value = $('voicemodel').value = few.some(m=>m[0] === held) ? held : few[0][0];
+    voicePrice();
+  }else if(Object.values(VOICE_MODELS).flat().some(m=>m[0] === held)){
+    /* Their own names only. Cleared whenever the box had last been ElevenLabs', opening
        OpenAI next would empty the voice model it was saved with, and Save would keep that. */
     $('voicemodel').value = ''; say('voicenote','');
   }
-  pick.hidden = !eleven;
-  $('voicebox').querySelector('.modelfield').hidden = $('voiceblank').hidden = eleven;
-  $('keyneeds').hidden = !eleven;
+  pick.hidden = !few;
+  $('voicebox').querySelector('.modelfield').hidden = $('voiceblank').hidden = !!few;
+  $('keyneeds').hidden = !few; $('keyneeds').innerHTML = KEY_NEEDS[who] || '';
 }
-function elevenPrice(){
-  say('voicenote', ($('elevenmodel').value === 'eleven_v4' ? '$0.08' : '$0.04') + ' per 1,000 characters.');
+function voicePrice(){
+  const m = Object.values(VOICE_MODELS).flat().find(x=>x[0] === $('pickmodel').value);
+  say('voicenote', m ? m[2] : '');
 }
-$('elevenmodel').addEventListener('change', ()=>{ $('voicemodel').value = $('elevenmodel').value; elevenPrice(); });
+$('pickmodel').addEventListener('change', ()=>{ $('voicemodel').value = $('pickmodel').value; voicePrice(); });
 
 /* Only ever useful against a model on this machine. On a remote provider the button cannot
    do anything except refuse, so it is not offered. */
@@ -1244,11 +1261,13 @@ async function loadModels(which){
     say('modelnote', MODELS.length + ' models, ' + chat + ' can answer a prompt.', 'ok');
     say('voicenote', said ? MODELS.length + ' models, ' + said + ' can speak.'
                           : 'Nothing here can speak — leave this blank.', said ? 'ok' : '');
+    /* the count is for a box to be filled from the list; a choice of a few keeps its price */
+    if(VOICE_MODELS[$('adapter').value]) voicePrice();
     paintModels(true, which);
   }catch(e){
     MODELS = []; $('modellist').hidden = true; $('voicelist').hidden = true;
     say('modelnote','No list — type the name.','bad');
-    say('voicenote','');
+    if(VOICE_MODELS[$('adapter').value]) voicePrice(); else say('voicenote','');
   }finally{
     btn.disabled = false;
     btn.textContent = MODELS.length ? MODELS.length + ' found' : 'Fetch';
@@ -1501,8 +1520,17 @@ const TTS_VOICES = ['alloy','ash','ballad','coral','echo',
 const ELEVEN_VOICES = [['Bella','bright, American'],['Sarah','reassuring, American'],['Matilda','clear, American'],
   ['Alice','engaging, British'],['Lily','velvety, British'],['George','warm, British'],['Daniel','steady, British']];
 const voiceProv = ()=> STATE ? (STATE.providers||[]).find(p=>p.id === capOf(STATE,'speech').provider_id) || null : null;
-const elevenReads = ()=> (voiceProv()||{}).adapter === 'elevenlabs';
-/* Who runs the spoken tests: the provider holding the voice, or, when that is ElevenLabs, the
+/* Google's, in _shared/google.ts as well. */
+const GOOGLE_VOICES = [['Kore','firm'],['Sulafat','warm'],['Aoede','breezy'],['Achernar','soft'],['Iapetus','clear'],
+  ['Charon','informative'],['Puck','upbeat']];
+/* A company that reads the cards in voices of its own, and nothing else: its list, the setting
+   that keeps the choice, and the voice before one is made. Null while OpenAI reads them. */
+const CARD_VOICES = {
+  elevenlabs: {box:'elevenbox', el:'elevenvoice', col:'eleven_voice', first:'Bella', list:ELEVEN_VOICES},
+  google:     {box:'googlebox', el:'googlevoice', col:'google_voice', first:'Kore',  list:GOOGLE_VOICES},
+};
+const theirs = ()=> CARD_VOICES[(voiceProv()||{}).adapter] || null;
+/* Who runs the spoken tests: the provider holding the voice, or, when that is one of those, the
    OpenAI one the gateway names. A test needs each answer written down as well as a line said. */
 function testsProv(held){
   if(held && held.adapter === 'openai') return held;
@@ -1578,7 +1606,7 @@ function voiceList(el, voices, tests, note){
 let VMISS = [];   /* what the voice still needs, as last painted */
 function paintVoice(c){
   const sel = $('ttsvoice');
-  voiceList(sel, TTS_VOICES.map(v=>[v, voiceName(v), '']), ()=> elevenReads(), ()=> elevenReads() ? 'aloudnote' : 'ttsnote');
+  voiceList(sel, TTS_VOICES.map(v=>[v, voiceName(v), '']), ()=> !!theirs(), ()=> theirs() ? 'aloudnote' : 'ttsnote');
   sel.value = TTS_VOICES.includes(c.tts_voice) ? c.tts_voice : 'cedar';
   fill('ttsinstructions', c.tts_instructions || '');
   syncTtsCount();
@@ -1596,16 +1624,18 @@ function paintVoice(c){
   /* Testable whether or not it is on — that is how a voice earns its mark. */
   $('ttssay').disabled = missing.length > 0;
 
-  /* Two companies, two voices: the cards' is one of ElevenLabs', and OpenAI's list goes on
+  /* Two companies, two voices: the cards' is one of their own, and OpenAI's list goes on
      choosing the voice the tests are said in — so it moves to the tests' own row, under Says
-     the question, while ElevenLabs reads the cards. The instructions are OpenAI's to follow
+     the question, while another company reads the cards. The instructions are OpenAI's to follow
      and no other's. */
-  const eleven = elevenReads(), tests = testsProv(prov), ev = $('elevenvoice');
-  voiceList(ev, ELEVEN_VOICES.map(([v, t])=>[v, v, t.charAt(0).toUpperCase() + t.slice(1)]), ()=> false, ()=> 'ttsnote');
-  ev.value = ELEVEN_VOICES.some(v=>v[0] === c.eleven_voice) ? c.eleven_voice : 'Bella';
-  $('elevenbox').hidden = !eleven;
-  $('ttsvoicel').textContent = eleven ? 'Voice for spoken tests' : 'First voice';
-  $('voicehow').hidden = eleven;
+  const own = theirs(), tests = testsProv(prov);
+  for(const k of Object.values(CARD_VOICES)){
+    voiceList($(k.el), k.list.map(([v, t])=>[v, v, t.charAt(0).toUpperCase() + t.slice(1)]), ()=> false, ()=> 'ttsnote');
+    $(k.el).value = k.list.some(v=>v[0] === c[k.col]) ? c[k.col] : k.first;
+    $(k.box).hidden = k !== own;
+  }
+  $('ttsvoicel').textContent = own ? 'Voice for spoken tests' : 'First voice';
+  $('voicehow').hidden = !!own;
   $('alsotests').textContent = ' ' + (tests ? tests.name : 'OpenAI') + ' says the spoken tests whichever reads them, because they need an answer written down.';
 
   paintAloud(c, tests, prov, missing);
@@ -1967,7 +1997,7 @@ $('ttsinstructions').addEventListener('input', syncTtsCount);
    is what marks the voice tested and offers it to readers.
 
    Shared by Say it and by the ▶ beside each voice (voice lists, below). `tests` asks for the
-   spoken tests' own provider: while ElevenLabs reads the cards, an OpenAI voice sent to the
+   spoken tests' own provider: while ElevenLabs read the cards, an OpenAI voice sent to the
    cards' provider came back as an ElevenLabs voice under another name. */
 /* What a failed word says. The gateway's own refusal already begins "the voice did not answer —",
    and this page put the same words in front of it again, so an ElevenLabs key without speech
@@ -1981,8 +2011,8 @@ function voiceFailed(e){
    One sentence is kept per voice, in this browser's store; anything typed is asked each time.
 
    The key is everything that changes the sound: the provider that answers (the tests' list is
-   OpenAI's even while ElevenLabs reads the cards), its voice model, the voice, the words, and the
-   saved How it sounds, which OpenAI is given and ElevenLabs is not. Change any of them and the
+   OpenAI's even while another company reads the cards), its voice model, the voice, the words, and the
+   saved How it sounds, which OpenAI is given and the others are not. Change any of them and the
    next ▶ asks afresh. Kept per browser: another device, or clearing this site's data, hears
    each voice once more. */
 const SAMPLE = 'Welcome to Marginalia';
@@ -2047,7 +2077,7 @@ async function sayWord(text, voice, tests){
 $('ttssay').addEventListener('click', async ()=>{
   const btn = $('ttssay');
   if(btn.disabled) return;
-  const label = btn.textContent, voice = $(elevenReads() ? 'elevenvoice' : 'ttsvoice').value;
+  const label = btn.textContent, voice = $((theirs() || {el:'ttsvoice'}).el).value;
   /* The words under test, typed here; blank is the sentence each ▶ keeps. Say it never uses a
      kept one: it is the test that marks a voice working, so it must ask. */
   const text = $('ttsword').value.trim() || SAMPLE;
@@ -2159,8 +2189,8 @@ for(const g in GROUPS){
 }
 
 /* A voice is a choice, so it is kept as it is chosen, as the manner is. */
-for(const [id, col, who] of [['ttsvoice','tts_voice',()=> elevenReads() ? 'the spoken tests are said in' : 'a new reader hears first'],
-                             ['elevenvoice','eleven_voice',()=>'a new reader hears first']]){
+for(const [id, col, who] of [['ttsvoice','tts_voice',()=> theirs() ? 'the spoken tests are said in' : 'a new reader hears first'],
+                             ...Object.values(CARD_VOICES).map(k=>[k.el, k.col, ()=>'a new reader hears first'])]){
   $(id).addEventListener('change', async e=>{
     const sel = e.target, name = sel.value.split(' ')[0], label = voiceName(name);
     sel.disabled = true;
@@ -2416,7 +2446,7 @@ function testSteps(first, inCall){
   if(t && !inCall){
     /* no dot after the model: it joined a select beside it, and the voice list that replaced the
        select takes a line of its own on a phone, where the dot was left hanging */
-    if(elevenReads()) sayer.el = 'ttsvoicewrap';
+    if(theirs()) sayer.el = 'ttsvoicewrap';
     else { sayer.text += ' · ' + voiceName(TTS_VOICES.includes(c.tts_voice) ? c.tts_voice : 'cedar') + ', as on the cards'; sayer.go = ['voice', 'Change it in Natural voice']; }
   }
   return [sayer,
@@ -2460,7 +2490,7 @@ function paintPicks(){
 CTL.textprov.addEventListener('change', e=>{ if(e.target.value) choose('translate', Number(e.target.value), 'textnote'); });
 CTL.voiceprov.addEventListener('change', e=>{ if(e.target.value) choose('speech', Number(e.target.value), 'ttsnote'); });
 /* The tests' voice goes home to Natural voice when OpenAI reads the cards again. */
-function homeTestVoice(){ if(!elevenReads()) $('ttsvoicehome').append($('ttsvoicewrap')); }
+function homeTestVoice(){ if(!theirs()) $('ttsvoicehome').append($('ttsvoicewrap')); }
 
 /* A choice leaving a line goes home rather than out of the page. The fault: the tests' voice
    sat in Says the question while ElevenLabs read the cards, and when that step lost its company
@@ -2543,7 +2573,7 @@ function paintRows(){
   $('textby').innerHTML = ['limits','fine'].some(groupTyped) || typedIn('template') ? UNSAVED
     : esc(w ? w.name + ' · ' + (w.model || 'no model yet') : 'Nobody writes them yet');
   $('ttsby').innerHTML = groupTyped('sound') ? UNSAVED
-    : esc(v ? v.name + ' · ' + (elevenReads() ? $('elevenvoice').value : voiceName($('ttsvoice').value || 'cedar')) : 'Nobody reads them yet');
+    : esc(v ? v.name + ' · ' + (theirs() ? $(theirs().el).value : voiceName($('ttsvoice').value || 'cedar')) : 'Nobody reads them yet');
   const manner = {warm:'Warm', playful:'Playful', strict:'Strict'}[c.aloud_manner || 'warm'] || 'Warm';
   /* the length at rest, beside the manner: a setting shows its value without being opened */
   if(groupTyped('length')) $('aloudby').innerHTML = UNSAVED;
