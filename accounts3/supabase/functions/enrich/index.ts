@@ -30,8 +30,9 @@ import { modelCaller, whyRefused } from '../_shared/model.ts';
 import { aloudWordsOf, CALL_FROM, faceOf, hasAloudWords, hasFace, MANNERS, mannerOf, VIDEO_BY, VIDEO_FOR, videoBy, videoChange, videoFor } from '../_shared/company.ts';
 import { anamFaceOf, anamLengthOf, hasAnamFace, hasAnamLength, hasAnamVoice } from '../_shared/anam.ts';
 import { hasTavusFace, hasTavusLength, tavusFaceOf, tavusLengthOf } from '../_shared/tavus.ts';
-import { VOICES } from '../_shared/voices.ts';
-import { hasElevenVoice, testsProvider } from '../_shared/eleven.ts';
+import { voiceFor, VOICES } from '../_shared/voices.ts';
+import { hasElevenVoice } from '../_shared/eleven.ts';
+import { abilities, canDo, isJob, isRealtimeModel, type Job, JOBS, modelFor, ready, type Step, stepOf } from '../_shared/steps.ts';
 import { cardVoices } from '../_shared/cardVoices.ts';
 import { hasGoogleVoice } from '../_shared/google.ts';
 
@@ -167,8 +168,8 @@ async function callGone(adapter: unknown) {
 //
 // Returned together with the provider row and the resolved model, because every caller
 // wants all three and fetching them separately is how two gates come to answer differently.
-// `model` is the answer to "is there a model for THIS job": a provider serving the words
-// has `model`, one serving the voice has `voice_model`, and one doing both has both.
+// `model` is the step's own (job-steps.sql); one that names none has the provider's, from when a
+// provider held one model for words and one for the voice.
 //
 // Read without PostgREST's embedding on purpose. The relationship would have to be named
 // correctly and present in a reloaded schema cache, and a wrong guess there fails at
@@ -199,25 +200,22 @@ async function capability(job: 'translate' | 'speech'): Promise<Capability | nul
     const { data } = await db.from('providers').select('*').eq('id', cap.provider_id).maybeSingle();
     provider = data ?? null;
   }
-  const model = job === 'speech' ? (provider?.voice_model || '') : (provider?.model || '');
+  const model = provider ? cap.model || modelFor(provider, JOBS[job].needs) : '';
   return { ...cap, provider, model } as Capability;
 }
 
-// Who runs the spoken tests as things stand: see testsProvider. Asked before and after the voice
-// moves, because their mark belongs to whoever runs them and goes only when that changes.
-async function testsHeld(): Promise<any | null> {
-  const [cap, { data }] = await Promise.all([capability('speech'), db.from('providers').select('*').order('id')]);
-  return testsProvider(cap?.provider, data ?? []);
+// Every step as things stand: who, with what, and whether it has answered once. See steps.ts.
+async function stepsNow(cfg: any): Promise<(job: Job) => Step> {
+  const [rows, { data }] = await Promise.all([caps(), db.from('providers').select('*').order('id')]);
+  return (job) => stepOf(job, rows, data ?? [], cfg);
 }
 // The cards' mark goes with the provider that earned it, and the switch with it. The console has
 // always said so; only the capability row was ever cleared, which nothing a reader reaches looks
-// at, so a voice moved to a provider that had never spoken went straight to every reader.
-async function voiceMoved(testsWere: any | null) {
-  const now = await testsHeld();
-  await db.from('app_config').update({
-    tts_tested_at: null, tts_enabled: false,
-    ...(now?.id === testsWere?.id ? {} : { aloud_tested_at: null }),
-  }).eq('app_id', APP_ID);
+// at, so a voice moved to a provider that had never spoken went straight to every reader. The call's
+// mark goes the same way: a voice that has never moved a face has not made a call.
+async function markGone(job: Job) {
+  const patch = job === 'speech' ? { tts_tested_at: null, tts_enabled: false } : job === 'call_ask' ? { video_tested_at: null } : null;
+  if (patch) await db.from('app_config').update(patch).eq('app_id', APP_ID);
 }
 
 // Own key first, shared key second. Lifted out of /run because speech needs exactly the
@@ -317,30 +315,26 @@ Deno.serve(async (req) => {
     // which is not the same question as which provider produces it — that one moved to
     // app_capabilities, and it is the only part of speech that did.
     //
-    // `aloud` says whether a spoken test can work. It needed a Realtime model, which held the
-    // conversation itself; since December 2026 the booklet holds it, and each answer needs two
-    // things instead (speak/aloud.ts): the voice's provider to write it down, which only the
-    // OpenAI shape can, and the words provider to judge it. Without this the booklet would
-    // offer Aloud with nobody behind it to check an answer — the button that cannot work.
+    // `aloud` says whether a spoken test can work: somebody to say the question, somebody to write
+    // the answer down and somebody to judge it (speak/aloud.ts), each having answered once. Without
+    // this the booklet would offer Aloud with nobody behind it — the button that cannot work.
     //
     // Spoken tests have their own switch (aloud-switch.sql). They used to need the voice on
     // as well, so turning the natural voice off to let the device read the cards took the
-    // tests away with it. Each needs its own provider to have answered the voice test once, and
-    // while ElevenLabs or Google reads the cards those are two providers (testsProvider).
+    // tests away with it.
     const on = !!cfg.tts_enabled && !!cfg.tts_tested_at;
-    const testsOn = (cfg as any).aloud_enabled === true && !!(cfg as any).aloud_tested_at;
-    const [scap, ear] = await Promise.all([
-      on || testsOn ? capability('speech') : null, testsOn ? testsHeld() : null]);
-    const theirs = cardVoices(scap?.provider?.adapter), own = String(cfg.tts_voice || 'cedar');
+    const testsOn = (cfg as any).aloud_enabled === true;
+    const step = on || testsOn ? await stepsNow(cfg) : null;
+    const theirs = cardVoices(step?.('speech').provider?.adapter), own = String(cfg.tts_voice || 'cedar');
+    const ask = step?.('ask');
     const tts = {
       enabled: on,
       voice: theirs ? theirs.pick('', cfg) : own,
-      // Sent only while somebody other than OpenAI reads the cards: the voices there are to choose
-      // from, and the one the spoken test keeps, since the reader's choice is then not one it has.
+      // Sent only while somebody other than OpenAI reads the cards: the voices there are to choose from.
       voices: theirs?.list ?? null,
-      test_voice: theirs ? own : null,
-      aloud: !!ear
-        && !!(tcap?.enabled && tcap.provider_id && tcap.model && tcap.tested_at),
+      // Sent when somebody else says the tests' questions, who may not have the reader's voice.
+      test_voice: ask && !ask.same ? cardVoices(ask.provider?.adapter)?.pick(ask.voice, cfg) ?? voiceFor(ask.voice, cfg) : null,
+      aloud: testsOn && !!step && (['ask', 'hear', 'judge'] as const).every((j) => ready(step(j))),
       // How the test is, so the booklet's own opening words are in the same manner.
       manner: mannerOf(cfg),
       // How many words a test asks, and a Simli call with it (aloud-words.sql). Eight before it was
@@ -352,7 +346,9 @@ Deno.serve(async (req) => {
       video: null as null | { name: string; by: 'booklet'; voice: string } | { name: string; by: 'anam' | 'tavus'; words: number },
     };
     const by = videoBy(cfg);
-    if (tts.aloud && videoFor(cfg, admin) && await callReady(by)) {
+    // A call with Simli's face has steps of its own; Anam and Tavus do all of theirs.
+    const steps = by !== 'booklet' || !!step && (['call_ask', 'call_hear', 'call_judge'] as const).every((j) => ready(step(j)));
+    if (tts.aloud && steps && videoFor(cfg, admin) && await callReady(by)) {
       tts.video = by === 'anam' ? { name: anamFaceOf(cfg), by, words: anamLengthOf(cfg).words }
         : by === 'tavus' ? { name: tavusFaceOf(cfg), by, words: tavusLengthOf(cfg).words }
         : { name: faceOf(cfg), by, voice: VOICES.has((cfg as any).video_voice) ? (cfg as any).video_voice : 'marin' };
@@ -747,8 +743,6 @@ Deno.serve(async (req) => {
         config: cfg,
         capabilities: caps.data ?? [],
         providers: provs.data ?? [],
-        // who runs the spoken tests, said from here so the console cannot work it out differently
-        tests_provider_id: testsProvider((provs.data ?? []).find((p: any) => p.id === (caps.data ?? []).find((c: any) => c.job === 'speech')?.provider_id), provs.data ?? [])?.id ?? null,
         // presence only, never the value (F4)
         keys: (secrets.data ?? []).map((s: any) => ({ provider_id: s.provider_id, shared: s.user_id === null })),
         usage: {
@@ -779,17 +773,20 @@ Deno.serve(async (req) => {
           // and 'google' the voice or the words.
           adapter: ['anthropic', 'simli', 'anam', 'tavus', 'elevenlabs', 'google'].includes(p.adapter) ? p.adapter : 'openai',
           endpoint: String(p.endpoint ?? ''),
+          // The models a step without one of its own falls back to. Written only when sent: the
+          // console stopped sending them when each step got its own (December 2026), and writing
+          // the blank it did not send would take the model from a step still leaning on it.
           // ElevenLabs writes no words, and no model here is what keeps it from being given them.
-          model: p.adapter === 'elevenlabs' ? '' : String(p.model ?? ''),
-          // Blank is meaningful: it is how the console knows this provider cannot be given
-          // the voice, and it is the right answer for Anthropic, which serves no speech.
-          voice_model: String(p.voice_model ?? ''),
+          ...('model' in p || p.adapter === 'elevenlabs' ? { model: p.adapter === 'elevenlabs' ? '' : String(p.model ?? '') } : {}),
+          ...('voice_model' in p ? { voice_model: String(p.voice_model ?? '') } : {}),
+          // What a company added by its address can do; the ones known here say it themselves.
+          ...(Array.isArray(p.can) ? { can: ['writes', 'speaks', 'listens'].filter((a) => p.can.includes(a)) } : {}),
         };
-        if (p.id) await db.from('providers').update(row).eq('id', p.id);
-        else {
-          const ins = await db.from('providers').insert(row).select('id').single();
-          p.id = ins.data?.id;
-        }
+        // A row the database refused used to be answered as saved, and a key typed for it dropped.
+        const put = p.id ? await db.from('providers').update(row).eq('id', p.id)
+          : await db.from('providers').insert(row).select('id').single();
+        if (put.error) return json({ error: 'not saved', message: put.error.message }, 500);
+        p.id = p.id || (put.data as any)?.id;
         if (p.api_key) {
           const key = String(p.api_key);
           await db.from('provider_secrets').delete().eq('provider_id', p.id).is('user_id', null);
@@ -802,9 +799,9 @@ Deno.serve(async (req) => {
         // default, because most providers cannot do it and a wrong default here is
         // discovered by pressing play.
         const firstTranslate = await capability('translate');
-        if (!firstTranslate?.provider_id && !['simli', 'anam', 'tavus', 'elevenlabs'].includes(row.adapter)) {
+        if (!firstTranslate?.provider_id && p.id && abilities(row).includes('writes')) {
           await db.from('app_capabilities')
-            .update({ provider_id: p.id, updated_at: new Date().toISOString() })
+            .update({ provider_id: p.id, model: String((row as any).model ?? ''), updated_at: new Date().toISOString() })
             .eq('app_id', APP_ID).eq('job', 'translate');
         }
       }
@@ -878,72 +875,67 @@ Deno.serve(async (req) => {
     }
 
     // ---- POST /admin/capability ------------------------------------------
-    // Which provider holds a job, and whether the job is on. Its own route rather than a
-    // corner of /admin/config, because it is the one write here that decides where a
-    // reader's words — or a reader's voice — are sent.
+    // Who does a step, with which model, and whether the words are on. Its own route rather than a
+    // corner of /admin/config, because it is the one write here that decides where a reader's
+    // words — or a reader's voice — are sent. provider_id null is "the same as" the step it follows,
+    // where it follows one.
     //
-    // Not which voice. That is on app_config with the rest of how the voice sounds, and is
-    // written through /admin/config like every other setting of that kind.
+    // Not which voice reads the cards. That is on app_config with the rest of how the voice sounds.
+    // A test's questions said by somebody else have a voice of their own, and it is on their row.
     if (route === '/admin/capability' && req.method === 'POST') {
       const body = await req.json().catch(() => null);
-      const job = body?.job === 'speech' ? 'speech' : body?.job === 'translate' ? 'translate' : null;
-      if (!job) return json({ error: 'bad request', message: 'job must be translate or speech' }, 400);
+      if (!isJob(body?.job)) return json({ error: 'bad request', message: 'that is not a job this gateway knows' }, 400);
+      const job: Job = body.job, needs = JOBS[job].needs;
 
       const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
-      let moved = false;
-      const testsWere = job === 'speech' && 'provider_id' in body ? await testsHeld() : null;
+      const before = (await stepsNow(cfg))(job);
+      let moved = false, prov = before.provider;
 
       if ('provider_id' in body) {
         const id = body.provider_id === null ? null : Number(body.provider_id);
         if (id !== null && !Number.isFinite(id)) return json({ error: 'bad request' }, 400);
-
-        // A provider with no model for this job cannot do it, and accepting the choice here
-        // would put the console and the function into disagreement about whether the job is
-        // configured: the console would show a provider, /me would say unconfigured.
+        let model = '';
         if (id !== null) {
-          const { data: prov } = await db.from('providers').select('*').eq('id', id).maybeSingle();
+          prov = (await db.from('providers').select('*').eq('id', id).maybeSingle()).data;
           if (!prov) return json({ error: 'no such provider' }, 400);
-          const has = job === 'speech' ? prov.voice_model : prov.model;
-          if (!has) {
-            return json({
-              error: 'no model',
-              message: job === 'speech'
-                ? 'That provider has no voice model set. Edit it, choose one, and save.'
-                : 'That provider has no model set. Edit it, choose one, and save.',
-            }, 400);
-          }
+          // Refused here, or the console would show a provider and the function call it unconfigured.
+          if (!canDo(job, prov)) return json({ error: 'cannot', message: `${prov.name} cannot do that.` }, 400);
+          model = String(body.model ?? '').trim().replace(/^models\//, '').slice(0, 200) || modelFor(prov, needs);
+          if (!model) return json({ error: 'no model', message: `Choose one of ${prov.name}’s models too.` }, 400);
+          if (needs === 'live' && !isRealtimeModel(model)) return json({ error: 'not live', message: 'A face is moved by a Realtime voice, and that model is not one.' }, 400);
         }
-        patch.provider_id = id;
-        // Moving a job to a DIFFERENT provider un-tests it: the previous test proved the
-        // old provider answered, and carrying the tick across would be a claim nobody made.
+        Object.assign(patch, { provider_id: id, model, voice: '' });
+        // Moving a step to a DIFFERENT provider or model un-tests it: the previous test proved the
+        // old one answered, and carrying the tick across would be a claim nobody made.
         //
         // Re-choosing the one already set is not a move. It used to be treated as one, which
         // meant clicking a dot that was already filled switched the job off and sent you back
-        // through a test you had already passed — easy to do while looking at the table, and
-        // the symptom is a gateway that quietly stops serving readers.
-        const current = await capability(job);
-        if (current?.provider_id !== id) {
-          patch.tested_at = null;
-          patch.enabled = false;
-          moved = job === 'speech';
-        }
+        // through a test you had already passed.
+        moved = before.same !== (id === null && !!JOBS[job].same) || (id !== null && (before.provider?.id !== id || before.model !== model)) || (id === null && !JOBS[job].same && !!before.provider);
+        if (moved) Object.assign(patch, { tested_at: null, ...(job === 'translate' ? { enabled: false } : {}) });
+        else delete patch.voice;
+      }
+      if ('voice' in body) {
+        const list = cardVoices(prov?.adapter)?.list.map(([n]) => n) ?? [...VOICES];
+        if (job !== 'ask' || !list.includes(body.voice)) return json({ error: 'bad request', message: 'that is not a voice it has' }, 400);
+        patch.voice = body.voice;
       }
 
       // Speech is switched on and off by app_config.tts_enabled, which is what `speak`
       // actually gates its reader route on and what the console's Voice row writes.
       // Accepting it here as well would set a second flag that nothing reads, and leave two
       // answers to "is the voice on" for someone to find them disagreeing.
-      if ('enabled' in body && job === 'speech') {
+      if ('enabled' in body && job !== 'translate') {
         return json({
           error: 'wrong switch',
-          message: 'Spoken words are turned on by the Voice row under What is on, not here.',
+          message: 'That is turned on in its own row, not here.',
         }, 400);
       }
 
       if ('enabled' in body) {
         const want = !!body.enabled;
         if (want) {
-          const cap = await capability(job);
+          const cap = await capability('translate');
           if (!cap?.provider_id || !cap.model) {
             return json({ error: 'unconfigured', message: 'Choose a provider and a model first.' }, 400);
           }
@@ -954,8 +946,9 @@ Deno.serve(async (req) => {
         patch.enabled = want;
       }
 
-      await db.from('app_capabilities').update(patch).eq('app_id', APP_ID).eq('job', job);
-      if (moved) await voiceMoved(testsWere);
+      const { error } = await db.from('app_capabilities').upsert({ app_id: APP_ID, job, ...patch }, { onConflict: 'app_id,job' });
+      if (error) return json({ error: 'not saved', message: error.message }, 500);
+      if (moved) await markGone(job);
       return json({ ok: true, capabilities: await caps() });
     }
 
@@ -1099,15 +1092,14 @@ Deno.serve(async (req) => {
       //
       // Every job it held, not just one: a provider can be doing both, and leaving the
       // other row pointing at a deleted id is the same fault with a longer fuse.
-      const testsWere = await testsHeld(), hadVoice = (await capability('speech'))?.provider_id === id;
+      const held = (await caps()).filter((c: any) => c.provider_id === id).map((c: any) => c.job as Job);
       await db.from('app_capabilities')
-        .update({ provider_id: null, enabled: false, tested_at: null, updated_at: new Date().toISOString() })
+        .update({ provider_id: null, model: '', voice: '', enabled: false, tested_at: null, updated_at: new Date().toISOString() })
         .eq('app_id', APP_ID).eq('provider_id', id);
       const { data: gone } = await db.from('providers').select('adapter').eq('id', id).maybeSingle();
       await db.from('providers').delete().eq('id', id);
       // Left marked as tested, the voice would come on for readers with whoever was given it next.
-      if (hadVoice) await voiceMoved(testsWere);
-      else if (testsWere?.id === id) await db.from('app_config').update({ aloud_tested_at: null }).eq('app_id', APP_ID);
+      for (const job of held) await markGone(job);
       // A way of making video calls goes with the only provider of it, and comes back untested.
       await callGone(gone?.adapter);
       return json({ ok: true, config: await config(), capabilities: await caps() });

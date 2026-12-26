@@ -45,6 +45,13 @@ Deno.test('the transcription asks for English and gives no hint of the word', ()
   assert(f.get('file') instanceof File);
 });
 
+/* Faults: a model chosen in the console and the old one asked all the same; and the list of
+   languages, which only the first model knows, sent to another that refuses it. */
+Deno.test('an answer is written down by the model chosen for it', () => {
+  const f = hearForm(new Blob(['x'], { type: 'audio/webm' }), 'answer.webm', 'gpt-4o-mini-transcribe');
+  assertEquals([f.get('model'), f.get('language'), f.get('languages[]')], ['gpt-4o-mini-transcribe', 'en', null]);
+});
+
 // Fault: the judge asked a different question from the one the reader heard. "Which word" must
 // not contain the word, or the booklet says the answer as it asks.
 Deno.test('the question the judge reads is the one the reader heard', () => {

@@ -216,7 +216,6 @@
      voice was to choose it, and choosing saved it as every new reader's first voice. It opens in
      the page rather than over it: a list over the page ran off a small phone, and in the mockup
      shut under a press of ▶. */
-  #ttsvoicewrap{display:block}
   .vpick{min-width:0}
   /* a grid item grows to fit its content unless allowed to shrink: three voices a line held the
      setting at 492px on a 375px phone, and the page ran off the side */
@@ -269,11 +268,15 @@
   .step .what{font-size:13px; color:var(--dim)}
   .step .by{display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; min-width:0; overflow-wrap:anywhere; font-size:13.5px}
   .step .by select{width:auto; max-width:100%; min-width:0}
-  /* the tests' voice list, when it is in Says the question: on a line of its own under the model at
+  /* the questions' voice list, when somebody else says them: on a line of its own under the model at
      every width. Beside it, a flex item would not shrink below its content (opened, its voices held
      the line wider than a phone), and on a laptop the label and the model sank to the middle of
      the open list. */
-  .step .by .c:has(.vpick){flex:1 1 100%; min-width:0}
+  .step .by .v, .step .by .o{flex:1 1 100%; min-width:0} .step .by .v:empty, .step .by .o:empty, .step .by .new:empty{display:none}
+  .step .by .new{display:inline-flex; align-items:center; gap:10px; font-size:13px; color:var(--ochre)}
+  .other{max-width:420px} .other .row{margin-top:8px}
+  .ticks{display:flex; flex-wrap:wrap; gap:8px 18px} .ticks label{display:flex; align-items:center; gap:8px; margin:0; font-size:13px; color:var(--paper)}
+  .ticks input{width:18px; height:18px; min-height:0; accent-color:var(--verd)}
   .step .t:empty, .step .k:empty, .step .go:empty{display:none}
   .step .k{grid-column:2; display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; font-size:13px; color:var(--ox)}
   .step .go .plain{min-height:0; font-size:12.5px; color:var(--dim)}
@@ -317,6 +320,7 @@
     .rb{padding:2px 14px 16px} .setting{grid-template-columns:1fr} .setting > .l{padding-top:0}
     .seg button, button:not(.rh, .plain, .seg button, .faces button, .mini){min-height:44px}
     input, select{min-height:44px}
+    .step .new .mini{min-height:44px; padding:0 14px}   /* pressed to let readers back in: 25px was too small for a thumb */
     .short{max-width:none} .nums{grid-template-columns:1fr 1fr; gap:8px}
     .step{grid-template-columns:1fr} .step .k{grid-column:1}
     /* a block per provider: a table this narrow scrolled sideways, and Edit went off the screen */
@@ -335,9 +339,6 @@
   }
   table.pv .lbl2{display:none; color:var(--dimmer)}
 
-  .modelfield{display:flex; gap:8px; align-items:stretch}
-  .modelfield input{flex:1}
-  .modelfield button{padding:8px 12px}
   .modelnote{font-size:11.5px; margin-top:6px; display:block; color:var(--dim)}
   .modelnote.ok{color:var(--verd)} .modelnote.bad{color:var(--ochre)}
 
@@ -437,7 +438,7 @@ on conflict do nothing;</div>
             <p class="note" id="textnote"></p></div></div>
           <div class="setting"><div class="l">Who does it</div><div>
             <div class="doers" id="textdoers"></div>
-            <p class="note">The same model judges the spoken tests’ answers.</p></div></div>
+            <p class="note">It also judges the spoken tests’ answers, unless another is chosen there.</p></div></div>
           <div class="setting"><div class="l">Try it</div><div>
             <button id="texttest">Send one word</button>
             <div class="out" id="out" hidden></div></div></div>
@@ -497,11 +498,11 @@ on conflict do nothing;</div>
             <p class="note" id="ttsnote"></p></div></div>
           <div class="setting"><div class="l">Who does it</div><div>
             <div class="doers" id="ttsdoers"></div>
-            <p class="note">Only the cards.<span id="alsotests"></span></p></div></div>
+            <p class="note">It also says the spoken tests’ questions, unless another is chosen there.</p></div></div>
           <div class="setting"><div class="l">First voice</div><div>
             <div id="elevenbox" hidden><div class="vpick" id="elevenvoice" data-label="First voice for the cards"></div></div>
             <div id="googlebox" hidden><div class="vpick" id="googlevoice" data-label="First voice for the cards"></div></div>
-            <div id="ttsvoicehome"><span id="ttsvoicewrap"><span id="ttsvoicel" class="sr">First voice</span><div class="vpick" id="ttsvoice" data-labelledby="ttsvoicel"></div></span></div>
+            <div id="openaibox"><div class="vpick" id="ttsvoice" data-label="First voice for the cards"></div></div>
             <p class="note">What a new reader hears. Each reader can choose another.</p></div></div>
           <!-- Always open now: the press that spends money is Say it, and it was one press
                further away, behind Test voice, for no saving. -->
@@ -531,7 +532,8 @@ on conflict do nothing;</div>
             <div class="seg" id="aloudtoggle" role="radiogroup" aria-label="Spoken tests for readers"><button role="radio" data-on="0">Off</button><button role="radio" data-on="1">On</button></div>
             <p class="note" id="aloudnote"></p></div></div>
           <div class="setting"><div class="l">Who does it</div><div>
-            <div class="doers" id="alouddoers"></div></div></div>
+            <div class="doers" id="alouddoers"></div>
+            <p class="note" id="aloudsaid" role="status"></p></div></div>
           <div class="setting"><div class="l">Manner</div><div>
             <div class="seg" id="aloudmanner" role="radiogroup" aria-label="Manner">
               <button role="radio" data-manner="warm">Warm</button>
@@ -570,6 +572,7 @@ on conflict do nothing;</div>
               <button role="radio" data-by="tavus">Tavus</button>
             </div>
             <div class="doers" id="videodoers"></div>
+            <p class="note" id="videosaid" role="status"></p>
             <p class="note" id="videorunnote"></p></div></div>
           <div class="setting"><div class="l" id="videofl">Face</div><div>
             <div class="faces" id="videofaces" role="radiogroup" aria-labelledby="videofl"></div></div></div>
@@ -603,7 +606,7 @@ on conflict do nothing;</div>
                it is a block per provider; as a table it scrolled sideways and Edit went off the
                screen. -->
           <table class="prov pv">
-            <thead><tr><th>Provider</th><th>Model</th><th>Used by</th><th></th></tr></thead>
+            <thead><tr><th>Provider</th><th>What it can do</th><th>Used by</th><th></th></tr></thead>
             <tbody id="provrows"></tbody>
           </table>
           <div id="edhome">
@@ -611,7 +614,7 @@ on conflict do nothing;</div>
             <h3 id="editortitle">New provider</h3>
             <div class="grid">
               <div>
-                <label for="preset">Preset</label>
+                <label for="preset">Company</label>
                 <select id="preset">
                   <option value="">Choose…</option>
                   <option value="anthropic">Anthropic</option>
@@ -620,48 +623,30 @@ on conflict do nothing;</div>
                   <option value="groq">Groq</option>
                   <option value="deepseek">DeepSeek</option>
                   <option value="openrouter">OpenRouter</option>
-                  <option value="elevenlabs">ElevenLabs — the voice</option>
-                  <option value="simli">Simli — the face</option>
-                  <option value="anam">Anam — the whole call</option>
-                  <option value="tavus">Tavus — the whole call</option>
+                  <option value="elevenlabs">ElevenLabs</option>
+                  <option value="simli">Simli</option>
+                  <option value="anam">Anam</option>
+                  <option value="tavus">Tavus</option>
                   <option value="lmstudio">LM Studio (local)</option>
-                  <option value="custom">Custom…</option>
+                  <option value="custom">Another company…</option>
                 </select>
               </div>
               <div><label for="pname">Name</label>
-                <input id="pname" readonly tabindex="-1"></div>
+                <input id="pname"></div>
               <!-- The body shape is a property of the preset, not a decision: 'openai' covers
                    every provider here except Anthropic, Google, ElevenLabs, Simli, Anam and Tavus, and choosing wrongly only
                    produces a reply the page cannot read. Carried, not asked for. -->
               <input type="hidden" id="adapter" value="openai">
             </div>
-            <div style="margin-top:12px"><label for="endpoint">Endpoint</label><input id="endpoint"></div>
+            <!-- Asked only of a company this page does not know, and of a model on this computer: for the
+                 rest the address is the company's own, and was one more box to get wrong. -->
+            <div id="endbox" style="margin-top:12px"><label for="endpoint">Address</label><input id="endpoint" placeholder="https://…/v1/chat/completions"></div>
+            <div id="canbox" style="margin-top:12px" hidden><label id="canl">What it can do</label>
+              <div class="ticks" role="group" aria-labelledby="canl">
+                <label><input type="checkbox" data-can="writes"> Writes</label><label><input type="checkbox" data-can="speaks"> Speaks</label><label><input type="checkbox" data-can="listens"> Listens</label></div></div>
             <div class="grid" style="margin-top:12px">
-              <div id="modelbox"><label for="model">Model <span style="color:var(--dimmer)">— for the words</span></label>
-                <div class="modelfield">
-                  <input id="model" autocomplete="off">
-                  <button id="fetchmodels">Fetch</button>
-                </div>
-                <div class="suggest" id="modellist" hidden></div>
-                <span class="modelnote" id="modelnote"></span>
-              </div>
-              <!-- Blank is meaningful: it is how the page knows not to offer this provider the
-                   voice. The same catalogue fills both lists; which half of it counts as usable
-                   is the only difference between them. -->
-              <div id="voicebox"><label for="voicemodel">Voice model <span id="voiceblank" style="color:var(--dimmer)">— blank if it cannot speak</span></label>
-                <div class="modelfield">
-                  <input id="voicemodel" autocomplete="off" placeholder="none">
-                  <button id="fetchvoices">Fetch</button>
-                </div>
-                <!-- ElevenLabs' and Google's, chosen rather than typed: each lists dozens more, for
-                     music, pictures and listening, and the names say nothing of what they cost.
-                     Filled from VOICE_MODELS. -->
-                <select id="pickmodel" aria-label="Voice model" hidden></select>
-                <div class="suggest" id="voicelist" hidden></div>
-                <span class="modelnote" id="voicenote"></span>
-              </div>
               <div id="keywrap"><label for="apikey">API key <span id="keyhas"></span></label>
-                <input id="apikey" type="password" placeholder="blank keeps the current key"></div>
+                <input id="apikey" type="password"></div>
             </div>
             <div class="row" style="margin-top:14px" id="edacts">
               <button class="go" id="saveprov">Save provider</button>
@@ -673,14 +658,12 @@ on conflict do nothing;</div>
                  out from the rows above, the same way their own notes are. -->
             <div class="delsure" id="delsure" role="alert" hidden><p></p>
               <div class="row"><button class="danger" id="delyes"></button><button id="delno">Cancel</button></div></div>
-            <p class="note" id="keyneeds" hidden></p>
-            <p class="note" id="keynote">Written once, never read back — only its last four
-              characters are ever shown.</p>
 
             <div class="dev" id="dev" hidden>
               <b style="color:var(--ochre); font-size:12px">Local model, this machine only</b>
               <p class="note" style="margin-top:6px">Called from this page, not through the
                 gateway. No reader can use this path.</p>
+              <div style="margin-top:10px; max-width:340px"><label for="devmodel">Model</label><input id="devmodel" autocomplete="off"></div>
               <div class="row" style="margin-top:10px"><button id="devtest">Test against local endpoint</button></div>
               <p class="msg" id="devmsg"></p>
               <div class="out" id="devout" hidden></div>
@@ -690,7 +673,7 @@ on conflict do nothing;</div>
           <div class="row" style="margin-top:12px"><button id="addprov">+ Add provider</button></div>
           <!-- What came of the form, beside it while it is open and under the table once it has closed. -->
           <p class="msg" id="provmsg" role="status"></p>
-          <p class="note">Who does each job is chosen in its own row above, under <b>Who does it</b>.</p>
+          <p class="note">Who does each job, and with which model, is chosen in its own row above, under <b>Who does it</b>.</p>
         </div>
       </div>
 
@@ -787,21 +770,23 @@ const DEV_DIRECT = ['localhost','127.0.0.1'].includes(location.hostname);
    is a fact about the endpoint rather than something left undone. */
 const isLocal = u => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(String(u||'').trim());
 
-/* The voice models of a company whose list is no help, each with what it costs. The price is
-   its own line and not part of the name: the administrator asked for the names alone. */
-const VOICE_MODELS = {
-  elevenlabs: [['eleven_v4','Eleven v4 — most natural','$0.08 per 1,000 characters.'],
-               ['eleven_flash_v2_5','Flash v2.5 — half the price','$0.04 per 1,000 characters.']],
-  google:     [['gemini-3.8-flash-tts','Gemini 3.8 Flash','1.4¢ a minute of speech; 2.7¢ from 1 January 2027.'],
-               ['gemini-3.8-flash-lite-tts','Gemini 3.8 Flash-Lite','0.9¢ a minute of speech; 1.8¢ from 1 January 2027.'],
-               ['gemini-3.1-flash-tts-preview','Gemini 3.1 Flash (preview)','3¢ a minute of speech.']],
+/* The models offered for each thing a company can do, by the names people know them by. Short on
+   purpose: Google's own list is 75 long and most of it draws pictures or makes films. Any other is
+   behind "another model…", and one in use is always offered, whatever it is. Names only: prices
+   were here and went, at the administrator's word, because they keep changing. */
+const MODELS_OF = {
+  anthropic:  {writes:[['claude-haiku-5-5','Haiku 5.5'],['claude-sonnet-5-6','Sonnet 5.6'],['claude-opus-5-6','Opus 5.6']]},
+  openai:     {writes:[['gpt-5.4-mini','GPT-5.4 mini'],['gpt-4o-mini','GPT-4o mini']], speaks:[['gpt-realtime-2.1-mini','Realtime 2.1 mini']],
+               live:[['gpt-realtime-2.1-mini','Realtime 2.1 mini']], listens:[['gpt-transcribe','GPT Transcribe']]},
+  google:     {writes:[['gemini-3.5-flash-lite','Gemini 3.5 Flash-Lite'],['gemini-4-helium','Gemini 4 Helium'],['gemini-4-hydrogen','Gemini 4 Hydrogen']],
+               speaks:[['gemini-3.8-flash-tts','Gemini 3.8 Flash'],['gemini-3.8-flash-lite-tts','Gemini 3.8 Flash-Lite'],['gemini-3.1-flash-tts-preview','Gemini 3.1 Flash (preview)']],
+               listens:[['gemini-transcribe-1','Gemini Transcribe 1'],['gemini-3.5-transcribe','Gemini 3.5 Transcribe']]},
+  elevenlabs: {speaks:[['eleven_v4','Eleven v4'],['eleven_flash_v2_5','Flash v2.5']]},
+  groq:       {writes:[['llama-3.3-70b-versatile','Llama 3.3 70B']]},
+  deepseek:   {writes:[['deepseek-chat','DeepSeek Chat']]},
 };
-/* What a key has to be allowed before it can speak, said where the key is pasted. Google's was
-   met with a new key on 26 December 2026: the fourth word in a minute was refused. */
-const KEY_NEEDS = {
-  elevenlabs: 'On the ElevenLabs key, set <b>Text to Speech</b> to <b>Access</b>. It needs nothing else.',
-  google: 'In Google AI Studio, turn on <b>billing</b> for this key. Without it Google reads only 3 cards a minute, for all readers together.',
-};
+const MODEL_NAMES = new Map(Object.values(MODELS_OF).flatMap(c=>Object.values(c).flat()));
+const modelName = id => MODEL_NAMES.get(id) || id;
 
 let EDITING = null;   /* a provider id, or 'new', or null when the editor is shut */
 
@@ -916,6 +901,40 @@ function capOf(d, job){ return (d.capabilities||[]).find(x=>x.job===job) || {job
 const provById = id => (STATE.providers||[]).find(p=>p.id===id) || null;
 const hasKey = p => !!p && ((STATE.keys||[]).some(k=>k.provider_id===p.id) || isLocal(p.endpoint));
 
+/* Who does each step of a job, and with which model. The gateway's rules in the page's words
+   (_shared/steps.ts, where they are explained); tests/steps.test.ts runs both over the same cases. */
+const HOW = {
+  translate:  {needs:'writes',  same:null},
+  speech:     {needs:'speaks',  same:null},
+  ask:        {needs:'speaks',  same:'speech'},
+  hear:       {needs:'listens', same:null},
+  judge:      {needs:'writes',  same:'translate'},
+  call_ask:   {needs:'live',    same:null},
+  call_hear:  {needs:'listens', same:'hear'},
+  call_judge: {needs:'writes',  same:'translate'},
+};
+const HEARS = {openai:'gpt-transcribe', google:'gemini-transcribe-1'};
+function abilities(p){
+  let host = ''; try{ host = new URL(p.endpoint).hostname; }catch(e){}
+  if(isLocal(p.endpoint) || p.adapter === 'anthropic') return ['writes'];
+  if(p.adapter === 'google') return ['writes','speaks','listens'];
+  if(p.adapter === 'elevenlabs') return ['speaks'];
+  if(p.adapter !== 'openai') return [];
+  if(host === 'api.openai.com') return ['writes','speaks','listens','live'];
+  if(Array.isArray(p.can)) return ['writes','speaks','listens'].filter(a=>p.can.includes(a));
+  return p.voice_model ? ['writes','speaks'] : ['writes'];
+}
+const canDo = (job, p) => abilities(p).includes(HOW[job].needs) && (job === 'translate' || !isLocal(p.endpoint));
+const modelFor = (p, needs) => String((needs === 'writes' ? p.model : needs === 'listens' ? HEARS[p.adapter] : p.voice_model) || '');
+function stepOf(job, d = STATE){
+  const row = capOf(d, job), h = HOW[job];
+  if(h.same && !row.provider_id) return {...stepOf(h.same, d), job, same:true, off: h.same === 'translate' && !capOf(d, 'translate').enabled};
+  const prov = (d.providers||[]).find(p=>p.id === row.provider_id) || null, c = d.config || {};
+  return {job, prov, model: prov ? row.model || modelFor(prov, h.needs) : '', voice: row.voice || '', same:false, from:job, off:false,
+          tested: !!(job === 'speech' ? c.tts_tested_at : job === 'call_ask' ? c.video_tested_at : row.tested_at)};
+}
+const isRealtime = m => /realtime/i.test(String(m)) && !/whisper|transcribe|translate/i.test(String(m));
+
 /* A typed box is painted only while nobody has typed in it. The fault: every press that
    repainted the page — a switch, the manner, a provider saved — wrote the saved values back
    over every box, so a limit, the voice's instructions or the template typed and not yet saved
@@ -961,7 +980,7 @@ function paint(d){
     + fmtNum(u.runs) + (u.runs === 1 ? ' list' : ' lists') + ' written'
     + (u.failed ? ', ' + fmtNum(u.failed) + ' of them failed' : '') + '.';
 
-  const prov = provById(tcap.provider_id);
+  const words = stepOf('translate'), prov = words.prov;
   paintProviders(d);
 
   /* What is still missing, named before anything is pressed: a button that can only fail
@@ -970,7 +989,7 @@ function paint(d){
   if(!prov) tmiss.push('a provider to write them');
   else{
     if(!hasKey(prov)) tmiss.push('a key for ' + prov.name);
-    if(!prov.model) tmiss.push('a model');
+    if(!words.model) tmiss.push('a model');
   }
   if(!c.template || !c.template.trim()) tmiss.push('instructions');
 
@@ -1018,8 +1037,7 @@ function paint(d){
    It had a Text and a Voice dot on every row, which chose who does each job. That choice is
    made in the job's own row now, under Who does it, beside what it changes; here each provider
    says instead what it is used by, worked out from the same steps those rows draw. */
-/* What a face provider does, said in words: it has no model to name, and "the face" set in the
-   model's code type read like a model called that. */
+/* What a company of the video call does. The others are said by their abilities. */
 const ARROW = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4"/></svg>';
 const FACE_ROLE = {simli:'The face, in video calls', anam:'The whole video call', tavus:'The whole video call'};
 function usedBy(p){
@@ -1040,12 +1058,10 @@ function paintProviders(d){
   /* The form lives in its row while that provider is being edited, so it is parked before
      the rows are redrawn, or redrawing would take it with them. */
   const ed = $('editor'); $('edhome').append(ed);
-  const mdl = (l, m) => '<div class="mdl"><span class="lbl">' + l + '</span><span class="live">' + esc(m) + '</span></div>';
   const row = p => {
     const local = isLocal(p.endpoint), u = usedBy(p);
-    const model = FACE_ROLE[p.adapter] ? '<span class="role">' + FACE_ROLE[p.adapter] + '</span>'
-      : [p.adapter !== 'elevenlabs' && p.model && mdl('Words', p.model), p.voice_model && mdl('Voice', p.voice_model)]
-        .filter(Boolean).join('') || '<span class="role">No model yet</span>';
+    const does = {writes:'writes', speaks:'speaks', listens:'listens'}, said = abilities(p).map(a=>does[a]).filter(Boolean).join(', ');
+    const model = '<span class="role">' + (FACE_ROLE[p.adapter] || said.charAt(0).toUpperCase() + said.slice(1) || 'Nothing chosen yet') + '</span>';
     const key = local ? '<span class="kn">No key needed: it runs on this computer</span>'
       : !hasKey(p) ? '<span class="kn bad">No key: add it</span>' : '';
     return '<tr data-id="' + p.id + '" class="rowbtn' + (u.length ? '' : ' idle') + '">'
@@ -1091,44 +1107,28 @@ function presetKeyFor(prov){
 
 const presetLabel = v => {
   const o = Array.from($('preset').options).find(o => o.value === v);
-  return o ? o.textContent.replace(/…$| — .*$/,'') : '';
+  return o ? o.textContent.replace(/…$/,'') : '';
 };
 const hostOf = u => { try{ return new URL(u).hostname; }catch(_){ return ''; } };
 
-/* The name is a label for a row, derived from the two fields that already say what the
-   provider is. Typing it by hand only creates a third thing that can disagree with them. */
+/* The name of a company this page knows is its own. Another is called by its address until somebody
+   types a name for it. */
+const known = ()=> !!PRESETS[$('preset').value];
 function syncName(){
-  const v = $('preset').value;
-  $('pname').value = (v && PRESETS[v]) ? presetLabel(v) : (hostOf($('endpoint').value) || 'custom');
+  if(known()) $('pname').value = presetLabel($('preset').value);
+  else if(!$('pname').dataset.typed) $('pname').value = hostOf($('endpoint').value);
 }
+$('pname').addEventListener('input', ()=>{ $('pname').dataset.typed = '1'; });
 
-/* Simli draws a face, and Anam and Tavus hold a call. None has a model for words or for the voice, and two empty boxes
-   asking for one would read as something left undone. */
-function syncFaceBox(){
-  const face = ['simli','anam','tavus'].includes($('adapter').value);
-  $('modelbox').hidden = $('voicebox').hidden = face;
-  if(face) $('model').value = $('voicemodel').value = '';
-  /* ElevenLabs reads and does not write, so it has the one box. */
-  const who = $('adapter').value, few = VOICE_MODELS[who], pick = $('pickmodel'), held = $('voicemodel').value;
-  if(who === 'elevenlabs'){ $('modelbox').hidden = true; $('model').value = ''; }
-  if(few){
-    pick.innerHTML = few.map(m=>'<option value="' + m[0] + '">' + m[1] + '</option>').join('');
-    pick.value = $('voicemodel').value = few.some(m=>m[0] === held) ? held : few[0][0];
-    voicePrice();
-  }else if(Object.values(VOICE_MODELS).flat().some(m=>m[0] === held)){
-    /* Their own names only. Cleared whenever the box had last been ElevenLabs', opening
-       OpenAI next would empty the voice model it was saved with, and Save would keep that. */
-    $('voicemodel').value = ''; say('voicenote','');
-  }
-  pick.hidden = !few;
-  $('voicebox').querySelector('.modelfield').hidden = $('voiceblank').hidden = !!few;
-  $('keyneeds').hidden = !few; $('keyneeds').innerHTML = KEY_NEEDS[who] || '';
+/* A company is its key, and nothing else is asked of one this page knows: which model does what is
+   chosen where it is used. */
+function syncForm(){
+  const local = isLocal($('endpoint').value);
+  $('pname').readOnly = known(); $('pname').tabIndex = known() ? -1 : 0;
+  $('endbox').hidden = known() && !local;
+  $('canbox').hidden = known() || !$('preset').value || local;
 }
-function voicePrice(){
-  const m = Object.values(VOICE_MODELS).flat().find(x=>x[0] === $('pickmodel').value);
-  say('voicenote', m ? m[2] : '');
-}
-$('pickmodel').addEventListener('change', ()=>{ $('voicemodel').value = $('pickmodel').value; voicePrice(); });
+const ticks = ()=> [...$('canbox').querySelectorAll('[data-can]')];
 
 /* Only ever useful against a model on this machine. On a remote provider the button cannot
    do anything except refuse, so it is not offered. */
@@ -1136,46 +1136,36 @@ function syncDevBox(){
   $('dev').hidden = !(DEV_DIRECT && isLocal($('endpoint').value));
 }
 
-/* ---------- the model list ----------
-   A model name is only meaningful to the provider serving it, and typing one from memory is
-   how claude-sonnet-5 ended up on a local endpoint. Every provider here can be asked what it
-   serves, so it is asked.
+/* ---------- another model ----------
+   A model name is only meaningful to the company serving it, and typing one from memory is how
+   claude-sonnet-5 ended up on a local endpoint. So the company is asked what it serves, and its
+   list is offered under the box; a name that is not on it can still be typed.
 
-   The catalogue is not filtered. Two groups: what could answer a prompt, then everything
-   else, each keeping the provider's own order. A model sorts down only when its id plainly
-   announces itself as something else — anything unrecognised sorts UP, so a family the rule
-   has never heard of is treated as usable rather than buried. A wrong label is visible and
-   one click away; a wrong filter would be neither. */
-let MODELS = [];   /* [{id, kind}] for the provider being edited */
+   The list is not filtered. Two groups: what could do this step, then everything else, each keeping
+   the company's own order. A model sorts down only when its name plainly announces itself as
+   something else. A wrong label is visible and one click away; a wrong filter would be neither. */
+let MODELS = [];      /* [{id, kind}] of the company being asked */
+let OTHER = null;     /* the step another model is being named for: {job, id} */
 
 const KINDS = [
   [/embedding|embed(?![a-z])/i, 'embedding'],
-  [/whisper|transcribe|\btts\b|audio|speech|voice/i, 'audio'],
-  [/realtime/i,                 'realtime'],
-  [/dall-?e|image|vision-gen/i, 'image'],
+  [/whisper|transcribe/i,       'listens'],
+  [/realtime|\blive\b/i,        'live'],
+  [/\btts\b|audio|speech|voice/i, 'speaks'],
+  [/dall-?e|image|vision-gen|banana/i, 'image'],
+  [/veo|video|omni/i,           'video'],
+  [/lyria|music/i,              'music'],
   [/moderation|guard/i,         'moderation'],
   [/rerank/i,                   'rerank'],
+  [/robotics|computer-use|deep-research|\baqa\b/i, 'other'],
 ];
 const kindOf = id => (KINDS.find(([re]) => re.test(String(id)))||[])[1] || '';
 
-/* Speaking and listening are both `audio` to the rule above, and only one of them can read
-   a card. whisper-1 matches `audio` and would otherwise be offered as a voice — a mistake
-   found only by pressing play, which is the worst moment to find it.
-   Realtime models speak too, and once OpenAI's speech models shut off on 6 January 2027 one
-   of them is the only voice OpenAI has: gpt-realtime-2.1-mini is not served on
-   /audio/speech at all. Before this line knew that, the one model that could still read a
-   card was listed under "cannot read a card aloud". */
+/* Speaking and listening are both sound, and only one of them can read a card: whisper-1 offered
+   as a voice is a mistake found by pressing play. Realtime models speak too, and once OpenAI's
+   speech models shut off on 6 January 2027 one of them is the only voice OpenAI has. */
 const speaks = id => /\btts\b|speech|realtime/i.test(String(id)) && !/whisper|transcribe/i.test(String(id));
-
-/* The two model fields, and the only two things that differ between them: which half of
-   the catalogue counts as usable, and what the seam between the halves says. One fetch
-   fills both, because it is one catalogue — the provider is asked once. */
-const JOBS = {
-  text:  { field:'model',      list:'modellist', note:'modelnote', btn:'fetchmodels',
-           usable:m => !m.kind,      seam:'not chat models' },
-  voice: { field:'voicemodel', list:'voicelist', note:'voicenote', btn:'fetchvoices',
-           usable:m => speaks(m.id), seam:'cannot read a card aloud' },
-};
+const USABLE = {writes: m=>!m.kind, speaks: m=>speaks(m.id), listens: m=>m.kind === 'listens' && !/\blive\b/i.test(m.id), live: m=>isRealtime(m.id)};
 
 /* The catalogue sits where the verb was. Every endpoint carried here ends in one — chat,
    completions, messages — so those are dropped and `models` put in their place, which leaves
@@ -1200,121 +1190,78 @@ function modelsUrl(endpoint){
   return u.toString();
 }
 
-/* `all` is the press of Fetch: the question then is "what is there", not "what matches the
-   name already in the box" — which would narrow the catalogue to the one line you can already
-   see. Typing afterwards filters as usual. */
-function paintModels(all, job){
-  const J = JOBS[job || 'text'];
-  const box = $(J.list), typed = all ? '' : $(J.field).value.trim().toLowerCase();
-  if(!MODELS.length){ box.hidden = true; return; }
-  const hit = MODELS.filter(m => !typed || m.id.toLowerCase().includes(typed));
+function paintModels(){
+  const box = $('otherlist'), typed = $('othername').value.trim().toLowerCase();
+  if(!MODELS.length || !OTHER){ box.hidden = true; return; }
+  const hit = MODELS.filter(m => !typed || m.id.toLowerCase().includes(typed)), fits = USABLE[HOW[OTHER.job].needs];
   if(!hit.length){
-    box.innerHTML = '<div class="none">Nothing in the list matches. What you have typed is '
-                  + 'still what will be saved.</div>';
+    box.innerHTML = '<div class="none">Nothing in the list matches. What you have typed can still be used.</div>';
     box.hidden = false; return;
   }
-  const usable = hit.filter(J.usable), other = hit.filter(m => !J.usable(m));
-  /* A model's label is still its kind — what it is does not change with the question. What
-     changes is which side of the seam it falls on. */
+  const usable = hit.filter(fits), other = hit.filter(m => !fits(m));
   const row = (m, muted) => '<div class="r'+(muted?' muted':'')+'" data-pick="'+esc(m.id)+'">'
     + '<span class="nm">'+esc(m.id)+'</span>'
     + (m.kind ? '<span class="kind">'+esc(m.kind)+'</span>' : '') + '</div>';
   box.innerHTML = usable.map(m=>row(m,false)).join('')
-    + (other.length ? '<div class="seam"><i></i><span>'+esc(J.seam)+'</span><i></i></div>' : '')
+    + (other.length ? '<div class="seam"><i></i><span>made for something else</span><i></i></div>' : '')
     + other.map(m=>row(m,true)).join('');
   box.hidden = false;
 }
 
-/* Local providers are asked straight from here — no credential exists to withhold. Remote
-   ones are asked through the function, which is the only thing holding the key. */
-async function loadModels(which){
-  which = which === 'voice' ? 'voice' : 'text';
-  const endpoint = $('endpoint').value.trim();
-  const btn = $(JOBS[which].btn);
-  if(!endpoint) return say(JOBS[which].note,'','');
-  let url; try{ url = modelsUrl(endpoint); }
-  catch(e){ return say(JOBS[which].note,'That endpoint is not a URL yet.','bad'); }
-
-  btn.disabled = true; btn.textContent = '…';
-  say('modelnote','');
+/* Local models are asked for straight from here — no credential exists to withhold. The rest are
+   asked for through the function, which is the only thing holding the key. */
+async function loadModels(p){
+  const mine = OTHER;
+  MODELS = []; paintModels();
+  if(p.adapter === 'elevenlabs') return say('othernote', '');   /* it lists its models somewhere else */
+  say('othernote', 'Asking ' + p.name + ' what it has…');
   try{
     let ids;
-    if(isLocal(endpoint)){
-      const r = await fetch(url);
+    if(isLocal(p.endpoint)){
+      const r = await fetch(modelsUrl(p.endpoint));
       if(!r.ok) throw new Error('it answered ' + r.status);
       const j = await r.json();
       ids = (j.data || j.models || []).map(m => m.id || m.name).filter(Boolean);
-    } else {
-      const body = {endpoint, adapter: $('adapter').value};
-      if(EDITING !== 'new') body.id = EDITING;
-      const k = $('apikey').value.trim(); if(k) body.api_key = k;
-      const j = await api('/admin/provider/models', {method:'POST', body: JSON.stringify(body)});
-      ids = j.models || [];
-    }
+    } else ids = (await api('/admin/provider/models', {method:'POST', body: JSON.stringify({endpoint: p.endpoint, adapter: p.adapter, id: p.id})})).models || [];
+    if(OTHER !== mine) return;
     MODELS = ids.map(id => ({id, kind: kindOf(id)}));
     if(!MODELS.length) throw new Error('it answered with an empty list');
-    /* Both counts, because one catalogue answers two questions and "24 usable" means
-       nothing without saying usable for what. A provider with nothing that speaks says so
-       here, rather than leaving the voice field looking merely unfilled. */
-    const chat = MODELS.filter(JOBS.text.usable).length;
-    const said = MODELS.filter(JOBS.voice.usable).length;
-    say('modelnote', MODELS.length + ' models, ' + chat + ' can answer a prompt.', 'ok');
-    say('voicenote', said ? MODELS.length + ' models, ' + said + ' can speak.'
-                          : 'Nothing here can speak — leave this blank.', said ? 'ok' : '');
-    /* the count is for a box to be filled from the list; a choice of a few keeps its price */
-    if(VOICE_MODELS[$('adapter').value]) voicePrice();
-    paintModels(true, which);
-  }catch(e){
-    MODELS = []; $('modellist').hidden = true; $('voicelist').hidden = true;
-    say('modelnote','No list — type the name.','bad');
-    if(VOICE_MODELS[$('adapter').value]) voicePrice(); else say('voicenote','');
-  }finally{
-    btn.disabled = false;
-    btn.textContent = MODELS.length ? MODELS.length + ' found' : 'Fetch';
-    syncFetchButton();
-  }
+    const n = MODELS.filter(USABLE[HOW[mine.job].needs]).length;
+    say('othernote', n ? n + (n === 1 ? ' model fits' : ' models fit') + ' this step.' : 'Nothing in its list fits this step.', n ? 'ok' : 'bad');
+    paintModels();
+  }catch(e){ if(OTHER === mine) say('othernote', 'No list from ' + p.name + ' — type the name.', 'bad'); }
 }
-
-/* A remote provider will not list anything for a caller with no credential, so the button
-   says why rather than offering a press that can only be refused. */
-function syncFetchButton(){
-  const endpoint = $('endpoint').value.trim();
-  const local = isLocal(endpoint);
-  const hasKey = !!$('apikey').value.trim()
-    || (EDITING !== 'new' && (STATE.keys||[]).some(k => k.provider_id === EDITING));
-  const ok = !!endpoint && (local || hasKey);
-  const why = ok ? '' : (endpoint ? 'a key is needed before the list can be asked for'
-                                  : 'an endpoint is needed first');
-  ['fetchmodels','fetchvoices'].forEach(id => { $(id).disabled = !ok; $(id).title = why; });
+/* One box, put in whichever step asked for it. */
+const otherBox = document.createElement('div'); otherBox.className = 'other';
+otherBox.innerHTML = '<input id="othername" autocomplete="off" placeholder="Name of the model" aria-label="Name of the model">'
+  + '<div class="suggest" id="otherlist" hidden></div><span class="modelnote" id="othernote" role="status"></span>'
+  + '<div class="row"><button class="go" id="otheruse">Use it</button><button id="otherno">Keep the one there</button></div>';
+document.body.append(otherBox); otherBox.hidden = true;
+function shutOther(){ OTHER = null; MODELS = []; otherBox.hidden = true; document.body.append(otherBox); paintRows(); if(videoPick) paintVideoPick(); }
+function openOther(job, id){
+  OTHER = {job, id}; $('othername').value = ''; otherBox.hidden = false; paintRows(); paintVideoPick();
+  $('othername').focus(); loadModels(provById(id));
 }
+$('othername').addEventListener('input', paintModels);
+$('othername').addEventListener('keydown', e=>{ if(e.key === 'Enter') $('otheruse').click(); if(e.key === 'Escape') $('otherno').click(); });
+$('otherlist').addEventListener('mousedown', e=>{ const r = e.target.closest('[data-pick]'); if(!r) return; e.preventDefault(); $('othername').value = r.dataset.pick; $('otherlist').hidden = true; });
+$('otherno').addEventListener('click', ()=>{ const {job} = OTHER; shutOther(); PICK[job].focus(); });
+$('otheruse').addEventListener('click', ()=>{
+  const model = $('othername').value.trim(); if(!model) return say('othernote', 'Type a name, or choose one.', 'bad');
+  const {job, id} = OTHER; shutOther(); choose(job, id, model);
+});
 
-/* A key field on a provider that cannot use one is furniture. It goes, and so does the
-   paragraph explaining a key this row will never hold, and Forget key, which could only ever
-   have been disabled here. All of it returns the moment the endpoint stops being local. */
+/* A key field on a provider that cannot use one is furniture. It goes, and returns the moment the
+   endpoint stops being local. Forget key, and the word that a blank box keeps the key, are only for
+   a company that has one: choosing a company on a new form used to bring the button back, with
+   nothing for it to forget. */
+const heldKey = ()=> (STATE.keys||[]).some(k=>k.provider_id === EDITING);
 function syncKeyField(){
   const local = isLocal($('endpoint').value);
   $('keywrap').hidden = local;
-  $('keynote').hidden = local;
-  $('forgetkey').hidden = local;
+  $('forgetkey').hidden = local || !heldKey();
+  $('apikey').placeholder = heldKey() ? 'blank keeps the current key' : '';
 }
-
-/* The same five behaviours on both fields, from one place: a hand-written second copy is
-   how the voice list ends up not closing on Escape six months from now. */
-Object.keys(JOBS).forEach(job => {
-  const J = JOBS[job];
-  $(J.btn).addEventListener('click', () => loadModels(job));
-  $(J.field).addEventListener('input', ()=>paintModels(false, job));
-  $(J.field).addEventListener('focus', ()=>paintModels(false, job));
-  $(J.list).addEventListener('mousedown', e => {
-    const r = e.target.closest('[data-pick]'); if(!r) return;
-    e.preventDefault();
-    $(J.field).value = r.dataset.pick;
-    $(J.list).hidden = true;
-  });
-  $(J.field).addEventListener('blur', ()=> setTimeout(()=>{ $(J.list).hidden = true; }, 120));
-  $(J.field).addEventListener('keydown', e => { if(e.key === 'Escape') $(J.list).hidden = true; });
-});
-$('apikey').addEventListener('input', syncFetchButton);
 
 function openEditor(prov){
   EDITING = prov ? prov.id : 'new';
@@ -1322,38 +1269,30 @@ function openEditor(prov){
   $('preset').value   = presetKeyFor(prov);
   $('adapter').value  = prov ? (prov.adapter||'openai') : 'openai';
   $('endpoint').value = prov ? (prov.endpoint||'') : '';
-  $('model').value    = prov ? (prov.model||'') : '';
-  $('voicemodel').value = prov ? (prov.voice_model||'') : '';
+  $('devmodel').value = prov ? (prov.model||'') : '';
+  const can = prov ? abilities(prov) : ['writes']; ticks().forEach(t=>{ t.checked = can.includes(t.dataset.can); });
   $('apikey').value   = '';
   /* A saved provider keeps the name it was saved with. Deriving it here instead would let
      merely opening a row rename it, since two presets can share an endpoint and nothing in
      the row says which one it came from. The name follows the preset when the preset is
      chosen, which is the moment the choice is actually made. */
-  $('pname').value = prov ? (prov.name||'') : '';
+  $('pname').value = prov ? (prov.name||'') : ''; $('pname').dataset.typed = prov ? '1' : '';
   if(!$('pname').value) syncName();
 
-  const hasKey = !!prov && (STATE.keys||[]).some(k=>k.provider_id===prov.id);
+  const hasKey = heldKey();
   const local  = isLocal(prov ? prov.endpoint : '');
   $('keyhas').textContent = hasKey ? '— set, ending ' + (prov.key_last4 || '????')
                                    : (local ? '— none needed' : '— none set');
   $('keyhas').style.color = hasKey ? 'var(--verd)' : (local ? 'var(--dim)' : 'var(--ox)');
-  $('forgetkey').disabled = !hasKey;
-  /* the catalogue belongs to the provider being edited, so it does not survive the switch */
-  MODELS = []; $('modellist').hidden = true; $('voicelist').hidden = true;
-  $('fetchmodels').textContent = 'Fetch';
-  $('fetchvoices').textContent = 'Fetch';
-  say('modelnote','');
-  say('voicenote','');
   say('provmsg','');
   syncKeyField();
-  syncFetchButton();
-  syncFaceBox();
+  syncForm();
   syncDevBox();
-  $('forgetkey').hidden = $('delprov').hidden = !prov;
+  $('delprov').hidden = !prov;
   $('delsure').hidden = true; $('edacts').hidden = false;
   $('editor').hidden = false;
   openRow('provs'); placeEditor();
-  $('endpoint').focus();
+  (!prov ? $('preset') : $('endbox').hidden ? $('apikey') : $('endpoint')).focus();
 }
 
 /* A button that has been pressed and is waiting says so itself, and cannot be pressed again. It keeps
@@ -1384,20 +1323,45 @@ $('provrows').addEventListener('click', e=>{
   openEditor(provById(id));
 });
 
-/* Who does a job, chosen in that job's row. Moving a job to another provider clears its tick
-   and switches it off, server-side: the old test proved the old provider answered, and
-   carrying that across would be a claim nobody made. The row says so rather than letting it
-   be noticed later. */
-async function choose(job, id, note){
-  const name = (provById(id)||{}).name || 'that provider';
+/* Who does a step, chosen in the step. Moving one to another company or model clears its tick,
+   server-side: the old test proved the old one answered, and carrying that across would be a claim
+   nobody made. The step says so rather than letting it be noticed later. `id` null is the same as
+   the step it follows. */
+const SAID_IN = job => job === 'translate' ? 'textnote' : job === 'speech' ? 'ttsnote' : job.startsWith('call') ? 'videosaid' : 'aloudsaid';
+const DOES = {translate:'The words are written by ', speech:'The cards are read by ', ask:'The questions are said by ', hear:'Answers are written down by ', judge:'Answers are judged by ',
+  call_ask:'The lines are said by ', call_hear:'Answers are written down by ', call_judge:'Answers are judged by '};
+const NEXT = {translate:'Send one word, then turn it on.', speech:'Try it, then turn it on.', call_ask:'Make one test call before anybody can use it.'};
+async function choose(job, id, model){
+  const note = SAID_IN(job);
   say(note, 'Choosing…');
   try{
-    await api('/admin/capability', {method:'POST', body: JSON.stringify({job, provider_id:id})});
+    await api('/admin/capability', {method:'POST', body: JSON.stringify(id === null ? {job, provider_id:null} : {job, provider_id:id, model})});
     await refresh();
-    say(note, (job==='speech' ? 'The cards are read by ' : 'The words are written by ') + name + ' now.'
-      + (job==='speech' && !STATE.config.tts_tested_at ? ' Try it, then turn it on.'
-        : job==='translate' && !capOf(STATE,'translate').tested_at ? ' Send one word, then turn it on.' : ''), 'ok');
+    const s = stepOf(job);
+    say(note, DOES[job] + (s.prov ? s.prov.name : 'nobody') + ' now.' + (s.tested ? '' : ' ' + (NEXT[job] || (s.same ? '' : 'Try it before readers can use it.'))), 'ok');
   }catch(err){ await refresh().catch(()=>{}); say(note, 'Could not change that — '+err.message, 'bad'); }
+}
+/* A step tried on its own. The question is heard here; writing an answer down and judging one are
+   done by the gateway with an answer it knows, because this page has nobody to answer. */
+async function tryStep(job, btn){
+  const note = SAID_IN(job); say(note, '');
+  try{
+    const said = await working(btn, 'Trying…', async ()=>{
+      let text;
+      if(job === 'ask'){
+        const {url} = await sayWord('What does fealty mean?', askVoice(), true);
+        await new Audio(url).play(); text = 'That is how it asks.';
+      }else{
+        const r = await toGateway('/test/step', {method:'POST', body: JSON.stringify({job}), headers:{Authorization:'Bearer ' + await token(), 'Content-Type':'application/json'}}, FN_SPK);
+        const j = await r.json().catch(()=>null);
+        if(!r.ok) throw new Error(j && j.error || 'the gateway answered ' + r.status);
+        text = HOW[job].needs === 'listens' ? 'It wrote down “' + j.got + '”.' : 'It judged an answer, and got it right.';
+      }
+      await refresh();
+      return text;
+    });
+    say(note, said, 'ok');
+  }catch(e){ say(note, 'That did not work — ' + String(e && e.message || e).replace(/^the voice did not answer\s*—\s*/i, ''), 'bad'); }
 }
 
 /* What deleting this provider would stop, worked out from the rows' own steps rather than
@@ -1405,7 +1369,11 @@ async function choose(job, id, note){
    dialog. */
 $('delprov').addEventListener('click', ()=>{
   const p = provById(EDITING); if(!p) return;
-  const u = usedBy(p).filter(n=> FEATURES.find(f=>f.name===n).on());
+  /* a step that can follow another does so once its own company is gone, and goes on if that one works */
+  const after = {...STATE, capabilities: (STATE.capabilities||[]).map(c=> c.provider_id === p.id ? {...c, provider_id:null, tested_at:null} : c),
+                 config: {...STATE.config, ...(stepOf('speech').prov === p ? {tts_tested_at:null} : {})}};
+  const goesOn = s => { if(!s.job) return false; const n = stepOf(s.job, after); return !!(n.prov && n.tested && !n.off); };
+  const u = FEATURES.filter(f=> f.on() && steps(f.id).some(s=> s.prov && s.prov.id === p.id && !goesOn(s))).map(f=>f.name);
   $('delsure').querySelector('p').textContent = (u.length ? andList(u) + (u.length > 1 ? ' stop' : ' stops') + ' until another provider does '
       + (u.length > 1 ? 'them' : 'it') + '. ' : 'Nothing that is on uses ' + p.name + '. ')
     + 'Its key is deleted with it and cannot be recovered.';
@@ -1432,15 +1400,16 @@ $('addprov').addEventListener('click', ()=>{ openEditor(null); });
 $('cancelprov').addEventListener('click', ()=>{ shutEditor(); say('provmsg',''); });
 
 $('saveprov').addEventListener('click', async ()=>{
-  const prov = {
-    name: $('pname').value.trim() || 'provider',
-    adapter: $('adapter').value,
-    endpoint: $('endpoint').value.trim(),
-    model: $('model').value.trim(),
-    voice_model: $('voicemodel').value.trim()
-  };
-  if(!prov.endpoint) return sayProv('A provider needs an endpoint.','bad');
-  const form = EDITING;
+  const form = EDITING, was = form === 'new' ? null : provById(form), preset = PRESETS[$('preset').value];
+  const prov = {name: $('pname').value.trim() || 'provider', adapter: $('adapter').value, endpoint: $('endpoint').value.trim()};
+  /* The models a new company starts from. Not sent for one already there: each step has its own. */
+  if(isLocal(prov.endpoint)) prov.model = $('devmodel').value.trim();
+  else if(!was || was.endpoint !== prov.endpoint){ prov.model = preset && preset.model || ''; prov.voice_model = preset && preset.voice_model || ''; }
+  if(!$('canbox').hidden){
+    prov.can = ticks().filter(t=>t.checked).map(t=>t.dataset.can);
+    if(!prov.can.length) return sayProv('Say at least one thing it can do.','bad');
+  }
+  if(!prov.endpoint) return sayProv(known() ? 'Choose a company first.' : 'It needs an address.','bad');
   if(form !== 'new') prov.id = form;
   const k = $('apikey').value.trim(); if(k) prov.api_key = k;
 
@@ -1477,19 +1446,14 @@ $('preset').addEventListener('change', ()=>{
   if(p){
     $('adapter').value = p.adapter;
     $('endpoint').value = p.endpoint;
-    /* Replaced, not filled-in-if-empty. A model name means nothing to a provider that has
-       never heard of it, so carrying one across a preset change is how claude-sonnet-5 ends
-       up sitting on a local endpoint — the exact confusion one row per provider was meant
-       to end. An empty default (OpenRouter) correctly clears the box: name one. */
-    $('model').value = p.model || '';
+    $('devmodel').value = p.model || '';
   } else {
-    $('adapter').value = 'openai';
+    $('adapter').value = 'openai'; $('endpoint').value = ''; $('pname').dataset.typed = '';
   }
   syncName();
-  syncFaceBox();
+  syncForm();
   syncDevBox();
   syncKeyField();
-  syncFetchButton();
 });
 
 /* Typing an endpoint is the other way a provider gets identified, so the name and the
@@ -1499,10 +1463,9 @@ $('endpoint').addEventListener('input', ()=>{
      presetKeyFor({endpoint:$('endpoint').value, adapter:$('adapter').value}) === 'custom')
     $('preset').value = 'custom';
   syncName();
-  syncFaceBox();
+  syncForm();
   syncDevBox();
   syncKeyField();
-  syncFetchButton();
 });
 
 
@@ -1519,7 +1482,7 @@ const TTS_VOICES = ['alloy','ash','ballad','coral','echo',
 /* ElevenLabs', held in _shared/eleven.ts as well, which is where a name is turned into a voice. */
 const ELEVEN_VOICES = [['Bella','bright, American'],['Sarah','reassuring, American'],['Matilda','clear, American'],
   ['Alice','engaging, British'],['Lily','velvety, British'],['George','warm, British'],['Daniel','steady, British']];
-const voiceProv = ()=> STATE ? (STATE.providers||[]).find(p=>p.id === capOf(STATE,'speech').provider_id) || null : null;
+const voiceProv = ()=> STATE ? stepOf('speech').prov : null;
 /* Google's, in _shared/google.ts as well. */
 const GOOGLE_VOICES = [['Kore','firm'],['Sulafat','warm'],['Aoede','breezy'],['Achernar','soft'],['Iapetus','clear'],
   ['Charon','informative'],['Puck','upbeat']];
@@ -1530,11 +1493,16 @@ const CARD_VOICES = {
   google:     {box:'googlebox', el:'googlevoice', col:'google_voice', first:'Kore',  list:GOOGLE_VOICES},
 };
 const theirs = ()=> CARD_VOICES[(voiceProv()||{}).adapter] || null;
-/* Who runs the spoken tests: the provider holding the voice, or, when that is one of those, the
-   OpenAI one the gateway names. A test needs each answer written down as well as a line said. */
-function testsProv(held){
-  if(held && held.adapter === 'openai') return held;
-  return (STATE.providers||[]).find(p=>p.id === STATE.tests_provider_id) || null;
+/* The questions' own voice, when somebody other than the cards' reader says them: one list for each
+   company that can, all in one box that is put in the step. */
+const ASK_VOICES = {openai: {list: TTS_VOICES.map(v=>[v, v[0].toUpperCase() + v.slice(1), '']), col:'tts_voice', first:'cedar'},
+  elevenlabs: {list: ELEVEN_VOICES.map(([v, t])=>[v, v, t]), col:'eleven_voice', first:'Bella'},
+  google: {list: GOOGLE_VOICES.map(([v, t])=>[v, v, t]), col:'google_voice', first:'Kore'}};
+const askBox = document.createElement('div');
+askBox.innerHTML = Object.keys(ASK_VOICES).map(k=>'<div data-of="' + k + '"><div class="vpick" id="ask-' + k + '" data-label="Voice for the questions"></div></div>').join('');
+function askVoice(){
+  const s = stepOf('ask'), k = ASK_VOICES[(s.prov||{}).adapter]; if(!k) return '';
+  return [s.same ? '' : s.voice, STATE.config[k.col], k.first].find(v=> k.list.some(x=>x[0] === v));
 }
 
 /* A voice list (see .vp-btn). It keeps the two habits of the <select> it replaced that the page
@@ -1606,7 +1574,7 @@ function voiceList(el, voices, tests, note){
 let VMISS = [];   /* what the voice still needs, as last painted */
 function paintVoice(c){
   const sel = $('ttsvoice');
-  voiceList(sel, TTS_VOICES.map(v=>[v, voiceName(v), '']), ()=> !!theirs(), ()=> theirs() ? 'aloudnote' : 'ttsnote');
+  voiceList(sel, TTS_VOICES.map(v=>[v, voiceName(v), '']), ()=> false, ()=> 'ttsnote');
   sel.value = TTS_VOICES.includes(c.tts_voice) ? c.tts_voice : 'cedar';
   fill('ttsinstructions', c.tts_instructions || '');
   syncTtsCount();
@@ -1618,28 +1586,29 @@ function paintVoice(c){
   const missing = VMISS = [];
   if(!prov) missing.push('a provider to read them');
   else{
-    if(!prov.voice_model) missing.push('a voice model on ' + prov.name);
+    if(!stepOf('speech').model) missing.push('a voice model on ' + prov.name);
     if(!hasKey(prov)) missing.push('a key for ' + prov.name);
   }
   /* Testable whether or not it is on — that is how a voice earns its mark. */
   $('ttssay').disabled = missing.length > 0;
 
-  /* Two companies, two voices: the cards' is one of their own, and OpenAI's list goes on
-     choosing the voice the tests are said in — so it moves to the tests' own row, under Says
-     the question, while another company reads the cards. The instructions are OpenAI's to follow
-     and no other's. */
-  const own = theirs(), tests = testsProv(prov);
+  /* Whose voices the cards have. The instructions are OpenAI's to follow and no other's. */
+  const own = theirs();
   for(const k of Object.values(CARD_VOICES)){
     voiceList($(k.el), k.list.map(([v, t])=>[v, v, t.charAt(0).toUpperCase() + t.slice(1)]), ()=> false, ()=> 'ttsnote');
     $(k.el).value = k.list.some(v=>v[0] === c[k.col]) ? c[k.col] : k.first;
     $(k.box).hidden = k !== own;
   }
-  $('ttsvoicel').textContent = own ? 'Voice for spoken tests' : 'First voice';
-  $('voicehow').hidden = !!own;
-  $('alsotests').textContent = ' ' + (tests ? tests.name : 'OpenAI') + ' says the spoken tests whichever reads them, because they need an answer written down.';
+  $('openaibox').hidden = $('voicehow').hidden = !!own;
+  for(const a in ASK_VOICES){
+    const el = askBox.querySelector('#ask-' + a);
+    voiceList(el, ASK_VOICES[a].list.map(([v, n, t])=>[v, n, t && t.charAt(0).toUpperCase() + t.slice(1)]), ()=> true, ()=> 'aloudsaid');
+    el.parentNode.hidden = (stepOf('ask').prov||{}).adapter !== a;
+    if(!el.parentNode.hidden) el.value = askVoice();
+  }
 
-  paintAloud(c, tests, prov, missing);
-  paintVideo(c, tests);
+  paintAloud(c);
+  paintVideo(c);
 
   paintJob('tts', {
     on: !!c.tts_enabled,
@@ -1655,29 +1624,23 @@ function paintVoice(c){
   });
 }
 
-/* What a spoken test needs (December 2026). The booklet asks the questions itself now, in the
-   reading voice, so a model that can hold a conversation is no longer one of them. Each answer
-   needs two providers instead: the voice's, to write it down, which only the OpenAI shape can;
-   and the words', on and tested, to judge it. And the voice's test passed, as before. Turning
-   tests on before that would offer readers a button that cannot work.
-
-   `prov` runs the tests and `held` has the voice, and they are two while ElevenLabs reads the
-   cards. Then what the cards still need is not the tests' concern, and the mark is their own:
-   the cards' is cleared by the move, and a test that had been working would have stopped. */
-function aloudMissing(c, prov, held, voiceMissing){
-  const m = prov && prov !== held ? [] : voiceMissing.slice();
-  if(!prov && held) m.push('a provider that can write down speech (OpenAI, with a voice model and a key)');
-  const t = STATE ? capOf(STATE, 'translate') : {};
-  if(!(t.enabled && t.tested_at)) m.push('the words on and tested, to check answers');
-  if(!m.length && !c.aloud_tested_at) m.push(prov === held ? 'the voice test passed'
-    : prov.name + ' tested: give it the voice, test it, then move the voice back');
-  return m;
+/* What a spoken test needs: each of its steps given to somebody, with a key, who has answered once.
+   Turning tests on before that would offer readers a button that cannot work. */
+const LACKS = {ask:'a company to say the questions', hear:'a company to write the answers down', judge:'the words on and tested, to check answers',
+  call_ask:'a company to say the lines', call_hear:'a company to write the call’s answers down', call_judge:'the words on and tested, to check answers'};
+const STEP_NAME = {ask:'Says the question', hear:'Writes the answer down', judge:'Judges the answer', call_ask:'Says the lines', call_hear:'Writes the answer down', call_judge:'Judges the answer'};
+function lacks(job){
+  const s = stepOf(job);
+  return !s.prov ? LACKS[job] : !hasKey(s.prov) ? 'a key for ' + s.prov.name : !s.model ? 'a model for ' + s.prov.name
+    : s.off || s.same && !s.tested && s.from === 'translate' ? LACKS[job]
+    : s.tested ? '' : s.from === 'speech' ? 'the voice test passed, under Natural voice' : '“' + STEP_NAME[job] + '” tried once';
 }
+const aloudMissing = ()=> [...new Set(['ask','hear','judge'].map(lacks).filter(Boolean))];
 /* What the switch is waiting for, as last painted: the switch reads this rather than working
    it out a second time, so the row's note and its refusal cannot disagree. */
 let aloudNeeds = [];
-function paintAloud(c, prov, held, voiceMissing){
-  const m = aloudNeeds = aloudMissing(c, prov, held, voiceMissing);
+function paintAloud(c){
+  const m = aloudNeeds = aloudMissing();
   const on = c.aloud_enabled === true;
   paintJob('aloud', {
     on,
@@ -1768,7 +1731,7 @@ const TAVUS_LENGTHS = [[3,'3 minutes, 3 words'],[5,'5 minutes, 5 words'],[10,'10
 const WAYS = {
   booklet:{name:'Simli', key:'a Simli key, under Providers', adapter:'simli', tested:'video_tested_at', mark:'video_tested',
     faces:FACES, voices:TTS_VOICES.map(v=>[v, voiceName(v)]), lengths:[], col:{face:'video_face', voice:'video_voice'},
-    about:'Simli draws the face and OpenAI speaks. The booklet decides every line, so no word is skipped. Simli does not get the reader’s voice.'},
+    about:'Simli draws the face, and the steps above do the rest. The booklet decides every line, so no word is skipped. Simli does not get the reader’s voice.'},
   anam:{name:'Anam', key:'an Anam key, under Providers', adapter:'anam', tested:'anam_tested_at', mark:'anam_tested',
     faces:ANAM_FACES, voices:ANAM_VOICES.map(([v, t])=>[v, v + ' — ' + t]), lengths:ANAM_LENGTHS, col:{face:'anam_face', voice:'anam_voice', length:'anam_length'},
     about:'Anam’s person listens, thinks and speaks, with our instructions and your words. More natural, and less exact. Anam gets the reader’s voice, and readers are told.'},
@@ -1796,12 +1759,17 @@ function videoKept(by = wayNow()){
 const videoChanged = ()=>{ const k = videoKept(); return Object.keys({...k, ...videoPick}).some(x=>videoPick[x] !== k[x]); };
 const videoTested = by => !!STATE.config[WAYS[by].tested];
 
-function paintVideo(c, prov){
+function paintVideo(c){
   for(const by in WAYS){
     const m = videoNeeds[by] = [], p = (STATE.providers||[]).find(p=>p.adapter === WAYS[by].adapter);
     if(!p || !(STATE.keys||[]).some(k=>k.provider_id === p.id)) m.push(WAYS[by].key);
     if(c.aloud_enabled !== true || aloudNeeds.length) m.push('spoken tests on and working');
-    else if(by === 'booklet' && !/realtime/i.test(prov && prov.voice_model || '')) m.push('a Realtime voice model, which is what moves the face');
+    else if(by === 'booklet'){
+      const says = stepOf('call_ask');
+      if(!says.prov || !hasKey(says.prov)) m.push(lacks('call_ask'));
+      else if(!isRealtime(says.model)) m.push('a Realtime voice model, which is what moves the face');
+      m.push(...['call_hear','call_judge'].map(lacks).filter(Boolean));
+    }
   }
   const by = wayNow(), m = videoNeeds[by], who = c.video_for || 'off', on = who !== 'off' && !m.length;
   $('videostate').textContent = on ? (who === 'me' ? 'Only me' : 'Everyone') : who !== 'off' ? 'Stopped' : 'Off';
@@ -1879,7 +1847,7 @@ const CALLS = {
     const call = await face.joinCall({pass: got.pass, video: $('videolive'), audio: pic.querySelector('audio'), drop: lost});
     if(past()) return call.hangUp();
     me.call = call; pic.classList.add('live');
-    const r = await ask('/', {text: words, voice: p.voice, rate: 1, stream: true, for: 'aloud'});
+    const r = await ask('/', {text: words, voice: p.voice, rate: 1, stream: true, for: 'aloud', call: true});
     if(past()) return;
     speaks(words);
     await Promise.race([call.say(r.body.getReader()), gone]);
@@ -2010,19 +1978,19 @@ function voiceFailed(e){
    again and paid for it again, and comparing seventeen voices means pressing them over and over.
    One sentence is kept per voice, in this browser's store; anything typed is asked each time.
 
-   The key is everything that changes the sound: the provider that answers (the tests' list is
-   OpenAI's even while another company reads the cards), its voice model, the voice, the words, and the
-   saved How it sounds, which OpenAI is given and the others are not. Change any of them and the
+   The key is everything that changes the sound: the provider that answers, its model, the voice, the
+   words, and how it is told to say them: for the cards the saved How it sounds, which OpenAI is given
+   and the others are not, and for the tests their manner. Change any of them and the
    next ▶ asks afresh. Kept per browser: another device, or clearing this site's data, hears
    each voice once more. */
 const SAMPLE = 'Welcome to Marginalia';
 const SAMPLES = 'voice-samples-v1';
 function sampleKey(text, voice, tests){
   if(text.toLowerCase() !== SAMPLE.toLowerCase() || !STATE) return null;
-  const by = tests ? testsProv(voiceProv()) : voiceProv();
+  const st = stepOf(tests ? 'ask' : 'speech'), by = st.prov;
   if(!by) return null;
-  const style = by.adapter === 'openai' ? String(STATE.config?.tts_instructions || '').trim() : '';
-  const q = new URLSearchParams({p: by.id, m: by.voice_model || '', v: voice, s: style, t: SAMPLE});
+  const style = tests ? 'manner ' + (STATE.config.aloud_manner || 'warm') : by.adapter === 'openai' ? String(STATE.config?.tts_instructions || '').trim() : '';
+  const q = new URLSearchParams({p: by.id, m: st.model, v: voice, s: style, t: SAMPLE});
   return new URL('voice-sample?' + q, location.href).href;
 }
 async function sampleOf(text, voice, tests){
@@ -2189,7 +2157,7 @@ for(const g in GROUPS){
 }
 
 /* A voice is a choice, so it is kept as it is chosen, as the manner is. */
-for(const [id, col, who] of [['ttsvoice','tts_voice',()=> theirs() ? 'the spoken tests are said in' : 'a new reader hears first'],
+for(const [id, col, who] of [['ttsvoice','tts_voice',()=>'a new reader hears first'],
                              ...Object.values(CARD_VOICES).map(k=>[k.el, k.col, ()=>'a new reader hears first'])]){
   $(id).addEventListener('change', async e=>{
     const sel = e.target, name = sel.value.split(' ')[0], label = voiceName(name);
@@ -2202,6 +2170,15 @@ for(const [id, col, who] of [['ttsvoice','tts_voice',()=> theirs() ? 'the spoken
     finally{ sel.disabled = false; }
   });
 }
+
+askBox.addEventListener('change', async e=>{
+  const sel = e.target, name = voiceName(sel.value); sel.disabled = true;
+  try{
+    await api('/admin/capability', {method:'POST', body: JSON.stringify({job:'ask', voice: sel.value})});
+    await refresh(); say('aloudsaid', name + ' is the voice the questions are said in.', 'ok');
+  }catch(err){ await refresh().catch(()=>{}); say('aloudsaid', 'Could not change that — '+err.message, 'bad'); }
+  finally{ sel.disabled = false; }
+});
 
 /* Each switch reports on its own row, so turning the voice on cannot overwrite what the words
    just said. */
@@ -2280,8 +2257,8 @@ async function callDirect({endpoint, adapter, model, prompt, temperature, maxTok
    prompt, and says so rather than letting a direct call pass for the real one. */
 function localTarget(){
   if(!DEV_DIRECT || !STATE) return null;
-  const prov = (STATE.providers||[]).find(p => p.id === capOf(STATE,'translate').provider_id);
-  return (prov && isLocal(prov.endpoint)) ? prov : null;
+  const {prov, model} = stepOf('translate');
+  return (prov && isLocal(prov.endpoint)) ? {...prov, model} : null;
 }
 
 /* `where` names the output box. The template's test and the words' test are two different
@@ -2403,7 +2380,7 @@ $('devtest').addEventListener('click', async ()=>{
   const t = $('temp').value.trim();
   try{
     const r = await callDirect({
-      endpoint, adapter: $('adapter').value, model: $('model').value.trim(),
+      endpoint, adapter: $('adapter').value, model: $('devmodel').value.trim(),
       prompt: assemblePrompt($('template').value, ['fealty'],
                 [{id:1, name:'The Feudal World', note:'Castles and archaic speech.'}]),
       temperature: t === '' ? null : Number(t),
@@ -2420,40 +2397,25 @@ $('devtest').addEventListener('click', async ()=>{
 /* ---------- who does it ----------
    Every step a feature takes, who takes it and with which model. Models fixed in the code
    rather than chosen here are named from the files that fix them, and the console test reads
-   both, because this page naming the wrong one would be worse than naming none:
-   gpt-transcribe is speak/aloud.ts HEAR_MODEL; cara-4.1-express and GPT-6 Luna are
+   both, because this page naming the wrong one would be worse than naming none: cara-4.1-express and GPT-6 Luna are
    speak/anam.ts AVATAR_MODEL and LLM; tavus-gemma and sparrow-2 are speak/tavus.ts. */
-const FIXED = {ear:'gpt-transcribe', anamFace:'cara-4.1-express', anamMind:'GPT-6 Luna',
+const FIXED = {anamFace:'cara-4.1-express', anamMind:'GPT-6 Luna',
                tavusMind:'tavus-gemma', tavusTurn:'sparrow-2'};
 const byAdapter = a => (STATE.providers||[]).find(p=>p.adapter===a) || null;
 const nameOf = (p, fallback) => p ? p.name : fallback;
 const andList = l => l.length > 1 ? l.slice(0,-1).join(', ') + ' and ' + l[l.length-1] : (l[0] || '');
 
-function wordSteps(){
-  const w = provById(capOf(STATE,'translate').provider_id);
-  return [{what:'Writes the words and their Arabic', prov:w, nobody:'Nobody writes them yet.', el:'textprov',
-           text: w ? '· ' + (w.model || 'no model yet') : '', go: w ? ['model', 'Change the model'] : null}];
+/* A step whose company and model are chosen here. `run` marks the ones with a Try it of their own;
+   the words, the cards and a call are tried in their rows. */
+function chosen(job, what, run){
+  const s = stepOf(job), short = {writes:'write', speaks:'speak', listens:'listen', live:'speak live'}[HOW[job].needs];
+  return {what, job, prov: s.prov, step: s, run, nobody: 'Needs a company that can ' + short + '.',
+          text: s.same && s.prov ? s.prov.name + ' · ' + (modelName(s.model) || 'no model yet') : ''};
 }
-function voiceSteps(){
-  const v = voiceProv();
-  return [{what:'Reads the cards', prov:v, nobody:'Nobody reads them yet.', el:'voiceprov',
-           text: v ? '· ' + (v.voice_model || 'no voice model yet') : ''}];
-}
-function testSteps(first, inCall){
-  const c = STATE.config, held = voiceProv(), t = testsProv(held), w = provById(capOf(STATE,'translate').provider_id);
-  const sayer = {what:first, prov:t, nobody:'Nobody can say it yet: it needs OpenAI, with a voice model.',
-                 text: t ? t.name + ' · ' + (t.voice_model || 'no voice model yet') : ''};
-  if(t && !inCall){
-    /* no dot after the model: it joined a select beside it, and the voice list that replaced the
-       select takes a line of its own on a phone, where the dot was left hanging */
-    if(theirs()) sayer.el = 'ttsvoicewrap';
-    else { sayer.text += ' · ' + voiceName(TTS_VOICES.includes(c.tts_voice) ? c.tts_voice : 'cedar') + ', as on the cards'; sayer.go = ['voice', 'Change it in Natural voice']; }
-  }
-  return [sayer,
-    {what:'Writes the answer down', prov:t, nobody:'Nobody yet.', text: t ? t.name + ' · ' + FIXED.ear : ''},
-    {what:'Judges the answer', prov:w, nobody:'Nobody yet: Words judges it.', text: w ? w.name + ' · ' + (w.model || 'no model yet') : '',
-     go:['words', 'Change it in Words']}];
-}
+const wordSteps = ()=> [chosen('translate', 'Writes the words and their Arabic')];
+const voiceSteps = ()=> [chosen('speech', 'Reads the cards')];
+const testSteps = ()=> ['ask','hear','judge'].map(j=> chosen(j, STEP_NAME[j], true));
+const callSteps = ()=> ['call_ask','call_hear','call_judge'].map(j=> chosen(j, STEP_NAME[j], j !== 'call_ask'));
 function videoSteps(by){
   if(by === 'anam'){ const a = byAdapter('anam'), n = nameOf(a, 'Anam'); return [
     {what:'Draws the face', prov:a, nobody:'Anam has not been added.', text: n + ' · ' + FIXED.anamFace},
@@ -2463,42 +2425,44 @@ function videoSteps(by){
     {what:'Listens, thinks and marks', prov:t, nobody:'Tavus has not been added.', text: n + ' · ' + FIXED.tavusMind},
     {what:'Hears when you have finished', prov:t, nobody:'Tavus has not been added.', text: n + ' · ' + FIXED.tavusTurn}]; }
   const s = byAdapter('simli');
-  return [{what:'Draws the face', prov:s, nobody:'Simli has not been added.', text: nameOf(s, 'Simli')}, ...testSteps('Says the lines', true)];
+  return [{what:'Draws the face', prov:s, nobody:'Simli has not been added.', text: nameOf(s, 'Simli')}, ...callSteps()];
 }
 function steps(id){
-  return id === 'words' ? wordSteps() : id === 'voice' ? voiceSteps() : id === 'aloud' ? testSteps('Says the question') : videoSteps(wayNow());
+  return id === 'words' ? wordSteps() : id === 'voice' ? voiceSteps() : id === 'aloud' ? testSteps() : videoSteps(wayNow());
 }
 
-/* The two choices that live in a step: who writes the words, and who reads the cards. */
-const CTL = {
-  textprov: Object.assign(document.createElement('select'), {id:'textprov'}),
-  voiceprov: Object.assign(document.createElement('select'), {id:'voiceprov'}),
-  ttsvoicewrap: $('ttsvoicewrap'),
-};
-CTL.textprov.setAttribute('aria-label', 'Who writes the words');
-CTL.voiceprov.setAttribute('aria-label', 'Who reads the cards');
+/* One control for each step: the company and its model together, so there is nothing to match up. */
+const SAME_AS = {speech:'Same as Natural voice', translate:'Same as Words', hear:'Same as Spoken tests'};
+const PICK = {};
+for(const job in HOW){
+  const sel = PICK[job] = Object.assign(document.createElement('select'), {id:'pick-' + job});
+  sel.setAttribute('aria-label', {translate:'Who writes the words', speech:'Who reads the cards'}[job] || (job.startsWith('call') ? 'Video call: ' : '') + STEP_NAME[job]);
+  sel.addEventListener('change', ()=>{
+    const v = sel.value, at = v.indexOf('|');
+    if(v !== v.slice(0, at) + '|?' && OTHER) shutOther();
+    if(v === 'same') return choose(job, null);
+    if(at < 0) return;
+    const id = Number(v.slice(0, at)), model = v.slice(at + 1);
+    model === '?' ? openOther(job, id) : choose(job, id, model);
+  });
+}
+const canBe = job => (STATE.providers||[]).filter(p=> canDo(job, p));
 function paintPicks(){
-  const pick = (sel, list, held) => {
-    sel.innerHTML = (held ? '' : '<option value="">Choose…</option>')
-      + list.map(p=>'<option value="' + p.id + '">' + esc(p.name || 'provider') + '</option>').join('');
-    sel.value = held ? String(held.id) : '';
-  };
-  const ps = STATE.providers || [];
-  pick(CTL.textprov, ps.filter(p=>!FACE_ROLE[p.adapter] && p.adapter !== 'elevenlabs'), provById(capOf(STATE,'translate').provider_id));
-  pick(CTL.voiceprov, ps.filter(p=>p.voice_model), voiceProv());
-}
-CTL.textprov.addEventListener('change', e=>{ if(e.target.value) choose('translate', Number(e.target.value), 'textnote'); });
-CTL.voiceprov.addEventListener('change', e=>{ if(e.target.value) choose('speech', Number(e.target.value), 'ttsnote'); });
-/* The tests' voice goes home to Natural voice when OpenAI reads the cards again. */
-function homeTestVoice(){ if(!theirs()) $('ttsvoicehome').append($('ttsvoicewrap')); }
-
-/* A choice leaving a line goes home rather than out of the page. The fault: the tests' voice
-   sat in Says the question while ElevenLabs read the cards, and when that step lost its company
-   the line was emptied with the select still in it; the next paint looked it up by id, found
-   nothing, and the whole page stopped painting. */
-function park(c){
-  if(c.contains(CTL.ttsvoicewrap)) $('ttsvoicehome').append(CTL.ttsvoicewrap);
-  c.textContent = '';
+  for(const job in HOW){
+    const sel = PICK[job], s = stepOf(job), needs = HOW[job].needs, able = canBe(job);
+    /* the one in use is offered whatever it can be said to do: a choice that vanished would look unmade */
+    if(!s.same && s.prov && !able.includes(s.prov)) able.unshift(s.prov);
+    sel.innerHTML = (s.prov || HOW[job].same ? '' : '<option value="">Choose…</option>')
+      + (HOW[job].same ? '<option value="same">' + SAME_AS[HOW[job].same] + '</option>' : '')
+      + able.map(p=>{
+        const ids = ((MODELS_OF[presetKeyFor(p)]||{})[needs]||[]).map(m=>m[0]), own = modelFor(p, needs);
+        if(own && (needs !== 'live' || isRealtime(own)) && !ids.includes(own)) ids.push(own);
+        if(!s.same && s.prov === p && s.model && !ids.includes(s.model)) ids.unshift(s.model);
+        const name = esc(p.name || 'provider');
+        return '<optgroup label="' + name + '">' + ids.map(m=>'<option value="' + p.id + '|' + esc(m) + '">' + name + ' · ' + esc(modelName(m)) + '</option>').join('')
+          + '<option value="' + p.id + '|?">' + name + ' · another model…</option></optgroup>'; }).join('');
+    sel.value = OTHER && OTHER.job === job ? OTHER.id + '|?' : s.same ? 'same' : s.prov ? s.prov.id + '|' + s.model : '';
+  }
 }
 
 /* Lines are kept by their step and only their words change, so a choice made in one keeps
@@ -2510,20 +2474,23 @@ function doers(box, list){
     let l = lines.get(s.what);
     if(!l){
       l = document.createElement('div'); l.className = 'step';
-      l.innerHTML = '<div class="what"></div><div class="by"><span class="c"></span><span class="t"></span><span class="go"></span></div><div class="k"></div>';
+      l.innerHTML = '<div class="what"></div><div class="by"><span class="c"></span><span class="t"></span><span class="new"></span><span class="v"></span><span class="o"></span></div><div class="k"></div>';
       lines.set(s.what, l);
     }
     l.querySelector('.what').textContent = s.what;
-    const c = l.querySelector('.c'), ctl = s.el && s.prov && CTL[s.el];
-    if(c.firstChild !== (ctl || null)){ park(c); if(ctl) c.append(ctl); }
-    /* the provider's own choice goes first, its model after: Anthropic · claude-… */
-    c.style.order = s.el === 'ttsvoicewrap' ? 1 : 0;
+    const put = (at, node)=>{ const b = l.querySelector(at); if(b.firstChild !== (node || null)) b.replaceChildren(...(node ? [node] : [])); };
+    put('.c', s.job && (s.prov || canBe(s.job).length) ? PICK[s.job] : null);
+    put('.v', s.job === 'ask' && s.prov && !s.step.same ? askBox : null);
+    put('.o', OTHER && OTHER.job === s.job ? otherBox : null);
     l.querySelector('.t').textContent = s.prov ? s.text : '';
-    const g = l.querySelector('.go'); g.textContent = '';
-    if(s.prov && s.go){
-      const b = document.createElement('button'); b.className = 'plain'; b.textContent = s.go[1];
-      b.onclick = ()=> s.go[0] === 'model' ? (openEditor(s.prov), $('model').focus()) : openRow(s.go[0]);
-      g.append(b);
+    const fresh = l.querySelector('.new'); fresh.textContent = '';
+    if(s.run && s.prov && hasKey(s.prov) && s.step.model && !s.step.tested && !(OTHER && OTHER.job === s.job)){
+      const b = document.createElement('button'); b.className = s.step.same ? 'plain' : 'mini';
+      /* one that follows another is tried where that one is */
+      const at = {speech:['voice','Try it in Natural voice'], translate:['words','Try it in Words'], hear:['aloud','Try it in Spoken tests']}[s.step.from];
+      b.textContent = s.step.same ? at[1] : 'Try it';
+      b.onclick = ()=> s.step.same ? openRow(at[0]) : tryStep(s.job, b);
+      fresh.append('Not tried yet', b);
     }
     const k = l.querySelector('.k'); k.textContent = '';
     const fix = (said, label, act) => {
@@ -2531,7 +2498,8 @@ function doers(box, list){
       const b = document.createElement('button'); b.className = 'plain'; b.textContent = label; b.onclick = act;
       k.append(sp, b);
     };
-    if(!s.prov) fix(s.nobody, 'Add a provider', ()=> openEditor(null));
+    if(!s.prov && s.job && canBe(s.job).length) ;   /* the control says Choose… */
+    else if(!s.prov) fix(s.nobody, 'Add a provider', ()=> openEditor(null));
     else if(!hasKey(s.prov)) fix(s.prov.name + ' has no key.', 'Add the key', ()=>{ openEditor(s.prov); $('apikey').focus(); });
     return l;
   });
@@ -2566,12 +2534,12 @@ const UNSAVED = '<span class="un">Not saved yet</span>';
 function paintRows(){
   if(!STATE) return;
   const c = STATE.config, u = STATE.usage || {};
-  paintPicks(); homeTestVoice();
+  paintPicks();
   doers('textdoers', wordSteps()); doers('ttsdoers', voiceSteps()); doers('alouddoers', steps('aloud'));
   const firms = list => andList([...new Set(list.filter(s=>s.prov).map(s=>s.prov.name))]);
-  const w = provById(capOf(STATE,'translate').provider_id), v = voiceProv();
+  const w = stepOf('translate'), v = voiceProv();
   $('textby').innerHTML = ['limits','fine'].some(groupTyped) || typedIn('template') ? UNSAVED
-    : esc(w ? w.name + ' · ' + (w.model || 'no model yet') : 'Nobody writes them yet');
+    : esc(w.prov ? w.prov.name + ' · ' + (modelName(w.model) || 'no model yet') : 'Nobody writes them yet');
   $('ttsby').innerHTML = groupTyped('sound') ? UNSAVED
     : esc(v ? v.name + ' · ' + (theirs() ? $(theirs().el).value : voiceName($('ttsvoice').value || 'cedar')) : 'Nobody reads them yet');
   const manner = {warm:'Warm', playful:'Playful', strict:'Strict'}[c.aloud_manner || 'warm'] || 'Warm';

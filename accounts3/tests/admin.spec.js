@@ -24,10 +24,17 @@ const STATE = {
   ],
   keys: [{provider_id:1},{provider_id:4}],
   capabilities: [{job:'translate', provider_id:1, enabled:true, tested_at:'2026-11-14T10:16:00Z'},
-                 {job:'speech', provider_id:4, enabled:false, tested_at:'2026-11-14T08:52:00Z'}],
+                 {job:'speech', provider_id:4, enabled:false, tested_at:'2026-11-14T08:52:00Z'},
+                 /* the rest as job-steps.sql leaves them: null is the same as the step it follows */
+                 {job:'ask', provider_id:null, model:'', voice:'', tested_at:null},
+                 {job:'hear', provider_id:4, model:'gpt-transcribe', voice:'', tested_at:'2026-11-14T08:52:00Z'},
+                 {job:'judge', provider_id:null, model:'', voice:'', tested_at:null},
+                 {job:'call_ask', provider_id:4, model:'gpt-realtime-2.1-mini', voice:'', tested_at:null},
+                 {job:'call_hear', provider_id:null, model:'', voice:'', tested_at:null},
+                 {job:'call_judge', provider_id:null, model:'', voice:'', tested_at:null}],
   config: {app_id:'marginalia', temperature:0.2, max_tokens:4000, batch_size:20,
            monthly_per_user:500, max_per_run:60, app_budget:8000, template:'x',
-           tts_enabled:false, tts_voice:'nova', tts_instructions:'', tts_tested_at:null, aloud_tested_at:null},
+           tts_enabled:false, tts_voice:'nova', tts_instructions:'', tts_tested_at:null},
   usage: {words:25, runs:14, failed:2, readers:3, budget:8000, resets:'2026-12-01'},
   errors: [],
 };
@@ -38,6 +45,11 @@ const STATE = {
 const show = (page, id) => page.evaluate(id => openRow(id), id);
 /* A voice is chosen as a reader of the page chooses it: the list opened, then the name. */
 const pickVoice = async (page, id, v) => { await page.locator(`#${id} .vp-btn`).click(); await page.locator(`#${id} [data-pick="${v}"]`).click(); };
+
+const row = (s, job) => s.capabilities.find(c => c.job === job);
+/* what a step's control shows, which is not all its options together */
+const chosenIn = (page, job) => page.locator('#pick-' + job).evaluate(s => s.selectedOptions[0]?.textContent);
+const offered = (page, job) => page.locator(`#pick-${job} option`).allTextContents();
 
 async function console_(page) {
   await page.goto('/admin.html');
@@ -81,11 +93,11 @@ test('the providers table is a table, not a grid', async ({ page }) => {
   expect(shape.cells, 'a row does not have one cell per column').toBe(4);
   /* Text and Voice dots are gone: who does a job is chosen in the job's own row, and a
      provider says what it is used by instead. The Key column went too: see the next case. */
-  expect(shape.headers).toEqual(['Provider', 'Model', 'Used by', '']);
+  expect(shape.headers).toEqual(['Provider', 'What it can do', 'Used by', '']);
   expect(shape.display, 'a rule turned the first cell into something other than a table cell').toBe('table-cell');
   expect(shape.borderTop, 'a rule gave the first cell a border it should not have').toBe('0px');
-  expect(shape.cellsLevel, 'the Provider and Model cells are stacked').toBe(true);
-  expect(shape.headersLevel, 'the Provider and Model headings are stacked').toBe(true);
+  expect(shape.cellsLevel, 'the first two cells are stacked').toBe(true);
+  expect(shape.headersLevel, 'the first two headings are stacked').toBe(true);
 });
 
 /* Option A of three mocked in December 2026: the table with only what differs in it. Faults:
@@ -373,7 +385,7 @@ test('a default voice that no longer exists shows as Cedar', async ({ page }) =>
    button that cannot work; and Save settings writing it as a side effect. */
 test('spoken tests switch on by themselves, with the voice off, and only when they can work', async ({ page }) => {
   const s = JSON.parse(JSON.stringify(STATE));
-  s.config.tts_tested_at = s.config.aloud_tested_at = '2026-12-08T08:52:00Z';
+  s.config.tts_tested_at = '2026-12-08T08:52:00Z';
   await page.goto('/admin.html');
   await page.waitForFunction(() => typeof paint === 'function');
   await page.evaluate((st) => {
@@ -403,13 +415,15 @@ test('spoken tests switch on by themselves, with the voice off, and only when th
    or a voice provider that cannot write speech down. */
 test('spoken tests refuse to switch on until an answer can be written down and judged', async ({ page }) => {
   for (const [why, change, needs] of [
-    ['a voice never tested', s => { s.config.aloud_tested_at = null; }, 'voice test passed'],
+    ['a voice never tested', s => { s.config.tts_tested_at = null; }, 'voice test passed'],
+    ['another voice for the questions, never tried', s => { row(s, 'ask').provider_id = 4; }, '“Says the question” tried once'],
+    ['a new listener never tried', s => { row(s, 'hear').tested_at = null; }, '“Writes the answer down” tried once'],
     ['the words off', s => { s.capabilities[0].enabled = false; }, 'the words on and tested'],
     ['the words never tested', s => { s.capabilities[0].tested_at = null; }, 'the words on and tested'],
-    ['a voice that cannot write speech down', s => { s.providers[2].adapter = 'anthropic'; }, 'write down speech'],
+    ['nobody to write an answer down', s => { row(s, 'hear').provider_id = null; }, 'a company to write the answers down'],
   ]) {
     const s = JSON.parse(JSON.stringify(STATE));
-    s.config.tts_tested_at = s.config.aloud_tested_at = '2026-12-08T08:52:00Z';
+    s.config.tts_tested_at = '2026-12-08T08:52:00Z';
     change(s);
     await page.goto('/admin.html');
     await page.waitForFunction(() => typeof paint === 'function');
@@ -528,7 +542,7 @@ async function videoConsole(page, change = () => {}, speak = {}) {
   const s = JSON.parse(JSON.stringify(STATE));
   s.providers[2].voice_model = 'gpt-realtime-2.1-mini';
   s.providers.push({ ...SIMLI }); s.keys.push({ provider_id: 9 });
-  Object.assign(s.config, { tts_tested_at: '2026-12-08T08:52:00Z', aloud_tested_at: '2026-12-08T08:52:00Z', aloud_enabled: true, aloud_manner: 'warm',
+  Object.assign(s.config, { tts_tested_at: '2026-12-08T08:52:00Z', aloud_enabled: true, aloud_manner: 'warm',
     video_for: 'off', video_face: 'Anna', video_voice: 'marin', video_tested_at: null });
   change(s);
   const asked = [];
@@ -590,7 +604,9 @@ test('a video call says what it still needs, and cannot be turned on without it'
     ['Simli without a key', s => { s.keys.pop(); }, 'a Simli key'],
     ['spoken tests off', s => { s.config.aloud_enabled = false; }, 'spoken tests on'],
     ['spoken tests on, and nobody to judge', s => { s.capabilities[0].enabled = false; }, 'spoken tests on and working'],
-    ['a voice that comes as a finished file', s => { s.providers[2].voice_model = 'gpt-4o-mini-tts'; }, 'a Realtime voice model'],
+    ['a voice that comes as a finished file', s => { row(s, 'call_ask').model = 'gpt-4o-mini-tts'; }, 'a Realtime voice model'],
+    ['nobody to say its lines', s => { row(s, 'call_ask').provider_id = null; }, 'a company to say the lines'],
+    ['its own listener never tried', s => { Object.assign(row(s, 'call_hear'), { provider_id: 4, model: 'gpt-transcribe' }); }, '“Writes the answer down” tried once'],
   ]) {
     await videoConsole(page, s => { s.config.video_tested_at = '2026-12-18T10:00:00Z'; s.config.video_for = 'all'; change(s); });
     await expect(page.locator('#videonote'), why).toContainText('Nobody can call now. Still needed: ' + needs);
@@ -625,7 +641,7 @@ test('one call has to work before anyone can be let in', async ({ page }) => {
   expect(await posts(page), 'counted before it had been said').toEqual([]);
   await expect(page.locator('#videosetnote')).toHaveText('Anna answered. You can now choose who can make a call.');
   expect(asked[0]).toEqual({ path: '/aloud/face', test: true, face: 'Anna' });
-  expect(asked[1]).toMatchObject({ path: '/', voice: 'marin', for: 'aloud', stream: true });
+  expect(asked[1]).toMatchObject({ path: '/', voice: 'marin', for: 'aloud', call: true, stream: true });
   expect(await posts(page)).toEqual([{ video_tested: true }]);
   expect(await page.evaluate(() => window.__calls.map(c => [c.pass, c.stopped, c.sent]))).toEqual([['one-call', 1, 1600]]);
   await page.locator('[data-for="me"]').click();
@@ -838,19 +854,16 @@ test('Simli is a provider with a key and no jobs', async ({ page }) => {
   await page.locator('#addprov').click();
   await page.locator('#preset').selectOption('simli');
   await expect(page.locator('#pname')).toHaveValue('Simli');
-  await expect(page.locator('#model')).toBeHidden();
-  await expect(page.locator('#voicemodel')).toBeHidden();
+  await expect(page.locator('#endbox'), 'asked for an address this page knows').toBeHidden();
+  await expect(page.locator('#canbox')).toBeHidden();
   await page.locator('#apikey').fill('a-key-for-the-test');
   await page.locator('#saveprov').click();
   await expect.poll(async () => (await posts(page)).length).toBe(1);
   expect((await posts(page))[0].provider).toEqual({ name: 'Simli', adapter: 'simli', endpoint: 'https://api.simli.ai', model: '', voice_model: '', api_key: 'a-key-for-the-test' });
   await page.locator('#addprov').click();
-  await page.locator('#preset').selectOption('openai');
-  await expect(page.locator('#model'), 'the boxes stayed away for everyone').toBeVisible();
   /* and Anam the same */
   await page.locator('#preset').selectOption('anam');
   await expect(page.locator('#pname')).toHaveValue('Anam');
-  await expect(page.locator('#model')).toBeHidden();
   await page.locator('#apikey').fill('another-for-the-test');
   await page.locator('#saveprov').click();
   await expect.poll(async () => (await posts(page)).length).toBe(2);
@@ -859,7 +872,6 @@ test('Simli is a provider with a key and no jobs', async ({ page }) => {
   await page.locator('#addprov').click();
   await page.locator('#preset').selectOption('tavus');
   await expect(page.locator('#pname')).toHaveValue('Tavus');
-  await expect(page.locator('#model')).toBeHidden();
   await page.locator('#apikey').fill('a-third-for-the-test');
   await page.locator('#saveprov').click();
   await expect.poll(async () => (await posts(page)).length).toBe(3);
@@ -910,7 +922,8 @@ for (const [size, width] of [['phone', 375], ['tablet', 768], ['laptop', 1280]])
     await expect(page.locator('#editor')).toBeHidden();
   });
 
-/* Faults: Forget key, beside it, the same; and the button left there for a key already gone. */
+/* Faults: Forget key, beside it, the same; and the button, or the word that a blank box keeps the
+   key, there with no key: left after it had gone, or brought back on a new form by choosing a company. */
 test('forgetting a key shows that it is being done, and that it was', async ({ page }) => {
   await videoConsole(page, both());
   page.on('dialog', d => d.accept());
@@ -924,9 +937,19 @@ test('forgetting a key shows that it is being done, and that it was', async ({ p
   await page.evaluate(() => window.__answer());
   await expect(page.locator('#provmsg')).toHaveText('That key is gone.');
   await expect(page.locator('#provmsg')).toBeInViewport();
-  await expect(forget).toHaveText('Forget key');
-  await expect(forget).toBeDisabled();
+  await expect(forget, 'nothing is left to forget').toBeHidden();
+  await expect(page.locator('#apikey')).toHaveAttribute('placeholder', '');
   await expect(page.locator('#keyhas')).toHaveText('— none set');
+  await page.locator('#cancelprov').click();
+  await page.locator('#addprov').click();
+  await page.locator('#preset').selectOption('elevenlabs');
+  await expect(forget).toBeHidden();
+  await expect(page.locator('#apikey')).toHaveAttribute('placeholder', '');
+  await page.locator('#cancelprov').click();
+  await page.locator('#provrows tr[data-id="12"]').getByRole('button', { name: 'Edit' }).click();
+  await expect(forget).toHaveText('Forget key');
+  await expect(forget).toBeEnabled();
+  await expect(page.locator('#apikey')).toHaveAttribute('placeholder', 'blank keeps the current key');
 });
 
 /* What Delete would stop, said in the form beside it rather than in a browser dialog, and
@@ -952,111 +975,85 @@ test('deleting a provider says whether the video calls go with it', async ({ pag
 });
 
 /* ---- ElevenLabs, as a voice for the cards ----
-   `reads` is the console once the cards have been given to it: their mark went with the move, the
-   tests' did not, and the gateway says OpenAI runs them. */
+   `reads` is the console once the cards have been given to it, and OpenAI kept for the questions:
+   the cards' mark went with the move, the questions' did not. */
 const ELEVEN = { id: 15, name: 'ElevenLabs', adapter: 'elevenlabs', endpoint: 'https://api.elevenlabs.io', model: '', voice_model: 'eleven_v4', key_last4: 'labs' };
 const eleven = (change = () => {}) => s => {
-  s.providers.push({ ...ELEVEN }); s.keys.push({ provider_id: 15 }); s.tests_provider_id = 4;
+  s.providers.push({ ...ELEVEN }); s.keys.push({ provider_id: 15 });
   Object.assign(s.config, { tts_enabled: true, eleven_voice: 'George' }); change(s);
 };
 const reads = (change = () => {}) => eleven(s => {
   s.capabilities[1].provider_id = 15; s.capabilities[1].tested_at = null;
+  Object.assign(row(s, 'ask'), { provider_id: 4, model: 'gpt-realtime-2.1-mini', voice: 'cedar', tested_at: '2026-12-08T08:52:00Z' });
   Object.assign(s.config, { tts_enabled: false, tts_tested_at: null, video_tested_at: '2026-12-16T09:20:00Z', video_for: 'me' }); change(s);
 });
 
-/* Faults: ElevenLabs offered the words, which it cannot write; a model that costs twice the other
-   with no price beside it; and its model left in the box for the next provider, or the next
-   provider's own model wiped because ElevenLabs had been open before it. */
-test('ElevenLabs is a provider of the voice and not of the words, and is not the default', async ({ page }) => {
+/* Faults: ElevenLabs offered the words, or an answer to write down, which it cannot do; given the
+   voice by being added; a company this page knows asked for more than its key; and one company's
+   first models saved with the next, because it had been open before it. */
+test('ElevenLabs is offered what it can do and nothing else, and is given none of it', async ({ page }) => {
   await videoConsole(page, eleven());
-  await show(page, 'voice');
-  await expect(page.locator('#textprov option'), 'ElevenLabs offered the words').not.toHaveText(['ElevenLabs']);
-  expect(await page.locator('#textprov option').allTextContents()).not.toContain('ElevenLabs');
-  expect(await page.locator('#voiceprov option').allTextContents()).toContain('ElevenLabs');
-  await expect(page.locator('#voiceprov'), 'OpenAI lost the voice').toHaveValue('4');
+  for (const [job, can] of [['translate', false], ['speech', true], ['ask', true], ['hear', false], ['judge', false], ['call_ask', false]])
+    expect((await offered(page, job)).some(o => o.startsWith('ElevenLabs')), job).toBe(can);
+  await expect(page.locator('#pick-speech'), 'OpenAI lost the voice').toHaveValue('4|gpt-realtime-2.1-mini');
   await expect(page.locator('#ttsstate')).toHaveText('On');
   await expect(page.locator('#elevenbox')).toBeHidden();
   await show(page, 'provs');
-  const row = page.locator('#provrows tr[data-id="15"]');
-  await expect(row, 'a provider nothing uses is among the ones in use').toHaveClass(/idle/);
-  await page.locator('#addprov').click();
-  await page.locator('#preset').selectOption('elevenlabs');
-  await expect(page.locator('#pname')).toHaveValue('ElevenLabs');
-  await expect(page.locator('#model')).toBeHidden();
-  await expect(page.locator('#voicemodel')).toBeHidden();
-  await expect(page.locator('#keyneeds')).toContainText('Text to Speech');
-  await expect(page.locator('#voicenote')).toHaveText('$0.08 per 1,000 characters.');
-  await page.locator('#pickmodel').selectOption('eleven_flash_v2_5');
-  await expect(page.locator('#voicenote')).toHaveText('$0.04 per 1,000 characters.');
-  await page.locator('#apikey').fill('a-key-for-the-test');
-  await page.locator('#saveprov').click();
-  await expect.poll(async () => (await posts(page)).length).toBe(1);
-  expect((await posts(page))[0].provider).toEqual({ name: 'ElevenLabs', adapter: 'elevenlabs', endpoint: 'https://api.elevenlabs.io', model: '', voice_model: 'eleven_flash_v2_5', api_key: 'a-key-for-the-test' });
-  await row.locator('[data-edit]').click();
-  await expect(page.locator('#pickmodel')).toHaveValue('eleven_v4');
-  await page.locator('#preset').selectOption('openai');
-  await expect(page.locator('#voicemodel'), 'its model was left for OpenAI').toHaveValue('');
-  await expect(page.locator('#keyneeds')).toBeHidden();
-  await expect(page.locator('#voicenote')).toBeEmpty();
-  await row.locator('[data-edit]').click();
-  await page.locator('[data-edit="4"]').click();
-  await expect(page.locator('#voicemodel'), 'OpenAI lost the model it was saved with').toHaveValue('gpt-realtime-2.1-mini');
-  await expect(page.locator('#voicemodel')).toBeVisible();
-  await expect(page.locator('#model')).toBeVisible();
-});
-
-/* ---- Google, for either job ----
-   Faults: Google left out of the words, which it can write, or given a job by being added; its price
-   lost under the count the model list leaves; a comment back in the names, which the administrator
-   asked to have out; its models offered to ElevenLabs or left for OpenAI; and nobody told that a key
-   without billing stops after three cards. */
-const GOOGLE = { id: 16, name: 'Google', adapter: 'google', endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: 'gemini-3.5-flash-lite', voice_model: 'gemini-3.8-flash-lite-tts', key_last4: 'goog' };
-const google = (change = () => {}) => s => {
-  s.providers.push({ ...GOOGLE }); s.keys.push({ provider_id: 16 }); s.tests_provider_id = 4;
-  Object.assign(s.config, { tts_enabled: true, google_voice: 'Aoede' }); change(s);
-};
-test('Google can be given the words or the voice, and is given neither by being added', async ({ page }) => {
-  await videoConsole(page, google());
-  expect(await page.locator('#textprov option').allTextContents()).toContain('Google');
-  expect(await page.locator('#voiceprov option').allTextContents()).toContain('Google');
-  await expect(page.locator('#voiceprov'), 'OpenAI lost the voice').toHaveValue('4');
-  await expect(page.locator('#ttsstate')).toHaveText('On');
-  await show(page, 'provs');
-  const row = page.locator('#provrows tr[data-id="16"]');
-  await expect(row, 'a provider nothing uses is among the ones in use').toHaveClass(/idle/);
+  const line = page.locator('#provrows tr[data-id="15"]');
+  await expect(line, 'a provider nothing uses is among the ones in use').toHaveClass(/idle/);
+  await expect(line.locator('.role')).toHaveText('Speaks');
   await page.locator('#addprov').click();
   await page.locator('#preset').selectOption('google');
-  await expect(page.locator('#pname')).toHaveValue('Google');
-  await expect(page.locator('#model')).toBeVisible();
-  await expect(page.locator('#keyneeds')).toContainText('billing');
-  await expect(page.locator('#pickmodel option')).toHaveText(['Gemini 3.8 Flash', 'Gemini 3.8 Flash-Lite', 'Gemini 3.1 Flash (preview)']);
-  await expect(page.locator('#voicenote')).toHaveText('1.4¢ a minute of speech; 2.7¢ from 1 January 2027.');
-  await page.locator('#pickmodel').selectOption('gemini-3.1-flash-tts-preview');
-  await expect(page.locator('#voicenote')).toHaveText('3¢ a minute of speech.');
-  await page.evaluate(() => { const was = api; api = async (p, o) => p === '/admin/provider/models' ? { models: ['gemini-3.5-flash-lite', 'gemini-3.8-flash-tts'] } : was(p, o); });
+  await page.locator('#preset').selectOption('elevenlabs');
+  await expect(page.locator('#pname')).toHaveValue('ElevenLabs');
+  await expect(page.locator('#endbox')).toBeHidden();
+  /* notes under the buttons, which the administrator crossed out (December 2026) */
+  await expect(page.locator('#editor .note:visible')).toHaveCount(0);
   await page.locator('#apikey').fill('a-key-for-the-test');
-  await page.locator('#fetchmodels').click();
-  await expect(page.locator('#modelnote')).toContainText('1 can answer a prompt');
-  await expect(page.locator('#voicenote'), 'the price gave way to a count').toHaveText('3¢ a minute of speech.');
-  await page.locator('#editortitle').click();
   await page.locator('#saveprov').click();
   await expect.poll(async () => (await posts(page)).length).toBe(1);
-  expect((await posts(page))[0].provider).toEqual({ name: 'Google', adapter: 'google', endpoint: GOOGLE.endpoint, model: 'gemini-3.5-flash-lite', voice_model: 'gemini-3.1-flash-tts-preview', api_key: 'a-key-for-the-test' });
-  await row.locator('[data-edit]').click();
-  await expect(page.locator('#pickmodel'), 'opened on a model it was not saved with').toHaveValue('gemini-3.8-flash-lite-tts');
-  await page.locator('#preset').selectOption('elevenlabs');
-  await expect(page.locator('#pickmodel')).toHaveValue('eleven_v4');
-  await expect(page.locator('#keyneeds')).toContainText('Text to Speech');
-  await page.locator('#preset').selectOption('openai');
-  await expect(page.locator('#voicemodel'), 'its model was left for OpenAI').toHaveValue('');
-  await expect(page.locator('#keyneeds')).toBeHidden();
+  expect((await posts(page))[0].provider).toEqual({ name: 'ElevenLabs', adapter: 'elevenlabs', endpoint: 'https://api.elevenlabs.io', model: '', voice_model: 'eleven_v4', api_key: 'a-key-for-the-test' });
+  /* a new key for a company already there says nothing of models, which are its steps' own */
+  await line.locator('[data-edit]').click();
+  await page.locator('#apikey').fill('a-new-key-for-the-test');
+  await page.locator('#saveprov').click();
+  await expect.poll(async () => (await posts(page)).length).toBe(2);
+  expect((await posts(page))[1].provider).toEqual({ id: 15, name: 'ElevenLabs', adapter: 'elevenlabs', endpoint: 'https://api.elevenlabs.io', api_key: 'a-new-key-for-the-test' });
+});
+
+/* ---- Google, for any step but one ----
+   Faults: Google left out of a step it can do, or given one by being added; offered the lines of a
+   call with Simli's face, where its live voice read out its own instructions; a price or a comment
+   back in the names, which the administrator asked to have out. */
+const GOOGLE = { id: 16, name: 'Google', adapter: 'google', endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: 'gemini-3.5-flash-lite', voice_model: 'gemini-3.8-flash-lite-tts', key_last4: 'goog' };
+const google = (change = () => {}) => s => {
+  s.providers.push({ ...GOOGLE }); s.keys.push({ provider_id: 16 });
+  Object.assign(s.config, { tts_enabled: true, google_voice: 'Aoede' }); change(s);
+};
+test('Google is offered every step but the lines of a call, and is given none by being added', async ({ page }) => {
+  await videoConsole(page, google());
+  for (const job of ['translate', 'speech', 'ask', 'hear', 'judge', 'call_hear', 'call_judge'])
+    expect((await offered(page, job)).some(o => o.startsWith('Google · ')), job).toBe(true);
+  expect((await offered(page, 'call_ask')).filter(o => o.startsWith('Google'))).toEqual([]);
+  expect((await offered(page, 'speech')).filter(o => o.startsWith('Google'))).toEqual(
+    ['Google · Gemini 3.8 Flash', 'Google · Gemini 3.8 Flash-Lite', 'Google · Gemini 3.1 Flash (preview)', 'Google · another model…']);
+  await expect(page.locator('#pick-speech'), 'OpenAI lost the voice').toHaveValue('4|gpt-realtime-2.1-mini');
+  await show(page, 'provs');
+  const line = page.locator('#provrows tr[data-id="16"]');
+  await expect(line, 'a provider nothing uses is among the ones in use').toHaveClass(/idle/);
+  await expect(line.locator('.role')).toHaveText('Writes, speaks, listens');
+  await page.locator('#addprov').click();
+  await page.locator('#preset').selectOption('google');
+  await expect(page.locator('#editor .note:visible')).toHaveCount(0);
+  expect(await page.locator('select option').allTextContents().then(o => o.filter(t => /[$¢]|cheap|minute/i.test(t)))).toEqual([]);
 });
 
 /* Faults: Google's cards offered, tried or saved in ElevenLabs' voices or OpenAI's; the spoken tests
    going with the cards; and a voice in the console that the gateway has never heard of. */
-test('while Google reads the cards, the voices are its own and OpenAI keeps the tests', async ({ page }) => {
+test('while Google reads the cards, the voices are its own, and OpenAI can keep the tests', async ({ page }) => {
   const asked = await videoConsole(page, google(s => {
     s.capabilities[1].provider_id = 16; s.capabilities[1].tested_at = null;
+    Object.assign(row(s, 'ask'), { provider_id: 4, model: 'gpt-realtime-2.1-mini', voice: 'cedar', tested_at: 'x' });
     Object.assign(s.config, { tts_enabled: false, tts_tested_at: null });
   }));
   await page.evaluate(() => { window.Audio = function () { return { play: async () => {}, pause() {} }; }; });
@@ -1079,7 +1076,7 @@ test('while Google reads the cards, the voices are its own and OpenAI keeps the 
 
 /* Faults: the tests and the video call taken from every reader because the cards moved; tests said
    to need what only the cards are waiting for; and a box of directions that nobody follows. */
-test('while ElevenLabs reads the cards, OpenAI goes on running the tests', async ({ page }) => {
+test('while ElevenLabs reads the cards, OpenAI can go on asking the questions', async ({ page }) => {
   await videoConsole(page, reads());
   await expect(page.locator('#ttsby')).toContainText('ElevenLabs');
   await expect(page.locator('#ttsnote')).toContainText('never tried');
@@ -1089,23 +1086,23 @@ test('while ElevenLabs reads the cards, OpenAI goes on running the tests', async
   await expect(page.locator('#aloudstate')).toHaveText('On');
   await expect(page.locator('#aloudby')).toContainText('OpenAI');
   await expect(page.locator('#videostate')).toHaveText('Only me');
-  await expect(page.locator('#alsotests')).toContainText('OpenAI says the spoken tests whichever reads them');
   await expect(page.locator('#elevenvoice .vp-btn')).toContainText('George');
   await expect(page.locator('#ttsinstructions'), 'directions nobody follows').toBeHidden();
-  /* OpenAI's voice goes on choosing how the tests sound, and is in the tests' own row now */
+  await expect(page.locator('#ttsvoice'), 'OpenAI’s voices offered for ElevenLabs’ cards').toBeHidden();
+  /* the questions have a voice of their own, in their step */
   await show(page, 'aloud');
-  await expect(page.locator('#alouddoers')).toContainText('OpenAI · gpt-realtime-2.1-mini');
-  await expect(page.locator('#alouddoers #ttsvoice')).toBeVisible();
-  await expect(page.locator('#ttsvoicel')).toHaveText('Voice for spoken tests');
+  expect(await chosenIn(page, 'ask')).toBe('OpenAI · Realtime 2.1 mini');
+  await expect(page.locator('#alouddoers #ask-openai .vp-btn')).toHaveText('Cedar');
+  await expect(page.locator('#alouddoers #ask-google')).toBeHidden();
   await expect(page.locator('#aloudnote')).toHaveText('Readers can take one from Study.');
   /* the cards waiting for a key is no business of the tests' */
   await page.evaluate(() => { const s = structuredClone(STATE); s.keys = s.keys.filter(k => k.provider_id !== 15); paint(s); });
   await expect(page.locator('#ttsnote')).toContainText('Still needed: a key');
   await expect(page.locator('#aloudnote')).toHaveText('Readers can take one from Study.');
   /* and with nobody to run them, they say so instead */
-  for (const [change, needs] of [[s => { s.tests_provider_id = null; }, 'write down speech'], [s => { s.config.aloud_tested_at = null; }, 'OpenAI tested']]) {
+  for (const [change, needs] of [[s => { row(s, 'hear').provider_id = null; }, 'write the answers down'], [s => { row(s, 'ask').tested_at = null; }, '“Says the question” tried once']]) {
     const s = JSON.parse(JSON.stringify(STATE));
-    Object.assign(s.config, { aloud_enabled: true, aloud_tested_at: 'x' }); reads(change)(s);
+    s.config.aloud_enabled = true; reads(change)(s);
     await page.evaluate(st => paint(st), s);
     await expect(page.locator('#aloudnote')).toContainText(needs);
     await expect(page.locator('#videonote')).toContainText('Nobody can call now');
@@ -1126,9 +1123,9 @@ test('the voice tested and the voice saved are the ones on the page', async ({ p
   await expect(page.locator('#ttsnote')).toContainText('Readers would hear it after');
   /* each voice is kept as it is chosen, and only itself */
   await show(page, 'aloud');
-  await pickVoice(page, 'ttsvoice', 'marin');
-  await expect.poll(async () => (await posts(page)).at(-1)).toEqual({ config: { tts_voice: 'marin' } });
-  await expect(page.locator('#ttsnote')).toHaveText('Marin is the voice the spoken tests are said in.');
+  await pickVoice(page, 'ask-openai', 'marin');
+  await expect.poll(async () => (await posts(page)).at(-1)).toEqual({ job: 'ask', voice: 'marin' });
+  await expect(page.locator('#aloudsaid')).toHaveText('Marin is the voice the questions are said in.');
 });
 
 /* ---- the voice lists (December 2026) ----
@@ -1187,8 +1184,8 @@ test('each list is heard from its own provider, and ElevenLabs says what each vo
   expect(asked[0]).toMatchObject({ path: '/test', voice: 'Lily' });
   expect(asked[0].for).toBeUndefined();
   await show(page, 'aloud');
-  await page.locator('#ttsvoice .vp-btn').click();
-  await page.locator('#ttsvoice [data-play="marin"]').click();
+  await page.locator('#ask-openai .vp-btn').click();
+  await page.locator('#ask-openai [data-play="marin"]').click();
   await expect.poll(() => asked.length).toBe(2);
   expect(asked[1], 'the tests\' voice asked of the cards\' provider').toMatchObject({ path: '/test', voice: 'marin', for: 'aloud' });
   expect(await posts(page)).toEqual([]);
@@ -1226,21 +1223,21 @@ test('each voice says Welcome to Marginalia once, and plays it again without ask
   /* the same name from the tests' list is another provider, so another sound */
   await page.locator('#ttsword').fill('');
   await show(page, 'aloud');
-  await page.locator('#ttsvoice .vp-btn').click();
-  const marin = page.locator('#ttsvoice [data-play="marin"]');
+  await page.locator('#ask-openai .vp-btn').click();
+  const marin = page.locator('#ask-openai [data-play="marin"]');
   await marin.click(); await marin.click();
   await expect.poll(played).toBe(6);
   expect(asked.slice(2).map(a => [a.voice, a.for])).toEqual([['marin', 'aloud']]);
-  /* a new How it sounds changes what OpenAI says, so the kept one is not that voice any more */
-  await page.evaluate(() => { STATE.config.tts_instructions = 'Slowly, like a librarian.'; });
+  /* a question is said in the tests' manner, so the one kept in another is not that voice any more */
+  await page.evaluate(() => { STATE.config.aloud_manner = 'strict'; });
   await marin.click();
   await expect.poll(() => asked.length, 'a sample kept under the old manner of speaking was played').toBe(4);
   /* nor when the provider is another, or its voice model; these stand in for a provider swapped
      or upgraded under Providers, which this page learns of when it reloads its state */
-  await page.evaluate(() => { const p = STATE.providers.find(x => x.id === STATE.tests_provider_id); STATE.providers.push({ ...p, id: 99 }); STATE.tests_provider_id = 99; });
+  await page.evaluate(() => { STATE.providers.push({ ...STATE.providers.find(x => x.id === 4), id: 99 }); STATE.capabilities.find(c => c.job === 'ask').provider_id = 99; });
   await marin.click();
   await expect.poll(() => asked.length, 'another provider\'s sample was played').toBe(5);
-  await page.evaluate(() => { STATE.providers.find(x => x.id === STATE.tests_provider_id).voice_model = 'gpt-realtime-3'; });
+  await page.evaluate(() => { STATE.capabilities.find(c => c.job === 'ask').model = 'gpt-realtime-3'; });
   await marin.click();
   await expect.poll(() => asked.length, 'an older voice model\'s sample was played').toBe(6);
   /* typed words, and Say it, ask every time */
@@ -1272,12 +1269,105 @@ test('a voice that does not answer says so once, with the reason it gave', async
 });
 
 /* Fault this guards: the gateway's side of the above. /test read its own body after the key was
-   chosen, so nothing in it could choose the key; and a voice tried for the tests must not mark
-   the cards' provider tested, which was never asked. Neither runs here without a key; this reads it. */
-test('the voice test can be asked of the tests\' provider, and then marks only the tests', () => {
+   chosen, so nothing in it could choose the key; and a voice tried for one step must not mark
+   another's provider tested, which was never asked. Neither runs here without a key; this reads it. */
+test('the voice test can be asked of any step that speaks, and marks only that one', () => {
   const speak = readFileSync(fileURLToPath(new URL('../supabase/functions/speak/index.ts', import.meta.url)), 'utf8');
   expect(speak).toMatch(/const line = \(route === '\/' \|\| route === '\/test'\) && req\.method === 'POST'/);
-  expect(speak).toMatch(/const marks = forTest \? \{ aloud_tested_at: at \} :/);
+  expect(speak).toMatch(/if \(by\.step\.from === 'speech'\) \{\s*await db\.from\('app_config'\)\.update\(\{ tts_tested_at: /);
+  expect(speak).toMatch(/\} else if \(by\.step\.from === 'ask'\) await markStep\('ask'\);/);
+});
+
+/* ---- who does each step ----
+   Every step gives its own answer to who and with which model (December 2026). There were two
+   choices, words and voice, and a key that could listen or judge as well had nowhere to say so. */
+
+/* Faults: a step moved and its old tick kept, so readers became the test of it; the tests going on
+   meanwhile; a step tried and the wrong one marked, or readers let in on a try that failed; and
+   "the same as" a step with no way back to it. */
+test('a step given to another company is tried before readers have it, and can be given back', async ({ page }) => {
+  await videoConsole(page, google());
+  await page.evaluate(() => {
+    /* the gateway's part: the row moved, and its mark gone */
+    const was = api;
+    api = async (p, o) => { const b = o && o.body && JSON.parse(o.body); if (p === '/admin/capability') { const c = STATE.capabilities.find(x => x.job === b.job); Object.assign(c, { provider_id: b.provider_id, model: b.model || '', tested_at: null }); window.__posts.push(b); window.__now = structuredClone(STATE); return window.__now; } return was(p, o); };
+    refresh = async () => paint(window.__now);
+  });
+  const tried = [];
+  await page.route('**/functions/v1/speak/test/step*', r => { const b = JSON.parse(r.request().postData()); tried.push(b); return r.fulfill(tried.length === 1 ? { status: 502, json: { error: 'it wrote nothing down' } } : { json: { ok: true, got: 'It means not willing.' } }); });
+  await expect(page.locator('#aloudstate')).toHaveText('On');
+  await show(page, 'aloud');
+  const hear = page.locator('#alouddoers .step').nth(1);
+  await page.locator('#pick-hear').selectOption('16|gemini-transcribe-1');
+  await expect(page.locator('#aloudsaid')).toHaveText('Answers are written down by Google now. Try it before readers can use it.');
+  expect(await posts(page)).toEqual([{ job: 'hear', provider_id: 16, model: 'gemini-transcribe-1' }]);
+  await expect(page.locator('#aloudstate'), 'readers are the test of it').toHaveText('Stopped');
+  await expect(page.locator('#aloudnote')).toContainText('“Writes the answer down” tried once');
+  await expect(hear.locator('.new')).toContainText('Not tried yet');
+  await hear.getByRole('button', { name: 'Try it' }).click();
+  await expect(page.locator('#aloudsaid')).toHaveText('That did not work — it wrote nothing down');
+  await expect(page.locator('#aloudstate')).toHaveText('Stopped');
+  await page.evaluate(() => { const r = refresh; refresh = async () => { window.__now.capabilities.find(c => c.job === 'hear').tested_at = 'x'; await r(); }; });
+  await hear.getByRole('button', { name: 'Try it' }).click();
+  await expect(page.locator('#aloudsaid')).toHaveText('It wrote down “It means not willing.”.');
+  expect(tried).toEqual([{ job: 'hear' }, { job: 'hear' }]);
+  await expect(hear.locator('.new')).toBeEmpty();
+  await expect(page.locator('#aloudstate')).toHaveText('On');
+
+  /* judging follows Words until it is given to somebody, and can follow it again */
+  expect(await chosenIn(page, 'judge')).toBe('Same as Words');
+  await expect(page.locator('#alouddoers .step').nth(2).locator('.t')).toHaveText('anthropic · claude-sonnet-5');
+  await page.locator('#pick-judge').selectOption('16|gemini-3.5-flash-lite');
+  await expect(page.locator('#aloudstate')).toHaveText('Stopped');
+  await page.locator('#pick-judge').selectOption('same');
+  await expect(page.locator('#aloudstate'), 'it is the words’ again, which were tried').toHaveText('On');
+  expect((await posts(page)).slice(1)).toEqual([{ job: 'judge', provider_id: 16, model: 'gemini-3.5-flash-lite' }, { job: 'judge', provider_id: null }]);
+});
+
+/* Faults: a model this page has not heard of impossible to choose; one that draws pictures put
+   first among those that listen; and the step moved by opening the box, before a name was given. */
+test('another model can be named, from the company’s own list or by typing it', async ({ page }) => {
+  await videoConsole(page, google());
+  await page.evaluate(() => { const was = api; window.__lists = []; api = async (p, o) => { if (p !== '/admin/provider/models') return was(p, o); window.__lists.push(JSON.parse(o.body)); return { models: ['gemini-4-banana', 'gemini-transcribe-2', 'gemini-3.5-flash-lite', 'gemini-3.8-flash-tts'] }; }; });
+  await show(page, 'aloud');
+  await page.locator('#pick-hear').selectOption('16|?');
+  await expect(page.locator('#othernote')).toHaveText('1 model fits this step.');
+  expect(await page.evaluate(() => __lists)).toEqual([{ endpoint: GOOGLE.endpoint, adapter: 'google', id: 16 }]);
+  await expect(page.locator('#otherlist .r').first()).toHaveAttribute('data-pick', 'gemini-transcribe-2');
+  expect(await posts(page), 'moved before a model was named').toEqual([]);
+  await page.locator('#otheruse').click();
+  await expect(page.locator('#othernote')).toHaveText('Type a name, or choose one.');
+  await page.locator('#otherno').click();
+  await expect(page.locator('#othername')).toBeHidden();
+  await expect(page.locator('#pick-hear'), 'the step was left on a choice nobody made').toHaveValue('4|gpt-transcribe');
+  await page.locator('#pick-hear').selectOption('16|?');
+  await page.locator('#otherlist [data-pick="gemini-transcribe-2"]').click();
+  await page.locator('#otheruse').click();
+  await expect.poll(() => posts(page)).toEqual([{ job: 'hear', provider_id: 16, model: 'gemini-transcribe-2' }]);
+  await expect(page.locator('#othername')).toBeHidden();
+  /* one in use that this page has no name for is offered by its own */
+  await page.evaluate(() => { const s = structuredClone(STATE); Object.assign(s.capabilities.find(c => c.job === 'hear'), { provider_id: 16, model: 'gemini-transcribe-2' }); paint(s); });
+  expect(await chosenIn(page, 'hear')).toBe('Google · gemini-transcribe-2');
+});
+
+/* Fault: a company this page does not know taken to only write, or offered for everything. */
+test('another company says what it can do, and is offered for that', async ({ page }) => {
+  await videoConsole(page);
+  await show(page, 'provs');
+  await page.locator('#addprov').click();
+  await page.locator('#preset').selectOption('custom');
+  await page.locator('#endpoint').fill('https://voices.mine.test/v1/chat/completions');
+  await page.locator('[data-can="writes"]').uncheck();
+  await page.locator('#saveprov').click();
+  await expect(page.locator('#provmsg')).toHaveText('Say at least one thing it can do.');
+  await page.locator('[data-can="speaks"]').check();
+  await page.locator('[data-can="listens"]').check();
+  await page.locator('#saveprov').click();
+  await expect.poll(async () => (await posts(page)).length).toBe(1);
+  expect((await posts(page))[0].provider).toMatchObject({ adapter: 'openai', endpoint: 'https://voices.mine.test/v1/chat/completions', can: ['speaks', 'listens'] });
+  await page.evaluate(() => { const s = structuredClone(STATE); s.providers.push({ id: 20, name: 'Mine', adapter: 'openai', endpoint: 'https://voices.mine.test/v1/chat/completions', model: '', voice_model: '', can: ['speaks', 'listens'], key_last4: 'mine' }); paint(s); });
+  for (const [job, can] of [['translate', false], ['speech', true], ['hear', true], ['call_ask', false]])
+    expect((await offered(page, job)).some(o => o.startsWith('Mine')), job).toBe(can);
 });
 
 /* Fault: the mockup's list opened over the page and could run off a phone. This one opens in
@@ -1288,7 +1378,7 @@ test('the voice lists open in place and fit a phone, a tablet and a laptop', asy
     await page.setViewportSize({ width, height: 800 });
     const r = await page.evaluate(() => {
       const out = [];
-      for (const [row, id] of [['voice', 'elevenvoice'], ['aloud', 'ttsvoice']]) {
+      for (const [row, id] of [['voice', 'elevenvoice'], ['aloud', 'ask-openai']]) {
         openRow(row);
         const el = document.getElementById(id); el.querySelector('.vp-btn').click();
         const tiles = [...el.querySelectorAll('.vp-v')].map(t => t.getBoundingClientRect());
@@ -1326,18 +1416,18 @@ test('deleting a provider says which of its jobs stop', async ({ page }) => {
 test('moving the voice says it has to be tested', async ({ page }) => {
   await videoConsole(page, eleven());
   await show(page, 'voice');
-  await page.evaluate(() => { const s = structuredClone(STATE); s.capabilities[1].provider_id = 15; s.config.tts_tested_at = null; refresh = async () => paint(s); });
-  await page.locator('#voiceprov').selectOption('15');
+  await page.evaluate(() => { const s = structuredClone(STATE); Object.assign(s.capabilities[1], { provider_id: 15, model: 'eleven_v4' }); s.config.tts_tested_at = null; refresh = async () => paint(s); });
+  await page.locator('#pick-speech').selectOption('15|eleven_v4');
   await expect(page.locator('#ttsnote')).toHaveText('The cards are read by ElevenLabs now. Try it, then turn it on.');
-  expect((await posts(page)).at(-1)).toEqual({ job: 'speech', provider_id: 15 });
-  await page.evaluate(() => { const s = structuredClone(STATE); s.capabilities[1].provider_id = 4; s.config.tts_tested_at = 'x'; refresh = async () => paint(s); });
-  await page.locator('#voiceprov').selectOption('4');
+  expect((await posts(page)).at(-1)).toEqual({ job: 'speech', provider_id: 15, model: 'eleven_v4' });
+  await page.evaluate(() => { const s = structuredClone(STATE); Object.assign(s.capabilities[1], { provider_id: 4, model: '' }); s.config.tts_tested_at = 'x'; refresh = async () => paint(s); });
+  await page.locator('#pick-speech').selectOption('4|gpt-realtime-2.1-mini');
   await expect(page.locator('#ttsnote')).toHaveText('The cards are read by OpenAI now.');
 });
 
-/* Fault: a longer name in the model box, or a second voice beside the first, off the side of a phone. */
-test('ElevenLabs fits a phone, a tablet and a laptop', async ({ page }) => {
-  await videoConsole(page, reads());
+/* Fault: a company and its model in one control, or a voice under it, off the side of a phone or cut. */
+test('every step’s choice fits a phone, a tablet and a laptop', async ({ page }) => {
+  await videoConsole(page, reads(google()));
   for (const width of [375, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     /* each measured in the row it is in, open, since a closed row has no width to measure */
@@ -1348,8 +1438,9 @@ test('ElevenLabs fits a phone, a tablet and a laptop', async ({ page }) => {
         const c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(s).font;
         return Math.max(...[...s.options].map(o => c.measureText(o.text).width)) > s.clientWidth - 34; };
       const cut = [], side = [];
-      for (const [row, id] of [['provs', 'pickmodel'], ['voice', 'elevenvoice'], ['voice', 'voiceprov'], ['aloud', 'ttsvoice']]) {
-        if (row === 'provs') openEditor(STATE.providers.find(p => p.id === 15)); else openRow(row);
+      for (const [row, id] of [['words', 'pick-translate'], ['voice', 'elevenvoice'], ['voice', 'pick-speech'], ['aloud', 'ask-openai'], ['aloud', 'pick-ask'], ['aloud', 'pick-hear'], ['aloud', 'pick-judge'],
+                               ['video', 'pick-call_ask'], ['video', 'pick-call_hear'], ['video', 'pick-call_judge']]) {
+        openRow(row);
         if (cuts(id)) cut.push(id);
         side.push(document.documentElement.scrollWidth - innerWidth);
       }
@@ -1412,7 +1503,6 @@ test('the console and the gateway know the same faces, manners and voices', asyn
   /* The models the gateway fixes, named on this page under Who does it. A page naming a model
      the call no longer uses is worse than one naming none. */
   const fixed = await page.evaluate(() => FIXED), speak = f => readFileSync(fileURLToPath(new URL('../supabase/functions/speak/' + f, import.meta.url)), 'utf8');
-  expect(fixed.ear).toBe(/HEAR_MODEL = '([^']+)'/.exec(speak('aloud.ts'))[1]);
   expect(fixed.anamFace).toBe(/AVATAR_MODEL = '([^']+)'/.exec(speak('anam.ts'))[1]);
   expect(speak('anam.ts'), 'Anam runs another brain now').toMatch(new RegExp('// ' + fixed.anamMind + ', run'));
   expect(fixed.tavusMind).toBe(/llm: \{ model: '([^']+)'/.exec(speak('tavus.ts'))[1]);
@@ -1501,11 +1591,16 @@ test('the spoken test\'s length is on its row, says what it means, and saves onl
 test('who does it names the company and model of every step', async ({ page }) => {
   await videoConsole(page, both());
   await show(page, 'aloud');
-  await expect(page.locator('#alouddoers .step')).toHaveText([
-    /Says the question.*OpenAI · gpt-realtime-2\.1-mini · Cedar, as on the cards/,
-    /Writes the answer down.*OpenAI · gpt-transcribe/,
-    /Judges the answer.*anthropic · claude-sonnet-5/]);
+  const said = () => page.evaluate(() => ['ask', 'hear', 'judge', 'call_ask', 'call_hear', 'call_judge'].map(j => { const l = PICK[j].closest('.step');
+    return [l.querySelector('.what').textContent, PICK[j].selectedOptions[0].textContent, l.querySelector('.t').textContent]; }));
   await show(page, 'video');
+  expect(await said()).toEqual([
+    ['Says the question', 'Same as Natural voice', 'OpenAI · Realtime 2.1 mini'],
+    ['Writes the answer down', 'OpenAI · GPT Transcribe', ''],
+    ['Judges the answer', 'Same as Words', 'anthropic · claude-sonnet-5'],
+    ['Says the lines', 'OpenAI · Realtime 2.1 mini', ''],
+    ['Writes the answer down', 'Same as Spoken tests', 'OpenAI · GPT Transcribe'],
+    ['Judges the answer', 'Same as Words', 'anthropic · claude-sonnet-5']]);
   await page.locator('[data-by="anam"]').click();
   await expect(page.locator('#videodoers .step')).toHaveText([/Draws the face.*Anam · cara-4\.1-express/, /Listens, thinks, marks and speaks.*GPT-6 Luna/]);
   await page.locator('[data-by="tavus"]').click();

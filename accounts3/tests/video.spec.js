@@ -126,6 +126,8 @@ test('the face says the lines, in its own voice, and nothing else does', async (
   await turn(page);
   expect([net.passes, net.face], 'called somebody other than it said').toEqual([1, 'Hank']);
   expect(net.voice.every(b => b.voice === 'ash' && b.for === 'aloud')).toBe(true);
+  /* the lines of a call may be another company's to say than a plain test's (December 2026) */
+  expect(net.voice.every(b => b.call === true), 'a call’s lines asked of whoever says a plain test’s').toBe(true);
   expect(await page.evaluate(() => window.__own[0])).toMatchObject({ kind: 'hello', face: 'Hank' });
   const [c] = await calls(page);
   expect(c.pass).toBe('one-call');

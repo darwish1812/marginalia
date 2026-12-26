@@ -1,8 +1,7 @@
-/* ElevenLabs reading the cards: what is asked of it, in whose voice, and who runs the spoken tests
- * meanwhile. A stand-in answers, so no key and no network. What it sounds like can only be heard. */
+/* ElevenLabs reading the cards: what is asked of it, and in whose voice. A stand-in answers, so no key and no network. What it sounds like can only be heard. */
 import { assertEquals, assertRejects } from 'jsr:@std/assert@1';
 import { elevenSpeech } from '../supabase/functions/speak/eleven.ts';
-import { ELEVEN_VOICES, elevenVoiceFor, hasElevenVoice, testsProvider } from '../supabase/functions/_shared/eleven.ts';
+import { ELEVEN_VOICES, elevenVoiceFor, hasElevenVoice } from '../supabase/functions/_shared/eleven.ts';
 import { VOICES } from '../supabase/functions/_shared/voices.ts';
 
 const at = (model: string) => ({ endpoint: 'https://api.elevenlabs.io/', key: 'k', model });
@@ -48,17 +47,4 @@ Deno.test('only a listed voice is asked for, and any other name is the administr
   assertEquals(Object.keys(ELEVEN_VOICES).some((v) => VOICES.has(v)), false, 'a name both companies have would be kept as one sound');
   assertEquals(hasElevenVoice('Bella'), true);
   await assertRejects(() => elevenSpeech(at('eleven_v4'), 'a', '../x', answering(() => new Response('x')).ask), Error, 'not a voice');
-});
-
-/* Faults: the tests gone from every reader because the cards moved to ElevenLabs; tests given to a
-   provider with no key or nothing that speaks; and, with two that could, the one in use passed over. */
-Deno.test('the tests stay with OpenAI whoever reads the cards', () => {
-  const groq = { id: 1, adapter: 'openai', voice_model: '', key_last4: 'aaaa' }, bare = { id: 2, adapter: 'openai', voice_model: 'm', key_last4: '' };
-  const first = { id: 3, adapter: 'openai', voice_model: 'm', key_last4: 'bbbb' }, second = { ...first, id: 4 };
-  const eleven = { id: 5, adapter: 'elevenlabs', voice_model: 'eleven_v4', key_last4: 'cccc' }, all = [eleven, groq, bare, first, second];
-  assertEquals(testsProvider(eleven, all)?.id, 3);
-  assertEquals(testsProvider(second, all)?.id, 4);
-  assertEquals(testsProvider(bare, all)?.id, 2, 'the one holding the voice was passed over, and nobody told of its missing key');
-  assertEquals(testsProvider(null, all)?.id, 3, 'deleting ElevenLabs took the tests with it');
-  assertEquals(testsProvider(eleven, [eleven, groq, bare]), null);
 });

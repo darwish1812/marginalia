@@ -43,11 +43,12 @@ export function audioName(type: string): string | null {
 // mumbled English word into a sentence of something else. No keywords: hinting the card's word
 // to the transcriber would make it hear the word the reader was trying to find.
 export const HEAR_MODEL = 'gpt-transcribe';
-export function hearForm(audio: Blob, name: string): FormData {
+export function hearForm(audio: Blob, name: string, model = HEAR_MODEL): FormData {
   const f = new FormData();
   f.append('file', audio, name);
-  f.append('model', HEAR_MODEL);
-  f.append('languages[]', 'en');
+  f.append('model', model);
+  // Its own list of languages; every other model on this address takes the one.
+  f.append(model === HEAR_MODEL ? 'languages[]' : 'language', 'en');
   return f;
 }
 

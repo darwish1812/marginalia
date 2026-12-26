@@ -215,6 +215,9 @@ test('the voices offered are those of whoever reads the cards', async ({ page })
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).toMatchObject({ voice: 'Bella' });
   expect((await now(other)).test, 'the test was asked for in a voice OpenAI does not have').toBe('sage');
+  /* and with nobody else chosen for the questions, they are said by whoever reads the cards, in the
+     voice the reader chose of theirs (December 2026). It was OpenAI's own default, which they lack. */
+  expect((await now({ ...other, test_voice: null })).test).toBe('Bella');
   const back = await now({});
   expect(back.at, 'the choice made before the voice moved was lost').toBe('coral');
   expect(back.offered).toHaveLength(10);
@@ -222,6 +225,19 @@ test('the voices offered are those of whoever reads the cards', async ({ page })
   /* a voice with no choice of its own yet: the administrator's */
   await page.evaluate(() => { localStorage.clear(); aiVoice = 'coral'; });
   expect((await now(other)).at).toBe('George');
+});
+
+/* Fault: an answer given in a call written down and judged by whoever does it for a plain test, when
+   a call has its own. The recording is a form, so the address is what says which it is. */
+test('an answer says whether it was given in a call', async ({ page }) => {
+  await stock(page);
+  const asked = [];
+  await page.route('**/functions/v1/speak/aloud/answer*', r => { asked.push(new URL(r.request().url()).searchParams.get('call')); return r.fulfill({ json: { heard: 'x', verdict: 'right', why: '' } }); });
+  await page.evaluate(async () => {
+    cloudSession = async () => ({ access_token: 'test' });
+    for (const call of [true, false]) await aloudPost(new Blob(['x'], { type: 'audio/webm' }), { w: 'fealty', d: 'loyalty' }, 'meaning', call);
+  });
+  expect(asked).toEqual(['1', null]);
 });
 
 /* The fault: audio kept under the old model would keep playing the old voice for every

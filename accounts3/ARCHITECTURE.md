@@ -1524,6 +1524,9 @@ provider holds it, whether it is on, and when it last answered. A second pair of
 insert. What stays on `app_config` is the prompt and the ceilings, which are facts about the
 app rather than about any one job.
 
+*Corrected in December 2026:* there are eight jobs now, and the model is the job's own. See
+*Each step chooses its own company and model*, below. The next paragraph is how it was.
+
 **The model stayed on the provider**, as a second column rather than a second row:
 `providers.model` for words, `providers.voice_model` for speech. One provider can hold both
 jobs with one key and one endpoint, and `voice_model` being blank is itself the answer to
@@ -1676,11 +1679,42 @@ by company, and a who-does-what table) and this was the one chosen.
   add it. The steps are also what the rest of the page is worked out from: a provider's *Used
   by*, the companies in a row's summary, and what deleting a provider would stop. One list
   rather than three, because the old page kept each of those separately and they disagreed.
-  Models the gateway fixes rather than the administrator (`gpt-transcribe`, Anam's
+  Models the gateway fixes rather than the administrator (Anam's
   `cara-4.1-express` and GPT-6 Luna, Tavus's `tavus-gemma` and `sparrow-2`) are named in
   `FIXED` and a test reads them out of `speak/` so the page cannot go on naming a model the
-  call has stopped using. Who writes the words and who reads the cards are chosen by a select
-  in the step, which replaced the Text and Voice dots in the providers table.
+  call has stopped using. Who does a step is chosen by a select in it, which replaced the Text and
+  Voice dots in the providers table.
+- **Each step chooses its own company and model (December 2026).** There were two choices, who
+  writes and who reads aloud, and the rest was worked out from them: a spoken test was said and
+  written down by whichever OpenAI provider could, and judged by the one that writes. Then one
+  Google key could write, speak and listen, and there was nowhere to say so. Three layouts were
+  mocked: choose in the job, choose on the company, and a grid of both. The administrator chose the first.
+  - *A row each* (`job-steps.sql`): `ask`, `hear` and `judge` for a spoken test, `call_ask`,
+    `call_hear` and `call_judge` for a call with Simli's face, beside `translate` and `speech`. An
+    empty one is the same as the step it follows and moves with it: the questions follow Natural
+    voice, judging follows Words, a call's listening follows the spoken test's. So the page starts
+    with as few choices as it had, and what readers hear does not change when it is deployed.
+  - *The model went from the provider to the step.* One key was one model for words and one for the
+    voice, so judging could not use a different one from writing. The provider's two columns remain
+    as what a step without a model uses, and as what a new company starts with.
+  - *Every step is tried on its own,* and moving one, or only its model, takes its mark away. Until
+    it is tried the spoken tests stop, and the page says which step they wait for. Writing down and
+    judging are tried by the gateway with an answer it knows (`/test/step`), and marked only if they
+    get it right. A call's voice is marked by the test call, since a voice that speaks may move no face.
+  - *What a company can do is known here* (`_shared/steps.ts`), and another added by its address is
+    ticked for it. The console has the same rules in its own words, because it cannot import them;
+    `tests/steps.test.ts` runs both over the same cases.
+  - *Google is not offered the lines of a call.* Simli's face is moved by a live voice, and Google's,
+    tried on 26 December 2026, read out its own instructions once in eight and fell silent once.
+  - *No prices and no comments beside a model,* at the administrator's word: they keep changing.
+    The short list is by name, and *another model…* asks the company for the rest or takes a typed one.
+  - *What it costs:* six more controls, three of them in the video call. A step moved stops the tests
+    for every reader until somebody presses *Try it*. And the gateway keeps who does a step for up to a
+    minute, so one just moved may be done by the old company for that long.
+  - **Verified** offline: the SQL run twice on an empty Postgres, and both functions' routes over it
+    with stand-ins for the companies; and Google's speaking, listening and judging with a real key
+    through this code, outside the gateway. **Not verified:** any of it on the live project, or a real
+    person's voice written down by Google.
 - **Nothing typed is lost to a repaint.** Every press that repainted — a switch, the manner,
   a provider saved — wrote the saved values back over every box, so a limit or the
   instructions typed and not yet saved went back with nothing said. `fill()` paints a box only
@@ -1856,14 +1890,14 @@ streams, and closes. What that cost, and what was decided:
     run the spoken test, and make the sound that moves Simli's face. Moving the voice would have
     moved all three, and the last two cannot go: an answer has to be written down, and the face
     needs a Realtime voice. So when the provider holding the voice is not OpenAI-shaped,
-    `testsProvider` (`_shared/eleven.ts`) gives the tests to the first that is, with a voice
-    model and a key. The gateway works this out and tells the console
+    `testsProvider` (`_shared/eleven.ts`) gave the tests to the first that is, with a voice
+    model and a key. *Replaced later that month:* who says the questions is chosen, and `testsProvider` is gone. The gateway works this out and tells the console
     (`tests_provider_id`) and the booklet, so neither can reach a different answer.
   - *What that costs:* two voices, one on the cards and another in the test, and two companies to
     pay. ElevenLabs could speak the test's lines too, with OpenAI only writing down the answers.
     Not done: the test's manner is directions the OpenAI voice follows, and ElevenLabs takes none;
     and a test makes many lines, some never said, at two to five times the price.
-  - *Two marks.* `aloud_tested_at` is the tests' own (`eleven-voice.sql`). On one mark, moving
+  - *Two marks* (each step has its own now, and `aloud_tested_at` is no longer read). `aloud_tested_at` was the tests' own (`eleven-voice.sql`). On one mark, moving
     the cards would have stopped tests that still worked. It is cleared only when whoever runs the
     tests changes, and earned by the same Test voice when OpenAI is the one answering.
   - *The voices are told to the booklet* (`tts.voices`) rather than listed in it, and a reader's
@@ -1884,10 +1918,11 @@ streams, and closes. What that cost, and what was decided:
     already write them. It does not serve `/audio/speech`: asked there, it answered 404. The row keeps
     the words' address, and `speak/google.ts` works out the voice's from it.
   - *What reads the cards is asked in one place* (`_shared/cardVoices.ts`), now that two companies
-    have voices of their own. The spoken tests stay with OpenAI under either, by the rule above.
+    have voices of their own. The spoken tests stayed with OpenAI under either, until each step was chosen.
   - *What it costs, measured on 26 December 2026:* 2.4 to 2.9 seconds for a short sentence, whole and not
     streamed; and billing, because a key without it was refused the fourth word in a minute. The form
-    says so. *How it sounds* is hidden: Google takes directions in the same text as the words to be read.
+    said so, and what an ElevenLabs key must allow, until the administrator had both notes taken out: a key that
+    is refused says why when its step is tried. *How it sounds* is hidden: Google takes directions in the same text as the words to be read.
   - *A choice of one company's voices is still kept in one place on the reader's device*
     (`vocab-voice-ai-2`), so a reader who chose under ElevenLabs and again under Google keeps the later.
   - *Its refusals come inside a list.* Read as an object they said nothing, and a setting it refused was
@@ -1911,8 +1946,8 @@ streams, and closes. What that cost, and what was decided:
   - *What ▶ says:* the word in *Try it*, or *fealty*, through the same `/test` as *Say it*
     (`sayWord`), so voices are compared on the word being tried. Each press is one word on our key,
     and a word that comes through marks the voice tested, as *Say it* does.
-  - *Each list from its own provider.* While ElevenLabs reads the cards, the tests' list is
-    OpenAI's and sits under *Says the question*. `/test` always used the cards' provider, so an
+  - *Each list from its own provider.* When somebody other than the cards' reader says the questions,
+    their voices sit under *Says the question*. `/test` always used the cards' provider, so an
     OpenAI voice tried there went to ElevenLabs, which spoke its own default under the name asked
     for. `/test` now takes `for: 'aloud'`, as a spoken line does, and then earns only the tests'
     mark: the cards' provider was not asked.
@@ -2052,8 +2087,8 @@ call with a voice model, and that design is gone. The entries it made wrong are 
   *Say it again*, *Hint* and *Tell me* are buttons too, so the commonest requests never depend on
   being understood.
 - **The gateway writes the answer down, then judges it.** `speak`'s `POST /aloud/answer`
-  takes the recording and the card. The voice's provider writes it down with
-  `gpt-transcribe`, in English. The words' provider then judges it, through the same
+  takes the recording and the card. Whoever is chosen for it writes it down, in English
+  (`gpt-transcribe` until another is). The words' provider, or another chosen for it, then judges it, through the same
   `modelCaller` the enrichment uses (moved to `_shared/model.ts`). The judge gets the card,
   the question and what was heard, and must answer with one of six verdicts: *right*,
   *half*, *wrong*, or *help*, *repeat*, *other* for when the reader asked for something
@@ -2063,9 +2098,8 @@ call with a voice model, and that design is gone. The entries it made wrong are 
 - **A failure marks nothing.** If the writing down or the judging fails, the word stays
   unmarked and the reader is asked to say it again. A word is never marked missed because
   the gateway broke.
-- **What it needs, in the console:** an OpenAI-shaped provider with a voice (it writes speech
-  down; the one holding the voice, or another while ElevenLabs reads the cards), the words
-  switched on and tested (they judge), and that provider's own voice test passed. `/me`
+- **What it needs, in the console:** somebody to say the questions, somebody to write an answer
+  down and somebody to judge it, each tried once, and the words on if it is they who judge. `/me`
   reports `tts.aloud` on the same rule. The examiner's instructions box and
   `app_config.aloud_instructions` and `aloud_hold` are no longer read. The columns are
   left in place, because dropping them is not undone by a republish.
@@ -2536,11 +2570,11 @@ role, which exists only inside an Edge Function:
 
 | table | what it is | readable by a reader |
 |---|---|---|
-| `providers` | endpoint, body shape, `model`, `voice_model`, last four of the key | no |
+| `providers` | endpoint, body shape, the models a step without one uses, what it can do, last four of the key | no |
 | `provider_secrets` | the keys themselves, shared or per reader (F4) | no |
 | `admins` | who may reach `/admin` | no |
 | `app_config` | the prompt, the ceilings, and how the voice sounds | select only |
-| `app_capabilities` | which provider does which job — `translate`, `speech` | select only |
+| `app_capabilities` | which provider does which step, with which model and voice | select only |
 | `quota_overrides` | a raised monthly allowance for one reader | no |
 | `runs` | quota accounting. Never prompts or replies | no |
 

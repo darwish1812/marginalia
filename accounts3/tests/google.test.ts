@@ -2,9 +2,9 @@
  * stand-in answers with what Google really sent on 26 December 2026. What it sounds like can only
  * be heard. */
 import { assertEquals, assertRejects } from 'jsr:@std/assert@1';
-import { googleSpeech } from '../supabase/functions/speak/google.ts';
+import { googleHeard, googleSpeech } from '../supabase/functions/speak/google.ts';
 import { cardVoices } from '../supabase/functions/_shared/cardVoices.ts';
-import { ELEVEN_VOICES, testsProvider } from '../supabase/functions/_shared/eleven.ts';
+import { ELEVEN_VOICES } from '../supabase/functions/_shared/eleven.ts';
 import { GOOGLE_VOICES, googleVoiceFor } from '../supabase/functions/_shared/google.ts';
 import { callModel, whyRefused } from '../supabase/functions/_shared/model.ts';
 import { VOICES } from '../supabase/functions/_shared/voices.ts';
@@ -25,7 +25,7 @@ const sound = (mimeType: string, bytes: number[]) =>
    key put in the address, where Google also accepts it and every log on the way keeps it. */
 Deno.test('a card is asked for beside the words, with the key out of the address', async () => {
   const { ask, asked } = answering(sound('audio/wav', [1, 2, 3]));
-  const got = await googleSpeech(at(), 'fealty', 'Sulafat', ask);
+  const got = await googleSpeech(at(), 'fealty', 'Sulafat', '', ask);
   assertEquals(asked[0].url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent');
   assertEquals([asked[0].headers.get('x-goog-api-key'), asked[0].headers.get('authorization')], ['k', null]);
   assertEquals(asked[0].body.contents, [{ parts: [{ text: 'fealty' }] }]);
@@ -35,7 +35,7 @@ Deno.test('a card is asked for beside the words, with the key out of the address
 
 /* Fault: 3.1 sends bare sound with no header, which kept as it came is a word no browser can play. */
 Deno.test('bare sound is made into a file, at the rate it was sent', async () => {
-  const got = await googleSpeech(at('gemini-3.1-flash-tts-preview'), 'a', 'Kore', answering(sound('audio/l16; rate=16000; channels=1', [5, 6, 7, 8])).ask);
+  const got = await googleSpeech(at('gemini-3.1-flash-tts-preview'), 'a', 'Kore', '', answering(sound('audio/l16; rate=16000; channels=1', [5, 6, 7, 8])).ask);
   const v = new DataView(got.bytes);
   assertEquals([got.type, got.bytes.byteLength, new TextDecoder().decode(got.bytes.slice(0, 4))], ['audio/wav', 48, 'RIFF']);
   assertEquals([v.getUint32(24, true), v.getUint32(40, true)], [16000, 4]);
@@ -44,11 +44,11 @@ Deno.test('bare sound is made into a file, at the rate it was sent', async () =>
 /* Faults: a refusal that says only its number, when a key without billing is the likely one; and a
    reply with no sound in it kept by the booklet as that word's sound for good. */
 Deno.test('a refusal gives the reason, and silence is a failure', async () => {
-  const say = (body: unknown, status: number) => googleSpeech(at(), 'a', 'Kore', answering(body, status).ask);
+  const say = (body: unknown, status: number) => googleSpeech(at(), 'a', 'Kore', '', answering(body, status).ask);
   await assertRejects(() => say({ error: { message: 'You exceeded your current quota' } }, 429), Error, '429 — You exceeded your current quota');
   await assertRejects(() => say('<html>', 502), Error, 'it answered 502');
   await assertRejects(() => say({ candidates: [{ finishReason: 'OTHER' }] }, 200), Error, 'no sound');
-  await assertRejects(() => googleSpeech(at(), 'a', '../x', answering({}).ask), Error, 'not a voice');
+  await assertRejects(() => googleSpeech(at(), 'a', '../x', '', answering({}).ask), Error, 'not a voice');
 });
 
 /* Faults: a booklet still sending another company's voice, and hearing the device; one name meaning
@@ -64,11 +64,34 @@ Deno.test('each company is asked only for its own voices', () => {
   assertEquals(Object.keys(GOOGLE_VOICES).filter((v) => VOICES.has(v.toLowerCase()) || v in ELEVEN_VOICES), []);
 });
 
-/* Fault: spoken tests given to Google because it holds the voice. It cannot write an answer down here. */
-Deno.test('the tests stay with OpenAI while Google reads the cards', () => {
-  const google = { id: 1, adapter: 'google', voice_model: 'm', key_last4: 'aaaa' }, openai = { id: 2, adapter: 'openai', voice_model: 'm', key_last4: 'bbbb' };
-  assertEquals(testsProvider(google, [google, openai])?.id, 2);
-  assertEquals(testsProvider(google, [google]), null);
+/* Faults: a test's manner put in the same line as the words, where it can be read out; sent to 3.1,
+   which has no place for it; and the first of several sounds taken for the whole. */
+Deno.test('a manner is sent beside the words, and only to a model with a place for it', async () => {
+  const steps = { steps: [{ type: 'thought', content: [{ type: 'audio', data: btoa('no') }] }, { type: 'model_output', content: [{ type: 'audio', mime_type: 'audio/wav', data: btoa('yes') }] }] };
+  const { ask, asked } = answering(steps);
+  const got = await googleSpeech(at(), 'What does fealty mean?', 'Kore', 'Firm, and brisk.', ask);
+  assertEquals(asked[0].url, 'https://generativelanguage.googleapis.com/v1beta/interactions');
+  assertEquals(asked[0].body.input, [{ type: 'user_input', content: [{ type: 'text', text: 'What does fealty mean?', annotations: [{ type: 'speech_metadata', style: 'Firm, and brisk.' }] }] }]);
+  assertEquals([asked[0].body.model, asked[0].body.generation_config], ['gemini-3.8-flash-tts', { speech_config: [{ voice: 'Kore' }] }]);
+  assertEquals([got.type, new TextDecoder().decode(got.bytes)], ['audio/wav', 'yes']);
+  const old = answering(sound('audio/wav', [1]));
+  await googleSpeech(at('gemini-3.1-flash-tts-preview'), 'What?', 'Kore', 'Firm, and brisk.', old.ask);
+  assertEquals([new URL(old.asked[0].url).pathname.split(':')[1], JSON.stringify(old.asked[0].body).includes('Firm')], ['generateContent', false]);
+  await assertRejects(() => googleSpeech(at(), 'a', 'Kore', 'Firm.', answering({ steps: [] }).ask), Error, 'no sound');
+});
+
+/* Faults: a recording's name with its codec, which Google does not know; a long one spread into one
+   call, which stops the function; a silence taken for a failure; and a refusal without its reason. */
+Deno.test('an answer is written down by Google', async () => {
+  const { ask, asked } = answering({ steps: [{ type: 'model_output', content: [{ type: 'text', text: 'It means ' }, { type: 'text', text: 'loyalty.' }] }] });
+  const long = new Uint8Array(400_000).fill(65);
+  assertEquals((await googleHeard(at('models/gemini-transcribe-1'), new Blob([long], { type: 'audio/webm;codecs=opus' }), ask)).replace(/\s+/g, ' '), 'It means loyalty.');
+  const { model, input, generation_config } = asked[0].body;
+  assertEquals([model, input[0].type, input[0].mime_type, atob(input[0].data).length], ['gemini-transcribe-1', 'audio', 'audio/webm', 400_000]);
+  assertEquals(generation_config, { transcription_config: { language_codes: ['en-US'] } });
+  const short = new Blob(['x'], { type: 'audio/mp4' });
+  assertEquals(await googleHeard(at(), short, answering({ steps: [] }).ask), '');
+  await assertRejects(() => googleHeard(at(), short, answering([{ error: { message: 'API key not valid' } }], 400).ask), Error, 'writing it down failed: 400 — API key not valid');
 });
 
 /* Fault: Google puts its refusal inside a list, so "pass a valid API key" reached the administrator

@@ -86,11 +86,11 @@
   check('no API key in the response (F4)', null, leaked, leaked ? 'LEAKED: ' + leaked[0] : 'only presence and last four');
 
   // ---- a job at a time --------------------------------------------------
-  // Both rows exist whether or not anyone has chosen a provider for them. An absent row is
+  // Every row exists whether or not anyone has chosen a provider for them. An absent row is
   // the console drawing "this gateway cannot speak" when it means "nobody has picked one".
   const caps = cfg.body?.capabilities || [];
   const jobs = caps.map((c) => c.job).sort().join(',');
-  check('both capability rows exist', 'speech,translate', jobs);
+  check('every step has its row (job-steps.sql)', 'ask,call_ask,call_hear,call_judge,hear,judge,speech,translate', jobs);
 
   const translate = caps.find((c) => c.job === 'translate') || {};
   check('the words have a provider', true, !!translate.provider_id,
@@ -102,15 +102,15 @@
         'it lives on the translate row now');
   check('provider_id has left app_config', undefined, cfg.body?.config?.provider_id);
 
-  // A job cannot be given a provider that has no model for it: the console would show a
-  // provider while /me said unconfigured, which is the disagreement this check exists for.
-  const voiceless = (cfg.body?.providers || []).find((p) => !p.voice_model);
-  if (voiceless) {
+  // A job cannot be given a provider that cannot do it. Anthropic by name: another without a voice
+  // model may still be able to speak, and this would then move the live voice to it.
+  const mute = (cfg.body?.providers || []).find((p) => p.adapter === 'anthropic');
+  if (mute) {
     const r = await call('/admin/capability', {
       method: 'POST',
-      body: JSON.stringify({ job: 'speech', provider_id: voiceless.id }),
+      body: JSON.stringify({ job: 'speech', provider_id: mute.id }),
     });
-    check('a provider with no voice model is refused the voice', 400, r.status, r.body?.message);
+    check('a provider that cannot speak is refused the voice', 400, r.status, r.body?.message);
   }
 
   // Switching a job on before it has ever answered makes every reader the test.

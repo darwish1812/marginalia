@@ -1,5 +1,4 @@
-// ElevenLabs, as a voice for the cards: its voices, its models, and who runs the spoken tests
-// while it has the voice. Shared, because enrich saves the choice and tells the booklet about it,
+// ElevenLabs, as a voice: its voices and its models. Shared, because enrich saves the choice and tells the booklet about it,
 // and speak acts on it; two lists would drift. The console carries the same names.
 
 // Seven of the voices every ElevenLabs account has. Asked for by name and looked up here: an id
@@ -21,12 +20,3 @@ export const hasElevenVoice = (name: unknown): name is string =>
 // administrator's choice, as a retired OpenAI name does (voices.ts).
 export const elevenVoiceFor = (asked: unknown, cfg: any): string =>
   hasElevenVoice(asked) ? asked : hasElevenVoice(cfg?.eleven_voice) ? cfg.eleven_voice : 'Bella';
-
-// Who runs the spoken tests, out of every provider there is. The one holding the voice, if it is
-// OpenAI-shaped, as it always was. If it is not, the first that is and could: a test needs each
-// answer written down, which only that shape is asked to do here. Without this, giving the cards
-// to ElevenLabs took the tests and the video calls away from every reader.
-export function testsProvider<P extends { adapter?: string; voice_model?: string; key_last4?: string }>(held: P | null | undefined, all: P[]): P | null {
-  if (held?.adapter === 'openai') return held;
-  return all.find((p) => p.adapter === 'openai' && p.voice_model && p.key_last4) ?? null;
-}

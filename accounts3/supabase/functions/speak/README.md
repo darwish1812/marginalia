@@ -18,16 +18,15 @@ and `gateway.sql` for `app_capabilities` and `providers.voice_model`.
 
 `gateway.sql` also retires two of the columns `tts-voice.sql` created —
 `tts_provider_id` and `tts_model` — so run them in that order on a fresh
-project. **Run `eleven-voice.sql` before deploying this function or `enrich`**: without its
-`aloud_tested_at` the spoken tests count as never tested, and stop. The four that remain (`tts_enabled`, `tts_voice`, `tts_instructions`,
+project. **Run `eleven-voice.sql`, then `job-steps.sql`, before deploying this function or `enrich`**: without the
+second nobody is chosen to write a spoken answer down, and spoken tests stop. The four that remain (`tts_enabled`, `tts_voice`, `tts_instructions`,
 `tts_tested_at`) are this function's own and are read on every call.
 
 ## Prove it
 
 Without a reader session there is nothing to prove it with from here — sign in
-as the administrator, open `admin.html`, give a provider the **Voice** dot and
-a voice model, then on the Voice row under **What is on** press **Test voice**
-to unfold the panel and **Say it** to send the word. It works whether or not the
+as the administrator, open `admin.html`, choose who reads the cards under
+**Natural voice**, and press **Say it** to send the word. It works whether or not the
 voice is switched on, because passing it is what earns the right to switch it
 on. Hearing *fealty* means the key, the endpoint, the voice and the log row all
 worked. Then press **Enable** on the row.
@@ -74,10 +73,15 @@ Why the live conversation that came before it was dropped is in `ARCHITECTURE.md
 
 Two providers handle each answer:
 
-1. The voice's provider writes the recording down with `gpt-transcribe`. The OpenAI
-   shape is required, and the provider's key is used.
-2. The words' provider judges it, using its own model through `_shared/model.ts`, the same
-   caller the enrichment uses. The words must be switched on and tested.
+1. Whoever is chosen for *Writes the answer down* does, with the model chosen there: OpenAI's shape on
+   `/audio/transcriptions`, Google as `googleHeard` in `google.ts`.
+2. Whoever is chosen for *Judges the answer* does, through `_shared/model.ts`, the same caller the
+   enrichment uses. Unless another is chosen that is the words' provider, and the words must be on.
+
+An answer given in a call with Simli's face is sent to `/aloud/answer?call=1`, and a line of one says
+`call: true`: a call has steps of its own. `POST /test/step` with `{"job":"hear"}`, `judge`,
+`call_hear` or `call_judge` tries one of the four nobody can hear, for an administrator, and marks it
+if it gets a known answer right.
 
 The answer is deliberately not sent to the transcriber as a keyword. If it were, the
 transcriber would hear the word whether or not it was said. The judge's prompt and the
@@ -93,7 +97,7 @@ Refusals:
   *Spoken tests* switch, not the voice's.
 - 400 for a missing or oversized recording, an unknown format, a card without its word and
   meaning, or an unknown kind.
-- 409 when nobody can write an answer down or judge it.
+- 502 when nobody is chosen to write an answer down or judge it, or whoever is was never tried.
 - 429 once a reader has sent 160 answers today (UTC).
 - 502 when a step fails, with `heard` if the writing down got that far. The booklet then
   marks nothing and asks the reader to say it again.
@@ -162,17 +166,14 @@ for the same reason.
 
 ## Which provider speaks
 
-The one holding the **Voice** column in the console — the `speech` row of
-`app_capabilities` — and no other. There used to be a fallback to whichever
-provider was doing the words, which walked a key towards Anthropic (no
-`/audio/speech` to call) and meant nobody could tell by looking which provider
-was about to be charged. The model is that provider's `voice_model`.
+The one chosen in that step on the console: the `speech` row of `app_capabilities` for the cards, `ask`
+for a spoken test's questions and `call_ask` for the lines of a call with Simli's face. `ask` left empty
+is whoever reads the cards. The model is the row's, or that provider's `voice_model` when the row has none.
 
-It may be ElevenLabs (`eleven.ts`) or Google (`google.ts`), for the cards only. The spoken tests and Simli's calls then go
-to the first OpenAI-shaped provider with a voice model and a key: `testsProvider` in
-`_shared/eleven.ts`. The mark goes the same two ways, `tts_tested_at` for the cards and
-`aloud_tested_at` for the tests. An ElevenLabs key needs *Text to Speech* set to *Access*; a Google
-key needs billing, or it reads three cards a minute. **Run `google-voice.sql` before deploying**, as
+It may be ElevenLabs (`eleven.ts`) or Google (`google.ts`), but for `call_ask`, which needs a Realtime
+voice. Each step has its own mark: `tts_tested_at` for the cards, `video_tested_at` for a call's lines and
+the row's `tested_at` for the rest. An ElevenLabs key needs *Text to Speech* set to *Access*; a Google
+key needs billing, or it stops after a few requests a day. **Run `google-voice.sql` before deploying**, as
 with `eleven-voice.sql`.
 
 ## Refusals worth checking

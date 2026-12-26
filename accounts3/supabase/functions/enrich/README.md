@@ -20,7 +20,11 @@ token counts, and is refused whole if the columns are not there.
 Then `supabase/drawings.sql`, before the function is deployed: the console's *AI drawings* switch
 cannot be saved without its column. Until then drawings are on.
 
-It creates six tables, **four of which have no policies at all** — that is deliberate and is
+Then `supabase/job-steps.sql`, before this function or `speak` is deployed: without its rows nobody
+is chosen to write a spoken answer down, and spoken tests stop. It writes down who does each step
+today, so nothing a reader hears changes. Safe to run again.
+
+`gateway.sql` creates six tables, **four of which have no policies at all** — that is deliberate and is
 the security model, not an omission. Only the service role reaches them, and the service role
 exists only inside this function.
 
@@ -67,15 +71,16 @@ curl -s "$FN/admin/config" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: a
 
 `adapter` selects the request shape, not the company: `openai` covers OpenAI, Groq, DeepSeek,
 OpenRouter, vLLM and LM Studio; `anthropic` and `google` are the others that write words. `google` can
-hold the voice too; `elevenlabs` can hold the voice and nothing else; `simli`, `anam` and `tavus` make video calls. Omit `api_key` to
+speak and listen too; `elevenlabs` can speak and nothing else; `simli`, `anam` and `tavus` make video calls. Omit `api_key` to
 keep the key already stored, and omit `id` to create a row rather than edit one.
 
 | Route | Body | What it does |
 |---|---|---|
-| `POST /admin/config` | `{"provider":{…}}` | Creates or edits one provider. `model` is what it uses for the words, `voice_model` for speech; blank means it cannot do that job. |
-| `POST /admin/capability` | `{"job":"translate","provider_id":3}` | Gives a job to a provider. Refused if that provider has no model for the job. Moving a job clears its tick and switches it off — the old test proved the old provider answered. For `speech` that is `tts_tested_at` and `tts_enabled`, and `aloud_tested_at` only if whoever runs the spoken tests changed. |
+| `POST /admin/config` | `{"provider":{…}}` | Creates or edits one provider. `model` and `voice_model` are what a step that names none uses, and are left alone when not sent. `can` (`writes`, `speaks`, `listens`) is for a company this gateway does not know. |
+| `POST /admin/capability` | `{"job":"translate","provider_id":3}` | Gives a job to a provider. Refused if that provider cannot do it. Moving a job, or changing its `model`, clears its tick and switches it off — the old test proved the old provider answered. For `speech` that is `tts_tested_at` and `tts_enabled`, and for `call_ask` `video_tested_at`. |
 | `POST /admin/capability` | `{"job":"translate","enabled":true}` | The switch readers see. Refused until the job has answered once. |
-| `POST /admin/capability` | `{"job":"speech","voice":"alloy"}` | The provider's own name for a voice. |
+| `POST /admin/capability` | `{"job":"hear","provider_id":16,"model":"gemini-transcribe-1"}` | The same for a step of a spoken test (`ask`, `hear`, `judge`) or of a call (`call_ask`, `call_hear`, `call_judge`). `provider_id` null is the same as the step it follows; see `_shared/steps.ts`. |
+| `POST /admin/capability` | `{"job":"ask","voice":"Puck"}` | The voice the questions are said in, when somebody other than the cards' reader says them. |
 
 
 Speech is **not** a route here. It is its own function, `supabase/functions/speak`, because
