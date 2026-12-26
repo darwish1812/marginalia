@@ -838,8 +838,8 @@ tests run signed out; it mirrors `tested`, which is.
 **Words that belong together (December 2026).** Two of the reader's words can be linked as
 *close in meaning* or as *sounding alike*. Asked for because near words, often filed in
 different fields, were being learned apart, and because some pairs (*flagrant*, *fragrant*)
-are confused by ear. A new word is linked by itself to the one it is closest to in meaning (at
-the end of this section); any other link is made by hand: **Link to a word** in a card's ⋯ menu opens a
+are confused by ear. A new word is linked by itself to the one it is closest to in meaning, and
+to one it could be mistaken for by ear (at the end of this section); any other link is made by hand: **Link to a word** in a card's ⋯ menu opens a
 sheet with the two kinds, a search over the reader's enriched words, and Link / Unlink on
 each row. Each press is saved at once and repaints both cards; Done only closes.
 
@@ -965,12 +965,36 @@ words are held for it 4 seconds at most, and a failure is not said. It is not ch
 since the reader did not press for it. Two words new in the same list are not compared with each
 other, and a reply pasted by hand gets no link.
 
-**Sound-alikes are still made by hand.** Tried on the reader's five pairs, in both directions
-and twice: 3 and 5 found of 10, with *omnivore* linked to *omen*; and asked together, the
-meanings got slower and worse. Spelling alone put four of the five pairs near the top, among
-others like *transpire* and *transpired*. One from outside the booklet (*egregious* —
-*gregarious*) is still not built. **Not verified in a browser:** the account path, since the
-tests run signed out.
+**Sound-alikes, in two steps (the same day).** They were first left to be made by hand. Asked
+outright, the model found 3 and 5 of the reader's 10, linked *omnivore* to *omen*, and made the
+meanings slower and worse: it has only the spelling to go by, and spelling alone puts
+*transpire* beside *transpired*. Compared sound by sound, from the CMU Pronouncing Dictionary, 7
+of the 10 came out nearest and close. But thirty more words, picked at random, gave four wrong
+of five: *insolent* is as near *inherent* as *persevere* is to *severe*, for the ending and the
+rhythm they share, so no score separates them. So the dictionary proposes, at most two for a
+word, and the model is asked only how likely those are to be mixed up (`enrich/sounds.ts`). On
+fifteen pairs it put the seven good ones at 40 to 75 and the eight wrong ones at 8 to 40.
+
+At 70 it is linked by itself; from 45 it is offered, *Sounds like opulence* with a **Link**
+button; under that nothing is said. The offer is the reader's own rule: linked without asking
+only when it is about 90% sure. **That figure is not proven**: the limits were chosen on the
+fifteen pairs they are judged by, and the model's number moves by five or so between runs
+(*desecration* and *desertion* came to 45 and then 40). An offer not taken is not made again. A
+sound-alike never files a word.
+
+A chain stands before a meaning and an ear before a sound, in gold where the link is made and
+grey where it is only offered. Both had the chain at first, and the reader had to read them to
+tell one from the other. Sound on the right and meaning on the left was mocked too, and the
+card's own small labels; the reader chose both on the left. **Cost:** two lines at every width.
+
+The dictionary is a two-megabyte file in the gateway (`pronounce.ts`, written by
+`scripts/buildSounds.mjs`), searched where it lies, so the reader's device never has it. **Cost:**
+a word that is not in it gets nothing, which is 25 of the reader's 241 single words, and so does a
+phrase. One question more to the model, at the same moment as the other, and only for words the
+dictionary has something for: 59 of the reader's 256. Where words go in without being read
+first there is nowhere to offer, so only the sure ones are linked. One from outside the booklet
+(*egregious* — *gregarious*) is still not built. **Not verified in a browser:** the account
+path, since the tests run signed out.
 
 Every way of answering goes through `fcAnswer()`, which sends the card off the screen and
 then calls `fcNext()`. The buttons used to call `fcNext()` directly, so a card answered by

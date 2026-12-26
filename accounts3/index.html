@@ -1429,6 +1429,15 @@
   .pv-near svg{width:14px; height:14px; margin:0 7px -2px 0; fill:none; stroke:var(--ink-1); stroke-width:2.2;
                stroke-linecap:round; stroke-linejoin:round}
   .pv-near b{font:600 15.5px/1.2 "Fraunces",Georgia,serif; color:var(--paper)}
+  .pv-near + .pv-near{margin-top:5px}
+  .pv-near .ear{width:15px; height:15px; margin:0 6px -3px 0}
+  .pv-near.may svg{stroke:var(--dim)}                /* gold is a link that is made */
+  .pv-near button{position:relative; margin-left:12px; font:600 12px/1 "Archivo",sans-serif; color:var(--paper); background:none;
+                  border:1px solid rgba(241,239,233,.3); border-radius:6px; padding:7px 11px; cursor:pointer; vertical-align:1px}
+  .pv-near button::after{content:""; position:absolute; inset:-9px -6px}          /* a 44px target */
+  @media(hover:hover){ .pv-near button:hover{border-color:var(--paper)} }
+  .pv-near button:focus-visible{outline:2px solid var(--ink-1); outline-offset:2px}
+  .pv-near button.undo{border-color:transparent; padding:7px 2px; color:var(--dim); text-decoration:underline; text-underline-offset:3px}
   /* folded away until the row is opened */
   .pv-more{display:none; margin-top:7px; padding-top:7px; border-top:1px dashed var(--rule)}
   .pv-row.open .pv-more{display:block}
@@ -4442,9 +4451,9 @@ function slipRight(w){
    alike row in the picker deals the second kind as a choice between the two words.
 
    Links are made by hand, from a card's ⋯ menu, and since 26 December 2026 a new word is also
-   linked by itself to the one word it is closest to in meaning (NEAR, by the Enrich button).
-   Sound-alikes are still only made by hand: tried, the model missed half of them and linked
-   words that sound nothing alike.
+   linked by itself to the one word it is closest to in meaning, and to the one it could be
+   mistaken for by ear where that is sure; where it is less sure the link is offered (NEAR, by
+   the Enrich button).
 
    One record a link: {a, b, kind}, a and b being norm()s, so a link survives a word being
    re-enriched (a new row, the same norm). Written with a before b; read either way round.
@@ -4452,6 +4461,7 @@ function slipRight(w){
    links.sql has made the table, in the account; otherwise on the device, carried up the
    first time the table is there. */
 const LINK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></svg>';
+const EAR_ICON = '<svg class="ear" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9a5.5 5.5 0 0 1 11 0c0 4-3.5 4.6-3.5 8a3.3 3.3 0 0 1-6 1.8M10 9.4a2.5 2.5 0 0 1 5 0c0 1.7-1.7 2-1.7 3.6"/></svg>';
 const LINK_KINDS = {means:'Close in meaning', sounds:'Sounds like'};
 function linkKey(){
   let uid = null; try{ uid = ACCOUNTS && cloudStore.uid; }catch(e){}
@@ -8542,13 +8552,7 @@ function previewRow(x, forceOpen, withSlot){
   }
 
   if(x.d){ const d=document.createElement('div'); d.className='pv-d'; d.textContent=x.d; body.appendChild(d); }
-  /* Said and not asked: with buttons to link and to file, the reader found it too much. */
-  if(!forceOpen && PENDING.near.has(x)){
-    const n=document.createElement('div'); n.className='pv-near';
-    n.innerHTML = LINK_ICON + 'Linked to ';
-    const b=document.createElement('b'); b.textContent=PENDING.near.get(x); n.appendChild(b);
-    body.appendChild(n);
-  }
+  if(!forceOpen) (PENDING.near.get(x) || []).forEach(t=>{ const n=document.createElement('div'); paintNear(n, t); body.appendChild(n); });
 
   /* Folded: the sentence and any caution. Present, because the example is the only way to
      see whether it demonstrates the sense the definition claims — but not in the way of
@@ -8579,6 +8583,22 @@ function previewRow(x, forceOpen, withSlot){
   if(withSlot){ row.classList.add('has-slot'); paintSlot(x); }
   if(!forceOpen) addLeave(x, row);                 // what came back wrong is left out already
   return row;
+}
+
+/* A link the word will have. Said and not asked: with buttons to link and to file, the reader
+   found it too much. Only a sound-alike that is less than sure is asked about, and is linked
+   only if it is pressed. A chain is meaning and an ear is sound: with a chain on both, they had
+   to be read to be told apart. Gold is a link that is made, grey one that is only offered. */
+function paintNear(n, t){
+  n.className = 'pv-near' + (t.on ? '' : ' may');
+  n.innerHTML = t.kind==='means' ? LINK_ICON + 'Linked to ' : EAR_ICON + 'Sounds like ';
+  const w=document.createElement('b'); w.textContent=t.to; n.appendChild(w);
+  if(t.sure) return;
+  const b=document.createElement('button'); b.type='button';
+  b.className = t.on ? 'undo' : ''; b.textContent = t.on ? 'Undo' : 'Link';
+  b.setAttribute('aria-label', (t.on ? 'Undo the link to ' : 'Link to ') + t.to);
+  b.addEventListener('click', ()=>{ t.on = !t.on; paintNear(n, t); n.querySelector('button').focus({preventScroll:true}); });
+  n.appendChild(b);
 }
 
 /* One word of the list not wanted after all. The only choices were all of them or none, and the
@@ -9179,7 +9199,7 @@ document.getElementById('keep').addEventListener('click', async ()=>{
   const ties = [];
   const take = keeping().map(x=>{
     const c = {...x};
-    if(P.near.has(x)) ties.push([x.w, P.near.get(x)]);
+    ties.push(...tiesOf(x, P.near));
     if(P.chosen.has(x)){ delete c.s; c.i = P.chosen.get(x); }      // a drawing would have come before it
     if(P.out.has(x)){ delete c.s; delete c.i; }
     return c;
@@ -9336,6 +9356,9 @@ async function askWords(items){
    cross fields more often than not. One link and no more: the other word may have several, and
    they are not carried on.
 
+   The same request says which word a new one could be mistaken for by ear (enrich/sounds.ts):
+   sure enough, and it is linked too; less sure, and it is offered with the one button there is. A sound-alike never files a word.
+
    By itself, with nothing to press: a link or a file button on each word, a list of pairs and a
    question on the card were all mocked, and all were more than the reader wanted. A wrong one
    is undone from the card. It is extra, so whatever goes wrong with it goes unsaid here (the
@@ -9343,14 +9366,14 @@ async function askWords(items){
 let testNear = null;          // a test lends the gateway's answer here
 const NEAR_SOME = 10, NEAR_WAIT = 4000;      // the first is MAX_NEW in enrich/near.ts
 async function askNear(items){
-  if(testEnrich && !testNear) return [];
+  const got = {near:[], sounds:[]};
+  if(testEnrich && !testNear) return got;
   /* New words only. One being written again has the links it has, or had one taken off. */
   const known = new Set(W.filter(x=>x.d).map(x=>norm(x.w))), mine = new Set(items.map(norm));
   const words = items.filter(w=>!known.has(norm(w)));
   const put = f=>W.filter(x=>x.d && !mine.has(norm(x.w)) && (f ? x.f===f.id : !FIELDS.some(o=>o.id===x.f))).map(x=>x.w);
   const held = [...FIELDS.map(f=>({name:f.name, words:put(f)})), {name:'Unfiled', words:put(null)}].filter(f=>f.words.length);
-  if(!words.length || !held.length) return [];
-  const got = [];
+  if(!words.length || !held.length) return got;
   try{
     /* One after another: the four writing the words are already as many as should go at once. */
     for(let k=0; k<words.length; k+=NEAR_SOME){
@@ -9364,31 +9387,35 @@ async function askNear(items){
           headers:{Authorization:'Bearer ' + session.access_token, 'Content-Type':'application/json'}, body: JSON.stringify(body)});
         b = r.ok ? await r.json() : null;
       }
-      if(b && Array.isArray(b.near)) got.push(...b.near);
+      for(const k in got) if(b && Array.isArray(b[k])) got[k].push(...b[k]);
     }
   }catch(e){ /* what did come is used */ }
   return got;
 }
-/* What it said, put to the words that came back: which word each is to be linked to, and the
-   field of that word where there was none. A word sent misspelt comes back corrected, with "x"
+/* What it said, put to the words that came back: what each is to be linked to, {to, kind, sure,
+   on}, and the field of the word it is close to in meaning where there was none. A word sent misspelt comes back corrected, with "x"
    for how it was typed, and may turn out to be one already here. */
 async function nearFor(arr, near){
-  const got = await Promise.race([near, new Promise(ok=>setTimeout(()=>ok([]), NEAR_WAIT))]), out = new Map();
-  if(!Array.isArray(got)) return out;
+  const got = await Promise.race([near, new Promise(ok=>setTimeout(()=>ok(null), NEAR_WAIT))]), out = new Map();
+  if(!got) return out;
   const here = w=>typeof w==='string' ? W.find(x=>x.d && norm(x.w)===norm(w)) : null;
   for(const x of arr){
     if(!x || typeof x.w!=='string' || here(x.w)) continue;
-    const n = got.find(o=>o && typeof o.w==='string' && [x.w, x.x].some(w=>typeof w==='string' && norm(w)===norm(o.w)));
-    const y = n && here(n.to);
-    if(!y) continue;
-    out.set(x, y.w);
-    if(x.f==null && FIELDS.some(f=>f.id===y.f)) x.f = y.f;
+    const mine = o=>o && typeof o.w==='string' && [x.w, x.x].some(w=>typeof w==='string' && norm(w)===norm(o.w));
+    const n = got.near.find(mine), s = got.sounds.find(mine), y = n && here(n.to), z = s && here(s.to), to = [];
+    if(y){
+      to.push({to:y.w, kind:'means', sure:true, on:true});
+      if(x.f==null && FIELDS.some(f=>f.id===y.f)) x.f = y.f;
+    }
+    if(z) to.push({to:z.w, kind:'sounds', sure:s.sure===true, on:s.sure===true});
+    if(to.length) out.set(x, to);
   }
   return out;
 }
 /* Once the words are in the booklet, since a link is shown only between two words that are. */
+const tiesOf = (x, near)=>(near.get(x) || []).filter(t=>t.on).map(t=>[x.w, t.to, t.kind]);
 function tieNear(ties){
-  ties.forEach(([a, b])=>{ linkSet(a, b, 'means', true); paintLinks(a, b); });
+  ties.forEach(([a, b, k])=>{ linkSet(a, b, k, true); paintLinks(a, b); });
   if(ties.length && byLink) applyFilters();       // the map is made of links
 }
 function missedMsg(missed){
@@ -9472,7 +9499,7 @@ document.getElementById('enrich').addEventListener('click', async ()=>{
     const close = await nearFor(p.arr, near);
     if(GATEWAY.auto_merge){
       let res;
-      const ties = [...close].map(([x, w])=>[x.w, w]);
+      const ties = p.arr.flatMap(x=>tiesOf(x, close));
       try{ res = await mergeArray(p.arr); }
       catch(e){ after = ()=> tell('bad', 'Nothing merged — '+errText(e)); return; }
       if(!res.ok){ after = ()=> tell('bad', 'No words merged — '+res.errors.slice(0,3).join('; ')); return; }

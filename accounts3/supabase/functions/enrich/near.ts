@@ -5,8 +5,9 @@
 // beside the enrichment, as a request of its own. Tried on fifteen of the reader's words: asked
 // inside the enrichment it found the word they had linked themselves 6 times in 9, and alone
 // 7 in 9, in 4 to 7 seconds for three words, with nothing for all five that have nothing.
-// Sound-alikes were tried in the same request and left out: they were found 3 and 5 times in
+// Sound-alikes were tried in the same request and taken out: they were found 3 and 5 times in
 // 10, some were not alike at all ("omnivore", "omen"), and the meanings got worse and slower.
+// They are asked for by themselves, once a dictionary has found the likely ones: sounds.ts.
 //
 // The answer is only ever a word the booklet sent, so whatever is written in the list, this
 // cannot be made to say anything else.

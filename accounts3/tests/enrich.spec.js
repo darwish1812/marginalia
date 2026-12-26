@@ -250,13 +250,13 @@ test('the gateway is asked for in Frankfurt, and left only when Frankfurt is dow
    lent through testNear. The words held go in the booklet first. */
 async function near(page, held, says, opts) {
   await add(page, { words: ['squabble', 'heron'], ...opts });
-  return page.evaluate(async ([held, says]) => {
+  return page.evaluate(async ([held, says, sounds]) => {
     const f = FIELDS.slice(0, 2).map(x => x.id);
     await mergeArray(held.map(x => ({ ...x, f: x.f == null ? null : f[x.f] })));
     window.__near = [];
-    testNear = async body => { window.__near.push(body); if (says === 'fail') throw new Error('down'); if (says === 'never') return new Promise(() => {}); return { near: says }; };
+    testNear = async body => { window.__near.push(body); if (says === 'fail') throw new Error('down'); if (says === 'never') return new Promise(() => {}); return { near: says, sounds }; };
     return f;
-  }, [held, says]);
+  }, [held, says, (opts || {}).sounds]);
 }
 const linkedTo = page => page.locator('.pv-near').allTextContents();
 const links = page => page.evaluate(() => linkAll().map(l => [l.a, l.b, l.kind]));
@@ -298,6 +298,47 @@ test('a field already chosen stands', async ({ page }) => {
   await expect.poll(async () => (await links(page)).length).toBe(2);
   expect([await fieldOf(page, 'squabble'), await fieldOf(page, 'heron')]).toEqual([f[0], null]);
 });
+
+/* ---------- and to the one it could be mistaken for by ear ----------
+   Linked by itself only where that is sure, because comparing sounds puts "insolent" beside
+   "inherent". Faults: one that is not sure linked without a press, or not linked with one; Undo
+   that does not; an offer that looks like a link already made; the same icon on both kinds, which
+   the reader had to read to tell apart; a sound-alike filing the word; and the two kinds
+   mixed up, which would put "tenacity" in the Sounds alike practice. */
+test('a sound-alike is linked when it is sure, and offered when it is not', async ({ page }) => {
+  await near(page, ['nuance', 'opulence', 'severe', 'tenacity'].map(w => card(w, 1)), [{ w: 'persevere', to: 'tenacity' }], { words: ['nuisance', 'populace', 'persevere'],
+    sounds: [{ w: 'nuisance', to: 'nuance', sure: true }, { w: 'populace', to: 'opulence', sure: false }, { w: 'persevere', to: 'severe', sure: true }] });
+  await press(page);
+  await answer(page, ['nuisance', 'populace', 'persevere'].map(w => card(w, null)));
+  await expect(page.locator('.pv-near')).toHaveCount(4);
+  const says = () => page.locator('.pv-near').evaluateAll(ns => ns.map(n => n.textContent));
+  expect(await says()).toEqual(['Sounds like nuance', 'Sounds like opulenceLink', 'Linked to tenacity', 'Sounds like severe']);
+  const icons = () => page.locator('.pv-near svg').evaluateAll(ns => ns.map(n => n.innerHTML + getComputedStyle(n).stroke));
+  const [sure, offer, means, severe] = await icons();
+  expect(severe).toBe(sure);
+  expect(means.split('>')[0], 'one icon for both kinds').not.toBe(sure.split('>')[0]);
+  expect(offer, 'an offer looks made').not.toBe(sure);
+  const link = page.getByRole('button', { name: 'Link to opulence' }), undo = page.getByRole('button', { name: 'Undo the link to opulence' });
+  await link.click();
+  await expect(undo).toBeFocused();
+  expect((await says())[1]).toBe('Sounds like opulenceUndo');
+  expect((await icons())[1], 'a link made looks like an offer').toBe(sure);
+  await undo.click();
+  expect((await says())[1]).toBe('Sounds like opulenceLink');
+  await link.click();
+  await page.locator('#keep').click();
+  await expect.poll(() => links(page)).toEqual([['nuance', 'nuisance', 'sounds'], ['opulence', 'populace', 'sounds'], ['persevere', 'tenacity', 'means'], ['persevere', 'severe', 'sounds']]);
+  expect(await fieldOf(page, 'nuisance'), 'filed by its sound').toBe(null);
+});
+for (const auto of [false, true])
+  test(`an offer not taken is not a link${auto ? ', when words go in by themselves' : ''}`, async ({ page }) => {
+    await near(page, [card('nuance', 1), card('opulence', 1)], [], { auto, words: ['nuisance', 'populace'],
+      sounds: [{ w: 'nuisance', to: 'nuance', sure: true }, { w: 'populace', to: 'opulence', sure: false }] });
+    await press(page);
+    await answer(page, [card('nuisance'), card('populace')]);
+    if (!auto) await page.locator('#keep').click();
+    await expect.poll(() => links(page)).toEqual([['nuance', 'nuisance', 'sounds']]);
+  });
 
 /* Faults: a word left out linked all the same; a word typed wrong losing its link when it comes
    back put right; and one put right into a word already here, linked to another by itself. */
@@ -351,11 +392,13 @@ test('a long list is asked about ten at a time, one after another', async ({ pag
    or wider than the screen. */
 for (const width of [320, 375, 834, 1280])
   test(`the linked word is read under the meaning, at ${width}`, async ({ page }) => {
-    await near(page, [card('quarrel', 1)], [{ w: 'squabble', to: 'quarrel' }], { size: { width, height: 812 } });
+    await near(page, [card('quarrel', 1)], [{ w: 'squabble', to: 'quarrel' }], { size: { width, height: 812 }, sounds: [{ w: 'heron', to: 'quarrel', sure: false }] });
     await page.evaluate(() => { testPicture = () => new Promise(() => {}); });
     await press(page);
     await answer(page, [card('squabble', null), card('heron', null)]);
-    const n = await page.locator('.pv-near').boundingBox(), d = await page.locator('.pv-row:has(.pv-near) .pv-d').boundingBox();
+    const n = await page.locator('.pv-near').first().boundingBox(), d = await page.locator('.pv-row:has(.pv-near) .pv-d').first().boundingBox();
+    const b = await page.locator('.pv-near button').boundingBox(), row = await page.locator('.pv-row', { has: page.locator('.pv-near button') }).boundingBox();
+    expect(b.x + b.width, 'the button off the row').toBeLessThanOrEqual(row.x + row.width);
     expect(n.x).toBeCloseTo(d.x, 0);
     expect(n.y).toBeGreaterThanOrEqual(d.y + d.height);
     expect(n.height).toBeLessThan(30);

@@ -24,6 +24,7 @@ import {
 import { cleanLoose, MAX_FIELDS, MAX_LOOSE, parseSuggestion, shelve, suggestPrompt } from './suggest.ts';
 import { arabicPrompt, cleanSense, parseArabic } from './arabic.ts';
 import { cleanNear, MAX_NEW, nearPrompt, parseNear } from './near.ts';
+import { parseSounds, soundPairs, soundPrompt } from './sounds.ts';
 import { drawingsOn, withoutDrawings } from './drawings.ts';
 import { modelCaller } from '../_shared/model.ts';
 import { aloudWordsOf, CALL_FROM, faceOf, hasAloudWords, hasFace, MANNERS, mannerOf, VIDEO_BY, VIDEO_FOR, videoBy, videoChange, videoFor } from '../_shared/company.ts';
@@ -685,7 +686,9 @@ Deno.serve(async (req) => {
 
   // ---- POST /near -------------------------------------------------------
   //
-  // The word already in the booklet that each new one means nearly the same as. See near.ts.
+  // The word already in the booklet that each new one means nearly the same as (near.ts), and the
+  // one it could be mistaken for by ear (sounds.ts). Two questions at the same moment, and either
+  // answers without the other: the second is asked only when the dictionary has pairs to ask about.
   // It goes out by itself beside /run and the reader never pressed for it, so it is not counted
   // against their words: it is logged as a run of none, as /picture is. So, like /picture,
   // nothing limits how often it is asked but the size of what it takes.
@@ -704,16 +707,20 @@ Deno.serve(async (req) => {
 
     const run = await db.from('runs').insert({ app_id: APP_ID, subject: user.id, model: tcap.model, requested: 0 }).select('id').single();
     const started = Date.now();
-    try {
-      const near = parseNear((await callOnce(nearPrompt(asked.words, asked.held))).text, asked.words, asked.held);
-      if (!near) throw new Error('the reply was not the JSON asked for');
-      await db.from('runs').update({ returned: 0, ms: Date.now() - started, ...spent }).eq('id', run.data!.id);
-      return json({ near });
-    } catch (e: any) {
-      await db.from('runs').update({ error: ('near: ' + String(e.message ?? e)).slice(0, 300), ms: Date.now() - started, ...spent })
-        .eq('id', run.data!.id);
-      return json({ error: 'model' }, 502);
-    }
+    const read = <T>(x: T | null): T => { if (!x) throw new Error('the reply was not the JSON asked for'); return x; };
+    const byEar = async () => {
+      const pairs = soundPairs(asked.words, asked.held);
+      return pairs.length ? read(parseSounds((await callOnce(soundPrompt(pairs))).text, pairs)) : [];
+    };
+    const [near, sounds] = await Promise.allSettled([
+      callOnce(nearPrompt(asked.words, asked.held)).then((r) => read(parseNear(r.text, asked.words, asked.held))),
+      byEar(),
+    ]);
+    const wrong = [['near', near], ['sounds', sounds]].flatMap(([k, r]: any) => r.status === 'rejected' ? [`${k}: ${r.reason?.message ?? r.reason}`] : []);
+    await db.from('runs').update({ returned: 0, ms: Date.now() - started, ...(wrong.length ? { error: wrong.join('; ').slice(0, 300) } : {}), ...spent })
+      .eq('id', run.data!.id);
+    if (wrong.length === 2) return json({ error: 'model' }, 502);
+    return json({ near: near.status === 'fulfilled' ? near.value : [], sounds: sounds.status === 'fulfilled' ? sounds.value : [] });
   }
 
   // ---- admin ------------------------------------------------------------

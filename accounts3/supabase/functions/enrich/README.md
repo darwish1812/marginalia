@@ -154,8 +154,10 @@ Arabic answers "That did not go through."
 
 `POST /near` says which word already in the booklet a new one means nearly the same as. It takes
 `{"words":["squabble"],"held":[{"name":"Conflict","words":["quarrel"]}]}`, up to 10 new words, and
-answers `{"near":[{"w":"squabble","to":"quarrel"}]}`: at most one for each, only ever a word it was
-sent. The booklet asks it beside `/run`. It counts as no words of the allowance, like `/picture`.
+answers `{"near":[{"w":"squabble","to":"quarrel"}],"sounds":[{"w":"nuisance","to":"nuance","sure":true}]}`:
+at most one of each for a word, only ever a word it was sent. `sounds` is a word it could be
+mistaken for by ear; `sure` is false where the booklet should only offer it. Half an answer comes
+with the other half empty, and the reason in the log. The booklet asks it beside `/run`. It counts as no words of the allowance, like `/picture`.
 Deployed after the booklet that asks for it, nothing breaks: new words are only not linked.
 
 ## 6. Prove the refusals too
