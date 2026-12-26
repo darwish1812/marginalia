@@ -617,7 +617,7 @@ largest first, a solid line for *Close in meaning* and a dashed one for *Sounds 
 were mocked with example links on the reader's words. *One word in the middle*, its links round
 it, is the truest mind map but shows one family at a time and needs a list of every other word
 under it. A *tree map* of the fields shows how many words are linked and not which goes with
-which, which was the question. Links are made by hand, two at a time, so they make many small
+which, which was the question. Links are made two at a time, so they make many small
 families and not one tree; that decided it.
 
 - `mapLay()` arranges a family: linked words pull, near ones push, from up to ninety starts, and
@@ -838,7 +838,8 @@ tests run signed out; it mirrors `tested`, which is.
 **Words that belong together (December 2026).** Two of the reader's words can be linked as
 *close in meaning* or as *sounding alike*. Asked for because near words, often filed in
 different fields, were being learned apart, and because some pairs (*flagrant*, *fragrant*)
-are confused by ear. A link is made by hand: **Link to a word** in a card's ⋯ menu opens a
+are confused by ear. A new word is linked by itself to the one it is closest to in meaning (at
+the end of this section); any other link is made by hand: **Link to a word** in a card's ⋯ menu opens a
 sheet with the two kinds, a search over the reader's enriched words, and Link / Unlink on
 each row. Each press is saved at once and repaints both cards; Done only closes.
 
@@ -944,12 +945,32 @@ it. Signed in, and once `supabase/links.sql` has made the table, it is a row of 
 until then, and signed out, it is on the device under `vocab-links`, carried up the first
 time the table is found. Offline, the last list this device saw is used.
 
-**Cost, and what was left out.** The approved mockup also had the model suggest links when
-words are added, and sound-alikes from outside the booklet with a short gloss (*egregious* —
-*gregarious*, "sociable"). The reader set the suggestions aside as not important for now, so
-neither is built: every link is made by hand, and a sound-alike must be a word in the
-booklet. Building them means a change to the `enrich` function and its template. **Not
-verified in a browser:** the account path, since the tests run signed out.
+**A new word links itself (26 December 2026).** Suggestions were first set aside as not
+important. Then *squabble* came back unfiled and alone, to a reader who had *quarrel*: the
+enrichment is sent the fields and never the words in them, so nothing could see it. Now, beside
+the enrichment, `askNear()` sends the booklet's words to the gateway's `/near`
+(`enrich/near.ts`), which names the one word, if any, that each new one means nearly the same
+as. The new word is linked to it on Keep, and takes its field if it came back with none; a line
+under the meaning says *Linked to quarrel*. One link only, and the other word's links are not
+carried on. A field the model did choose stands: the reader's own links stay inside one field
+only 2 times in 7. A word being written again is left alone, so that a link taken off stays off.
+
+Mocked with buttons under each word, as pairs side by side, and as a question on the card; the
+reader found all three too much, and asked for it to happen by itself. **Cost:** a wrong link is
+found and undone afterwards, from the card. On fifteen of the reader's words it found 7 of the 9
+partners they had chosen, nothing for the five that have none, and one that was doubtful. It is
+a request of its own because asked inside the enrichment it found 6 of 9, and because, going at
+the same time, it adds nothing to the wait: 4 to 7 seconds for three words, which take 25. The
+words are held for it 4 seconds at most, and a failure is not said. It is not charged as a word,
+since the reader did not press for it. Two words new in the same list are not compared with each
+other, and a reply pasted by hand gets no link.
+
+**Sound-alikes are still made by hand.** Tried on the reader's five pairs, in both directions
+and twice: 3 and 5 found of 10, with *omnivore* linked to *omen*; and asked together, the
+meanings got slower and worse. Spelling alone put four of the five pairs near the top, among
+others like *transpire* and *transpired*. One from outside the booklet (*egregious* —
+*gregarious*) is still not built. **Not verified in a browser:** the account path, since the
+tests run signed out.
 
 Every way of answering goes through `fcAnswer()`, which sends the card off the screen and
 then calls `fcNext()`. The buttons used to call `fcNext()` directly, so a card answered by

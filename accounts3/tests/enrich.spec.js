@@ -245,6 +245,123 @@ test('the gateway is asked for in Frankfurt, and left only when Frankfurt is dow
   })).toEqual(['S/aloud/line?forceFunctionRegion=eu-central-1', 'S/e?a=1&forceFunctionRegion=eu-central-1']);
 });
 
+/* ---------- linked by itself to the word it is closest to ----------
+   "squabble" came back unfiled and alone, to a reader who had "quarrel". The gateway's answer is
+   lent through testNear. The words held go in the booklet first. */
+async function near(page, held, says, opts) {
+  await add(page, { words: ['squabble', 'heron'], ...opts });
+  return page.evaluate(async ([held, says]) => {
+    const f = FIELDS.slice(0, 2).map(x => x.id);
+    await mergeArray(held.map(x => ({ ...x, f: x.f == null ? null : f[x.f] })));
+    window.__near = [];
+    testNear = async body => { window.__near.push(body); if (says === 'fail') throw new Error('down'); if (says === 'never') return new Promise(() => {}); return { near: says }; };
+    return f;
+  }, [held, says]);
+}
+const linkedTo = page => page.locator('.pv-near').allTextContents();
+const links = page => page.evaluate(() => linkAll().map(l => [l.a, l.b, l.kind]));
+const fieldOf = (page, w) => page.evaluate(w => W.find(x => x.w === w).f, w);
+
+/* Faults: the link never made; made before Keep, or on a word left out; the field left empty when
+   the close word has one; a word linked to more than one; and the booklet's words not sent, so
+   that there is nothing to find. */
+for (const auto of [false, true])
+  test(`a new word is linked to its closest and filed with it${auto ? ', when words go in by themselves' : ''}`, async ({ page }) => {
+    const f = await near(page, [card('quarrel', 1), card('dispute', 0)], [{ w: 'squabble', to: 'quarrel' }, { w: 'squabble', to: 'dispute' }], { auto });
+    await press(page);
+    await answer(page, [card('squabble', null), card('heron', null)]);
+    if (!auto) {
+      await expect(page.locator('.pv-near')).toHaveCount(1);
+      expect(await linkedTo(page)).toEqual(['Linked to quarrel']);
+      expect(await page.locator('.pv-near button').count(), 'nothing to press').toBe(0);
+      expect(await links(page), 'before Keep').toEqual([]);
+      await page.locator('#keep').click();
+    }
+    await expect.poll(() => links(page)).toEqual([['quarrel', 'squabble', 'means']]);
+    expect([await fieldOf(page, 'squabble'), await fieldOf(page, 'heron')]).toEqual([f[1], null]);
+    await expect(page.locator('.card[data-w="squabble"] .lk-n')).toHaveText('1');
+    await expect(page.locator('.card[data-w="quarrel"] .lk-n')).toHaveText('1');
+    const [body] = await page.evaluate(() => window.__near);
+    expect(body.words).toEqual(['squabble', 'heron']);
+    expect(body.held.flatMap(h => h.words)).toEqual(expect.arrayContaining(['quarrel', 'dispute']));
+    expect(await page.evaluate(() => GATEWAY.quota_used), 'charged for what was not asked for').toBe(2);
+  });
+
+/* Fault: a field that was chosen, by the model or by hand, written over with the close word's. */
+test('a field already chosen stands', async ({ page }) => {
+  const f = await near(page, [card('quarrel', 1)], [{ w: 'squabble', to: 'quarrel' }, { w: 'heron', to: 'quarrel' }], { size: { width: 1280, height: 900 } });
+  await press(page);
+  await answer(page, [card('squabble', f[0]), card('heron', null)]);
+  await page.getByRole('button', { name: /^heron: .*Change the field/ }).click();
+  await page.locator('[data-file=""]').click();
+  await page.locator('#keep').click();
+  await expect.poll(async () => (await links(page)).length).toBe(2);
+  expect([await fieldOf(page, 'squabble'), await fieldOf(page, 'heron')]).toEqual([f[0], null]);
+});
+
+/* Faults: a word left out linked all the same; a word typed wrong losing its link when it comes
+   back put right; and one put right into a word already here, linked to another by itself. */
+test('a link goes with its word, however it was typed', async ({ page }) => {
+  await near(page, [card('quarrel', 1), card('dispute', 1)],
+    [{ w: 'squable', to: 'quarrel' }, { w: 'heron', to: 'quarrel' }, { w: 'disputte', to: 'quarrel' }], { words: ['squable', 'heron', 'disputte'] });
+  await press(page);
+  await page.evaluate(cs => { window.__all.forEach((g, k) => g.ok({ text: JSON.stringify([cs[k]]) })); },
+    [{ ...card('squabble', null), x: 'squable' }, card('heron', null), { ...card('dispute', null), x: 'disputte' }]);
+  await expect(page.locator('.pv-near')).toHaveCount(2);
+  await out(page, 'heron').click();
+  await page.locator('#keep').click();
+  await expect.poll(() => links(page)).toEqual([['quarrel', 'squabble', 'means']]);
+});
+
+/* Faults: a link the reader took off put back when the word is written again; and a word that is
+   not in the booklet, or is the word itself, linked to. */
+test('a word written again keeps the links it has, and only words that are here are linked to', async ({ page }) => {
+  await near(page, [card('quarrel', 1), card('heron', 0)],
+    [{ w: 'heron', to: 'quarrel' }, { w: 'squabble', to: 'altercation' }]);
+  /* as if asked for again from the card; the box would call it already here */
+  await page.evaluate(() => { fresh = ['squabble', 'heron']; });
+  await press(page);
+  await answer(page, [card('squabble', null), card('heron', null)]);
+  await expect(page.locator('#keep')).toBeVisible();
+  expect(await linkedTo(page)).toEqual([]);
+  expect((await page.evaluate(() => window.__near))[0].words).toEqual(['squabble']);
+});
+
+/* Fault: the words, paid for, lost or held up because the link could not be found. */
+for (const how of ['fail', 'never'])
+  test(`words come without a link when it ${how === 'fail' ? 'fails' : 'does not answer'}`, async ({ page }) => {
+    await near(page, [card('quarrel', 1)], how);
+    await press(page);
+    await answer(page, [card('squabble'), card('heron')]);
+    await expect(page.locator('#keep')).toHaveText('Keep these 2 words', { timeout: 8000 });
+    expect(await linkedTo(page)).toEqual([]);
+  });
+
+/* Fault: a long list refused whole by the gateway, which takes ten; or asked for all at once. */
+test('a long list is asked about ten at a time, one after another', async ({ page }) => {
+  const words = Array.from({ length: 23 }, (_, k) => 'word' + 'abcdefghijklmnopqrstuvwxyz'[k]);
+  await near(page, [card('quarrel', 1)], [], { words });
+  await page.evaluate(() => { let on = 0; window.__most = 0; testNear = async b => { window.__near.push(b); window.__most = Math.max(window.__most, ++on); await new Promise(r => setTimeout(r, 30)); on--; return { near: [] }; }; });
+  await press(page);
+  await expect.poll(() => page.evaluate(() => window.__near.map(b => b.words.length))).toEqual([10, 10, 3]);
+  expect(await page.evaluate(() => window.__most)).toBe(1);
+});
+
+/* Fault, which the picture's column makes easy: the line squeezed beside the picture on a phone,
+   or wider than the screen. */
+for (const width of [320, 375, 834, 1280])
+  test(`the linked word is read under the meaning, at ${width}`, async ({ page }) => {
+    await near(page, [card('quarrel', 1)], [{ w: 'squabble', to: 'quarrel' }], { size: { width, height: 812 } });
+    await page.evaluate(() => { testPicture = () => new Promise(() => {}); });
+    await press(page);
+    await answer(page, [card('squabble', null), card('heron', null)]);
+    const n = await page.locator('.pv-near').boundingBox(), d = await page.locator('.pv-row:has(.pv-near) .pv-d').boundingBox();
+    expect(n.x).toBeCloseTo(d.x, 0);
+    expect(n.y).toBeGreaterThanOrEqual(d.y + d.height);
+    expect(n.height).toBeLessThan(30);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
 /* Faults: half a list spent before the gateway refuses the rest; and a blank booklet given a
    different set of fields by each group. */
 test('a list that must go whole goes whole', async ({ page }) => {

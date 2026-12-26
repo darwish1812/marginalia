@@ -152,6 +152,12 @@ sent. It counts as one word of the allowance, and a failure as none. **Deploy th
 before the booklet that asks for it:** against the one before it, the mark beside each word's
 Arabic answers "That did not go through."
 
+`POST /near` says which word already in the booklet a new one means nearly the same as. It takes
+`{"words":["squabble"],"held":[{"name":"Conflict","words":["quarrel"]}]}`, up to 10 new words, and
+answers `{"near":[{"w":"squabble","to":"quarrel"}]}`: at most one for each, only ever a word it was
+sent. The booklet asks it beside `/run`. It counts as no words of the allowance, like `/picture`.
+Deployed after the booklet that asks for it, nothing breaks: new words are only not linked.
+
 ## 6. Prove the refusals too
 
 These matter as much as the success, because each is a decision the design turns on.
@@ -165,6 +171,7 @@ These matter as much as the success, because each is a decision the design turns
 | Eleven fields | `400`, at most 10 |
 | `/suggest` with no words, or with ten fields | `400` |
 | `/arabic` with a word that has no `d` | `400` |
+| `/near` with no words, or with nothing held | `400` |
 | Set `monthly_per_user` to 1, then run two words | `429` naming the reset date |
 | Set `enabled: false`, then `/run` as a reader | `503` with the administrator message |
 | A deliberately wrong key | `502` *The key was refused* — with `detail` present for an admin and **absent** for a reader |

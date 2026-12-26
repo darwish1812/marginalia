@@ -1425,6 +1425,10 @@
   .pv-arn button{background:none; border:0; padding:0 0 0 5px; font:inherit; color:var(--paper);
                  text-decoration:underline; text-underline-offset:3px; cursor:pointer; min-height:28px}
   .pv-d{font-size:14px; color:var(--dim); margin-top:4px; line-height:1.5; max-width:78ch}
+  .pv-near{margin-top:8px; font:13px/1.45 "Archivo",sans-serif; color:var(--dim)}
+  .pv-near svg{width:14px; height:14px; margin:0 7px -2px 0; fill:none; stroke:var(--ink-1); stroke-width:2.2;
+               stroke-linecap:round; stroke-linejoin:round}
+  .pv-near b{font:600 15.5px/1.2 "Fraunces",Georgia,serif; color:var(--paper)}
   /* folded away until the row is opened */
   .pv-more{display:none; margin-top:7px; padding-top:7px; border-top:1px dashed var(--rule)}
   .pv-row.open .pv-more{display:block}
@@ -1481,7 +1485,7 @@
   @media(max-width:719px){
     .pv-row.has-slot > .pv-b{display:contents}
     .pv-row.has-slot .pv-top{align-content:center; row-gap:4px}
-    .pv-row.has-slot :is(.pv-d,.pv-more,.pv-miss,.pv-arn){grid-column:1/-1}
+    .pv-row.has-slot :is(.pv-d,.pv-near,.pv-more,.pv-miss,.pv-arn){grid-column:1/-1}
     /* Beside a picture the Arabic has about 167px, and the mark beside it took 33px more:
        docile's went to two lines. On a phone the mark stands in the row's right margin, under
        the ×, level with the Arabic's first line, and the Arabic keeps all its width. */
@@ -4437,15 +4441,17 @@ function slipRight(w){
    example, while the "Linked words" switch is on, and a tag by the word says how many. The Sounds
    alike row in the picker deals the second kind as a choice between the two words.
 
-   The links are made by hand, from a card's ⋯ menu. The mockup also had the model suggest
-   them when words are added, and sound-alikes from outside the booklet with a gloss; the
-   reader set that aside as not important for now, so neither is built.
+   Links are made by hand, from a card's ⋯ menu, and since 26 December 2026 a new word is also
+   linked by itself to the one word it is closest to in meaning (NEAR, by the Enrich button).
+   Sound-alikes are still only made by hand: tried, the model missed half of them and linked
+   words that sound nothing alike.
 
    One record a link: {a, b, kind}, a and b being norm()s, so a link survives a word being
    re-enriched (a new row, the same norm). Written with a before b; read either way round.
    A link whose other end has left the booklet is simply not shown. Signed in, and once
    links.sql has made the table, in the account; otherwise on the device, carried up the
    first time the table is there. */
+const LINK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></svg>';
 const LINK_KINDS = {means:'Close in meaning', sounds:'Sounds like'};
 function linkKey(){
   let uid = null; try{ uid = ACCOUNTS && cloudStore.uid; }catch(e){}
@@ -4491,7 +4497,7 @@ function linkTag(x){
   const n = new Set(Object.keys(LINK_KINDS).flatMap(k => linksOf(x.w, k).map(y => y.w))).size;
   if(!n) return '';
   const says = n + (n === 1 ? ' linked word' : ' linked words');
-  return `<button class="tag lk-n" title="${says}" aria-label="${says}. Show ${n === 1 ? 'it' : 'them'}."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></svg>${n}</button>`;
+  return `<button class="tag lk-n" title="${says}" aria-label="${says}. Show ${n === 1 ? 'it' : 'them'}.">${LINK_ICON}${n}</button>`;
 }
 /* A link is made from one card and shows on two, so both are repainted. */
 function paintLinks(...ws){
@@ -8536,6 +8542,13 @@ function previewRow(x, forceOpen, withSlot){
   }
 
   if(x.d){ const d=document.createElement('div'); d.className='pv-d'; d.textContent=x.d; body.appendChild(d); }
+  /* Said and not asked: with buttons to link and to file, the reader found it too much. */
+  if(!forceOpen && PENDING.near.has(x)){
+    const n=document.createElement('div'); n.className='pv-near';
+    n.innerHTML = LINK_ICON + 'Linked to ';
+    const b=document.createElement('b'); b.textContent=PENDING.near.get(x); n.appendChild(b);
+    body.appendChild(n);
+  }
 
   /* Folded: the sentence and any caution. Present, because the example is the only way to
      see whether it demonstrates the sense the definition claims — but not in the way of
@@ -9112,10 +9125,10 @@ function paintKeep(){
   }
 }
 
-function showPreview(arr, madeFields){
+function showPreview(arr, madeFields, near = new Map()){
   /* Beside the words rather than on them, so nothing here can reach the book: where each
      row is, whose picture is enlarged, left out or chosen, and how the search for each stands. */
-  PENDING = {arr, all:arr.slice(), madeFields, takeBad:false, rows:new Map(), art:new Map(), big:new Set(), out:new Set(),
+  PENDING = {arr, all:arr.slice(), madeFields, near, takeBad:false, rows:new Map(), art:new Map(), big:new Set(), out:new Set(),
              looking:new Set(), asked:new Set(), missed:new Set(), bare:new Set(), saving:null, kept:false,
              chosen:new Map(), pools:new Map(), phrase:new Map(), says:new Map(), busy:new Set(),
              arOld:new Map(), arBusy:new Set(), arSays:new Map(),
@@ -9163,8 +9176,10 @@ document.getElementById('keep').addEventListener('click', async ()=>{
   const P = PENDING;
   /* Copies: merging strips a word of the spelling it was typed in, and leaving a picture out
      strips the picture. Done to the words on screen, a save that failed lost both for good. */
+  const ties = [];
   const take = keeping().map(x=>{
     const c = {...x};
+    if(P.near.has(x)) ties.push([x.w, P.near.get(x)]);
     if(P.chosen.has(x)){ delete c.s; c.i = P.chosen.get(x); }      // a drawing would have come before it
     if(P.out.has(x)){ delete c.s; delete c.i; }
     return c;
@@ -9189,6 +9204,7 @@ document.getElementById('keep').addEventListener('click', async ()=>{
     msg.textContent='Nothing kept — '+res.errors.slice(0,3).join('; ');
     btn.disabled=false; return;
   }
+  tieNear(ties);
   /* The words already in the booklet, after the ones on the list are safe: if this is what
      fails, the list has been kept and must not be offered again. */
   const n = home ? take.filter(x=>x.f===home.id).length : 0;
@@ -9287,8 +9303,9 @@ async function askWords(items){
     if(direct) return {direct, missed:[], body: await askLocal(direct, promptText())};
     ask = words=> askGateway(session, words);
   }
+  const near = askNear(items);                    // beside the words, not after them
   const groups = wordGroups(items);
-  if(groups.length===1) return {body: await ask(items), missed:[]};
+  if(groups.length===1) return {body: await ask(items), missed:[], near};
   const came = [], odd = []; let next = 0, first = null;
   const one = async ()=>{
     while(next < groups.length){
@@ -9306,10 +9323,73 @@ async function askWords(items){
   const missed = groups.filter((g, k)=>!came[k]).flat();
   if(missed.length===items.length){
     /* Nothing readable at all: the replies themselves, to be read and mended by hand. */
-    if(odd.length) return {body:{text: odd.join('\n')}, missed:[]};
+    if(odd.length) return {body:{text: odd.join('\n')}, missed:[], near};
     throw first;
   }
-  return {body:{text: JSON.stringify(came.filter(Boolean).flat())}, missed};
+  return {body:{text: JSON.stringify(came.filter(Boolean).flat())}, missed, near};
+}
+/* ---------- the word a new one is closest to (NEAR, December 2026) ----------
+   "squabble" came back unfiled and alone, and the reader had "quarrel". The gateway's /near
+   (enrich/near.ts) is given the words of the booklet and says which one, if any, each new word
+   means nearly the same as. The new word is linked to that one, and goes in its field if it
+   came back with none; a field the model did choose stands, because the reader's own links
+   cross fields more often than not. One link and no more: the other word may have several, and
+   they are not carried on.
+
+   By itself, with nothing to press: a link or a file button on each word, a list of pairs and a
+   question on the card were all mocked, and all were more than the reader wanted. A wrong one
+   is undone from the card. It is extra, so whatever goes wrong with it goes unsaid here (the
+   gateway's log has it) and the words are never held for it longer than a moment. */
+let testNear = null;          // a test lends the gateway's answer here
+const NEAR_SOME = 10, NEAR_WAIT = 4000;      // the first is MAX_NEW in enrich/near.ts
+async function askNear(items){
+  if(testEnrich && !testNear) return [];
+  /* New words only. One being written again has the links it has, or had one taken off. */
+  const known = new Set(W.filter(x=>x.d).map(x=>norm(x.w))), mine = new Set(items.map(norm));
+  const words = items.filter(w=>!known.has(norm(w)));
+  const put = f=>W.filter(x=>x.d && !mine.has(norm(x.w)) && (f ? x.f===f.id : !FIELDS.some(o=>o.id===x.f))).map(x=>x.w);
+  const held = [...FIELDS.map(f=>({name:f.name, words:put(f)})), {name:'Unfiled', words:put(null)}].filter(f=>f.words.length);
+  if(!words.length || !held.length) return [];
+  const got = [];
+  try{
+    /* One after another: the four writing the words are already as many as should go at once. */
+    for(let k=0; k<words.length; k+=NEAR_SOME){
+      const body = {words: words.slice(k, k+NEAR_SOME), held};
+      let b;
+      if(testNear) b = await testNear(body);
+      else{
+        const {data:{session}} = await sb.auth.getSession();
+        if(!session) break;
+        const r = await toGateway('/near', {method:'POST',
+          headers:{Authorization:'Bearer ' + session.access_token, 'Content-Type':'application/json'}, body: JSON.stringify(body)});
+        b = r.ok ? await r.json() : null;
+      }
+      if(b && Array.isArray(b.near)) got.push(...b.near);
+    }
+  }catch(e){ /* what did come is used */ }
+  return got;
+}
+/* What it said, put to the words that came back: which word each is to be linked to, and the
+   field of that word where there was none. A word sent misspelt comes back corrected, with "x"
+   for how it was typed, and may turn out to be one already here. */
+async function nearFor(arr, near){
+  const got = await Promise.race([near, new Promise(ok=>setTimeout(()=>ok([]), NEAR_WAIT))]), out = new Map();
+  if(!Array.isArray(got)) return out;
+  const here = w=>typeof w==='string' ? W.find(x=>x.d && norm(x.w)===norm(w)) : null;
+  for(const x of arr){
+    if(!x || typeof x.w!=='string' || here(x.w)) continue;
+    const n = got.find(o=>o && typeof o.w==='string' && [x.w, x.x].some(w=>typeof w==='string' && norm(w)===norm(o.w)));
+    const y = n && here(n.to);
+    if(!y) continue;
+    out.set(x, y.w);
+    if(x.f==null && FIELDS.some(f=>f.id===y.f)) x.f = y.f;
+  }
+  return out;
+}
+/* Once the words are in the booklet, since a link is shown only between two words that are. */
+function tieNear(ties){
+  ties.forEach(([a, b])=>{ linkSet(a, b, 'means', true); paintLinks(a, b); });
+  if(ties.length && byLink) applyFilters();       // the map is made of links
 }
 function missedMsg(missed){
   return missed.length ? `${missed.length===1 ? 'One word' : missed.length + ' words'} did not come back: ${missed.join(', ')}. Still in your list, to ask for again.` : '';
@@ -9369,7 +9449,7 @@ document.getElementById('enrich').addEventListener('click', async ()=>{
   /* Said once the waiting is off the screen, so that it is said where it will stay. */
   let after = null;
   try{
-    const {body, direct, missed} = await askWords(items);
+    const {body, direct, missed, near} = await askWords(items);
     if(!body || typeof body.text !== 'string')
       throw Object.assign(new Error('no text'), {soft:'The reply came back empty.'});
     const p = await parseReply(body.text);
@@ -9389,11 +9469,14 @@ document.getElementById('enrich').addEventListener('click', async ()=>{
        count. */
     if(!direct){ GATEWAY.quota_used += items.length - missed.length; showQuota(); }
 
+    const close = await nearFor(p.arr, near);
     if(GATEWAY.auto_merge){
       let res;
+      const ties = [...close].map(([x, w])=>[x.w, w]);
       try{ res = await mergeArray(p.arr); }
       catch(e){ after = ()=> tell('bad', 'Nothing merged — '+errText(e)); return; }
       if(!res.ok){ after = ()=> tell('bad', 'No words merged — '+res.errors.slice(0,3).join('; ')); return; }
+      tieNear(ties);
       after = ()=>{
         const same = raw.value===box;              // if not, it is the next list, typed meanwhile
         listSpent(box, missed);
@@ -9403,7 +9486,7 @@ document.getElementById('enrich').addEventListener('click', async ()=>{
     }else{
       /* The default, and the reason the preview exists: it is your booklet and these are
          your words, so look at them as words before they go in. */
-      showPreview(p.arr, p.madeFields);
+      showPreview(p.arr, p.madeFields, close);
       PENDING.box = box; PENDING.left = missed;
       if(missed.length){ const pm = document.getElementById('previewmsg'); pm.className = 'note warn'; pm.textContent = missedMsg(missed); }
       if(direct){ msg.className='note'; msg.textContent='Answered by the model on this machine — no quota used.'; }
