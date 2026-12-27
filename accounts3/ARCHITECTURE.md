@@ -1077,7 +1077,9 @@ it the page starts below the clock, and Safari colours the bar from whatever is 
 centre: `.topstrip`, 12px of navy in the 12px every screen already leaves clear. Moving the head
 down out of the blur was the other way, and would have spent 40pt of every phone screen on it.
 The rules are from WebKit's source and github.com/rexdotsh/ios-pwa-top-blur; no test here can
-see the blur. On an iPad the bar behind the clock follows other rules, and was not checked.
+see the blur, but an iPhone with the icon added again showed it gone. The strip then cut the top off
+the number on the filter, which stood 6px above its button; it is level with the button now.
+Anything in the head has to stay out of the first 12px. On an iPad the bar behind the clock follows other rules, and was not checked.
 
 iOS always draws the clock and the battery; no web app can remove them, and only Safari's
 Fullscreen API can hide them outright, which does not apply to a Home Screen launch. What

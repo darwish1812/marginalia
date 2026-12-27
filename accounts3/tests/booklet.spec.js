@@ -1436,26 +1436,30 @@ test.describe('the shell at each size', () => {
      this holds the four things it looks for, on every screen, and that the strip hides nothing. */
   for (const size of [PHONE, TABLET]) test(`an iPhone finds a solid top on every screen, at ${size.width}`, async ({ page }) => {
     await page.setViewportSize(size);
-    const solid = async where => {
-      const got = await page.evaluate(() => {
+    /* told where the page is, rather than asking: a nudge of the scroll once let a cut number by */
+    const solid = async (where, y = 0) => {
+      const got = await page.evaluate(y => {
+        window.scrollTo({ top: y, behavior: 'instant' });
         let e = document.elementFromPoint(innerWidth / 2, 4);
         while (e && !/fixed|sticky/.test(getComputedStyle(e).position)) e = e.parentElement;
         if (!e) return 'nothing fixed';
         const r = e.getBoundingClientRect(), c = getComputedStyle(e);
         const foot = e.matches('.topstrip') ? r.bottom : 0;      // the deck is its own top
-        const hid = [...document.querySelectorAll('button,input,select,textarea,h1,h2,p')].filter(x => x.offsetParent && !e.contains(x))
+        const hid = [...document.querySelectorAll('button,input,select,textarea,h1,h2,p,#lensn')].filter(x => x.offsetParent && !e.contains(x))
           .map(x => [x, x.getBoundingClientRect()]).filter(([, b]) => b.height && b.bottom > 0 && b.top < foot).map(([x]) => x.id || x.className || x.tagName);
-        return { wide: r.width >= innerWidth * .9, tall: r.height > 10, colour: c.backgroundColor, glass: c.backdropFilter, hid: scrollY ? [] : hid };
-      });
+        return { wide: r.width >= innerWidth * .9, tall: r.height > 10, colour: c.backgroundColor, glass: c.backdropFilter, hid: y ? [] : hid };
+      }, y);
       expect(got, where).toEqual({ wide: true, tall: true, colour: 'rgb(20, 22, 52)', glass: 'none', hid: [] });
     };
     await page.goto('/index.local.html');
     await expect(page.locator('#packs button').first()).toBeVisible();
     await solid('the first question');
     await stock(page);
+    /* with something set, so the number is there: the strip cut the top off it on a real phone */
+    await page.locator('#lensbtn').click(); await page.locator('#study').click(); await page.keyboard.press('Escape');
+    if (size === PHONE) await expect(page.locator('#lensn')).toBeVisible();
     await solid('the book');
-    await page.evaluate(() => window.scrollTo(0, 400));
-    await solid('the book, scrolled');
+    await solid('the book, scrolled', 400);
     for (const d of ['add', 'you', 'study']) { await page.locator(`.dest[data-dest="${d}"]`).click(); await solid(d); }
   });
 

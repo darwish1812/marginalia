@@ -444,7 +444,8 @@
     /* An icon cannot say what is set, and a filter you cannot see is a booklet that looks
        like it has lost words. So it says how many are. */
     .lens .n:not([hidden]){
-      display:grid; place-items:center; position:absolute; top:-6px; right:-6px; min-width:18px;
+      /* level with the button, not above it: .topstrip covers what stands higher, and cut it */
+      display:grid; place-items:center; position:absolute; top:0; right:-6px; min-width:18px;
       height:18px; border-radius:99px; background:var(--ink-1); color:var(--night);
       font-size:10.5px; letter-spacing:0;
     }
