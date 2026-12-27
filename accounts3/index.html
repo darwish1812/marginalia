@@ -192,7 +192,7 @@
                margin-top:6px; opacity:.75}
   .idxrow:hover .bar,.idxrow[aria-pressed="true"] .bar{opacity:1}
 
-  /* the same list as a strip, for a screen with no room for a column */
+  /* the same list as a strip, for a tablet with its column folded away */
   .chips{
     display:none; gap:7px; overflow-x:auto; padding:10px 16px 12px; scrollbar-width:none;
     background:rgba(20,22,52,.93); backdrop-filter:blur(10px);
@@ -219,8 +219,8 @@
      ceiling: the popover's z-index:40 counts only against its brothers inside this head,
      never against the chip strip below, which is a later sibling and therefore painted
      over it. The top 40px of the lens — the whole "Which words" heading — sat behind the
-     chips on a phone, which is the only width where the strip is shown at all. The number
-     that has to be raised is this one, not the popover's. */
+     chips wherever the strip is shown: a folded tablet now, and a phone until its fields
+     moved into the lens. The number that has to be raised is this one, not the popover's. */
   .head{
     position:relative; z-index:2; display:flex; align-items:center; gap:10px;
     padding:13px 22px; background:rgba(20,22,52,.93); backdrop-filter:blur(10px);
@@ -258,6 +258,9 @@
   .lens .car{width:9px; height:6px; flex:none; fill:none; stroke:currentColor; stroke-width:1.7;
              stroke-linecap:round; stroke-linejoin:round; transition:transform .2s ease}
   .lens[aria-expanded="true"] .car{transform:rotate(180deg)}
+  /* A phone's three: the icon, how many settings are changed, and the fields. See the phone
+     block below. */
+  .lens .sift,.lens .n,.lens-fields{display:none}
   .pop{
     position:absolute; z-index:40; top:calc(100% + 8px); right:22px; min-width:236px;
     background:var(--night-2); border:1px solid rgba(241,239,233,.3); border-radius:10px;
@@ -355,7 +358,7 @@
        destinations begin below where it stands. */
     .navtop{position:absolute; top:12px; left:0; width:78px; justify-content:center; padding:0}
     /* Folded, the field index would have nowhere to go — so it changes shape rather than
-       disappearing, into the same strip of chips a phone shows. The index is still there;
+       disappearing, into a strip of chips under the head. The index is still there;
        it is the column of names that folds. */
     body.nav-tight .shell{grid-template-columns:78px minmax(0,1fr)}
     body.nav-tight .idxwrap{display:none}
@@ -375,8 +378,8 @@
   }
 
   /* ---------- the shell on a phone ----------
-     The four destinations go under the thumb and the index becomes a strip that scrolls
-     sideways. Nothing folds away behind a *: with Study and the Arabic inside the View lens
+     The four destinations go under the thumb and the index goes inside the View lens, which
+     is an icon beside the search box here. Nothing folds away behind a *: with Study and the Arabic inside the View lens
      and Settings on a tab of its own, there is nothing left to overflow. */
   @media(max-width:719px){
     .shell{grid-template-columns:minmax(0,1fr)}
@@ -407,29 +410,46 @@
                  min-width:17px; height:17px}
     /* the last card, and the bottom of a panel, clear the bar rather than sitting under it */
     body:not(.signed-out):not(.first-run){padding-bottom:74px}
-    .chips{display:flex}
-    .head{border-bottom:0}
     /* The inset has to be repeated here. The rule above sets padding-top on its own to
        hold the head off the clock; a padding shorthand at this width resets it, and the
        search box goes under the notch. Written long-hand so that cannot happen again. */
-    .head{padding:calc(12px + env(safe-area-inset-top,0px)) 16px 12px; flex-wrap:wrap}
+    .head{padding:calc(12px + env(safe-area-inset-top,0px)) 16px 12px}
     /* The search box used to claim a whole line here — flex-basis 100% — which pushed
        View and the tally onto a second row and made the head three bands deep before a
        single word of the book. They share one row now: the box takes what is left after a
-       button that is only as wide as its own label. 16px because under that, iOS Safari
-       zooms the page in when the field takes focus and does not zoom back out. */
+       button. 16px because under that, iOS Safari zooms the page in when the field takes
+       focus and does not zoom back out. */
     .search{flex:1 1 auto; min-width:0; font-size:16px}
-    .lens{flex:none; padding-left:11px; padding-right:10px}
+    /* An icon, because the label was the reason the row broke: "View · All" fitted beside the
+       box, and "View · All · by date" did not, so the button dropped to a line of its own as
+       soon as anything was set. With the strip of fields under it, 158px went by before the
+       first word. The label is still the button's name for a screen reader. */
+    .lens{position:relative; width:44px; height:44px; padding:0; justify-content:center}
+    #lenslabel,.lens .car{display:none}
+    .lens .sift{display:block; width:20px; height:20px; fill:none; stroke:currentColor;
+                stroke-width:1.8; stroke-linecap:round}
+    /* An icon cannot say what is set, and a filter you cannot see is a booklet that looks
+       like it has lost words. So it says how many are. */
+    .lens .n:not([hidden]){
+      display:grid; place-items:center; position:absolute; top:-6px; right:-6px; min-width:18px;
+      height:18px; border-radius:99px; background:var(--ink-1); color:var(--night);
+      font-size:10.5px; letter-spacing:0;
+    }
+    .lens-fields{display:block}
+    .lens-fields .fl{display:flex; flex-wrap:wrap; gap:7px; padding:4px 6px 8px}
+    .lens-fields .chip{padding:10px 12px}
     /* The tally is a reading, not a control, and it was the other half of that second row.
        It goes to You, where the rest of the booklet's numbers are. */
     .head .tally{display:none}
     .slash{display:none}
-    .pop{right:16px; left:16px; min-width:0}
+    /* A reader can have more fields than a small phone has room for: the lens scrolls inside
+       itself, and ends above the tabs rather than under them. */
+    .pop{right:16px; left:16px; min-width:0; overflow-y:auto; overscroll-behavior:contain;
+         max-height:calc(100dvh - 156px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
   }
 
   /* ---------- sections ---------- */
   .sec{padding:38px 0 6px; scroll-margin-top:86px}
-  @media(max-width:719px){ .sec{scroll-margin-top:126px} }   /* head and strip together */
   .views{padding:0 22px 40px; max-width:1500px}
   /* Two things a phone needs from this that a laptop does not.
 
@@ -2398,12 +2418,20 @@
         <button class="btn lens" id="lensbtn" aria-haspopup="true" aria-expanded="false" aria-controls="lens">
           <span id="lenslabel">View · All</span>
           <svg class="car" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4"/></svg>
+          <svg class="sift" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>
+          <b class="n" id="lensn" hidden></b>
         </button>
         <span class="tally" id="tally"><b>0</b> learned</span>
         <!-- How the book is being read, in one place: the mark filter, study mode and the
              Arabic. The three answers to one question keep a control of their own, and the
              trigger above wears the live one on its face. -->
         <div class="pop" id="lens" hidden>
+          <!-- A phone's index. Wider screens keep theirs beside the book or under the head. -->
+          <div class="lens-fields">
+            <div class="ph">Which field</div>
+            <div class="fl" id="lensfields" role="group" aria-label="Which field"></div>
+            <div class="prule"></div>
+          </div>
           <div class="ph">Which words</div>
           <div class="seg" role="group" aria-label="Show which words">
             <button class="btn" data-filter="all" aria-pressed="true">All</button>
@@ -3426,8 +3454,9 @@ const UNFILED={id:-1,name:"Unfiled",ink:"var(--ink-0)",note:"Words with no field
 /* The ink index — the strip that used to sit on the cover, now standing beside the book
    and staying there. Unfiled earns a row when it has anything in it, and so does the
    inbox, so the index is a true map of the book rather than of the fields alone. It is
-   drawn twice: a column for a screen with room for one, a strip for a screen without.
-   Both carry the same data-field, and one delegated handler below serves them. */
+   drawn three times: a column for a screen with room for one, a strip for a tablet that has
+   folded the column, and the same chips inside the View lens for a phone. All carry the same
+   data-field, and one delegated handler below serves them. */
 const idxRows = () => {
   const rows = [];
   if(W.some(x=>!x.d)) rows.push({id:0, name:INBOX.name, ink:'#C9922F', n:W.filter(x=>!x.d).length});
@@ -3444,12 +3473,13 @@ function renderIndex(){
       <span class="r"><span class="nm">${esc(r.name)}</span><span class="ct">${r.n}</span></span>
       <span class="bar" style="width:${Math.max(8, Math.round(r.n/max*100))}%"></span>
     </button>`).join('');
-  document.getElementById('inkchips').innerHTML =
+  document.getElementById('inkchips').innerHTML = document.getElementById('lensfields').innerHTML =
     `<button class="chip" data-field="" aria-pressed="${fieldFilter===null}"
              style="--c:var(--paper); --tint:rgba(241,239,233,.12)"><i></i>All ${W.length}</button>` +
     rows.map(r=>`
     <button class="chip" data-field="${r.id}" aria-pressed="${fieldFilter===r.id}"
             style="--c:${esc(r.ink)}; --tint:${tint(r.ink)}"><i></i>${esc(chipName(r.name))} ${r.n}</button>`).join('');
+  lensLabel();                   // the field is one of the things a phone's icon counts
   const b = document.getElementById('backlog');
   const bare = W.filter(x=>!x.d).length;
   b.hidden = !bare; b.textContent = bare;
@@ -3795,12 +3825,15 @@ new ResizeObserver(() => {
 /* Measured in the wrong letters if the font is still on its way. */
 document.fonts.ready.then(() => { mapLaid.clear(); if(byLink) applyFilters(); });
 
-/* One handler for both drawings of the index. Pressing the live field again clears it,
+/* One handler for every drawing of the index. Pressing the live field again clears it,
    because a filter you cannot turn off is a trap rather than a tool. */
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-field]'); if(!b) return;
   const v = b.dataset.field==='' ? null : +b.dataset.field;
+  const inLens = !!b.closest('#lens');
   setField(fieldFilter===v ? null : v);
+  /* the lens has closed and the chip with it: a keyboard goes back to the button */
+  if(inLens) lensBtn.focus({preventScroll:true});
 });
 function setField(v){
   fieldFilter = v;
@@ -7915,7 +7948,21 @@ function lensLabel(){
   if(lkBtn.getAttribute('aria-pressed')!=='true') extra.push('no links');
   document.getElementById('lenslabel').textContent =
     'View · ' + name + (extra.length ? ' · ' + extra.join(' · ') : '');
+  /* A phone shows the icon and this number. The field counts here and is not in the label:
+     only a phone has it inside the lens, everywhere else it is lit in the index on screen. */
+  const field = fieldFilter===null ? null : idxRows().find(r=>r.id===fieldFilter);
+  const n = extra.length + (f && f.dataset.filter!=='all' ? 1 : 0) + (field ? 1 : 0);
+  const badge = document.getElementById('lensn');
+  badge.textContent = n; badge.hidden = !n;
+  lensBtn.setAttribute('aria-label', document.getElementById('lenslabel').textContent + (field ? ' · ' + field.name : ''));
 }
+/* The long hint does not fit beside the icon and was cut off mid-word. */
+const phoneHead = window.matchMedia('(max-width:719px)');
+function searchHint(){
+  document.getElementById('q').placeholder =
+    phoneHead.matches ? 'Search words and meanings…' : 'Search a word, a meaning, an example…';
+}
+phoneHead.addEventListener('change', searchHint); searchHint();
 lens.addEventListener('click', lensLabel);
 lensLabel();                     // the order is remembered, so the label may not start at "All"
 

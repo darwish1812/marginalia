@@ -316,14 +316,16 @@ test.describe('the View lens', () => {
 
   /* The head carries a backdrop-filter, which builds a stacking context, which is a ceiling:
      the lens's z-index:40 counted only against its brothers inside the head and never
-     against the chip strip below it, a later sibling painted over the top. On a phone — the
-     only width where the strip exists — the first 40px of the lens, the whole "Which words"
+     against the chip strip below it, a later sibling painted over the top. Wherever the strip
+     is shown — a folded tablet, now that a phone has its fields in the lens — the first 40px of the lens, the whole "Which words"
      heading, sat behind the chips. toBeVisible() would not have caught it: the element was
      on screen, laid out, and painted over. What catches it is asking the page what is
      actually under that point. */
   test('the lens stands over the chip strip, not under it', async ({ page }) => {
-    await page.setViewportSize(PHONE);
+    await page.setViewportSize(TABLET);
     await stock(page);
+    await page.locator('#navfold').click();
+    await expect(page.locator('#inkchips')).toBeVisible();
     await page.locator('#lensbtn').click();
     await expect(page.locator('#lens')).toBeVisible();
     const onTop = await page.evaluate(() => {
@@ -1421,18 +1423,59 @@ test.describe('the shell at each size', () => {
       'search and View share a row').toBeLessThan(3);
     await expect(page.locator('#tally')).toBeHidden();          // it reads in You instead
     await expect(page.locator('#tally2')).toContainText('learned');
-    await expect(page.locator('.chip').first()).toBeVisible();
+    await expect(page.locator('#inkchips')).toBeHidden();       // the fields are in the lens
     await expect(page.locator('.dest')).toHaveCount(4);
     const scrolls = await page.evaluate(() =>
       document.documentElement.scrollWidth > document.documentElement.clientWidth);
     expect(scrolls, 'the page scrolls sideways').toBe(false);
   });
 
+  /* Was: the button wore its settings, so anything set made it too wide for the row and it
+     dropped to a line of its own, with the strip of fields on a third: 158px of head. */
+  for (const [width, height] of [[320, 568], [390, 844]]) test(`the head is still one row at ${width} with everything set`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await stock(page);
+    await page.locator('#lensbtn').click();
+    for (const b of ['[data-order="date"]', '#study', '#arabic', '#linksbtn', '[data-filter="todo"]']) await page.locator(b).click();
+    /* on the smaller phone the lens has more in it than fits, and must still end above the tabs */
+    const pop = await page.locator('#lens').boundingBox(), nav = await page.locator('.nav').boundingBox();
+    expect(pop.y + pop.height, 'the lens runs under the tabs').toBeLessThanOrEqual(nav.y);
+    await page.keyboard.press('Escape');
+    const q = await page.locator('#q').boundingBox(), b = await page.locator('#lensbtn').boundingBox();
+    expect(Math.abs((q.y + q.height / 2) - (b.y + b.height / 2)), 'the filter left the search row').toBeLessThan(3);
+    expect(b.x, 'the filter is on the right').toBeGreaterThan(q.x + q.width);
+    expect((await page.locator('.headwrap').boundingBox()).height, 'something is under the search row').toBeLessThan(80);
+    await expect(page.locator('#lensn')).toHaveText('5');
+  });
+
+  /* Faults: a field chosen on a phone with nothing on screen to say so, which reads as lost
+     words; and a name for the icon that a screen reader could not learn it from. */
+  test('a phone chooses its field in the lens, and the icon says something is set', async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await stock(page);
+    await expect(page.locator('#lensn')).toBeHidden();
+    await page.locator('#lensbtn').click();
+    const chip = page.locator('#lens .chip:not([data-field=""])').first();
+    const f = +(await chip.getAttribute('data-field'));
+    await chip.click();
+    await expect(page.locator('#lens'), 'the words are what was asked for').toBeHidden();
+    await expect(page.locator('#lensbtn')).toBeFocused();
+    const want = await page.evaluate(f => W.filter(x => x.f === f).map(x => x.w).sort(), f);
+    expect(await page.locator('.card:visible').evaluateAll(l => l.map(c => c.dataset.w).sort())).toEqual(want);
+    await expect(page.locator('#lensn')).toHaveText('1');
+    const name = await page.evaluate(f => FIELDS.find(x => x.id === f).name, f);
+    await expect(page.locator('#lensbtn')).toHaveAttribute('aria-label', 'View · All · ' + name);
+    await page.locator('#lensbtn').click();
+    await page.locator('#lens .chip[data-field=""]').click();
+    await expect(page.locator('#lensn')).toBeHidden();
+  });
+
   /* Was: the strip travelled with the page, so the index that was taken off the cover for
      scrolling away went on scrolling away. */
   test('the field strip stays put while the book moves', async ({ page }) => {
-    await page.setViewportSize(PHONE);
+    await page.setViewportSize(TABLET);
     await stock(page);
+    await page.locator('#navfold').click();
     const before = (await page.locator('#inkchips').boundingBox()).y;
     await page.evaluate(() => window.scrollTo(0, 1500));
     await page.waitForTimeout(250);
@@ -1465,7 +1508,7 @@ test.describe('the shell at each size', () => {
       .toBeLessThanOrEqual(first.y);
     await page.locator('#navfold').click();
     await expect(page.locator('.idxwrap')).toBeHidden();
-    await expect(page.locator('.chip').first()).toBeVisible();   // the index changes shape
+    await expect(page.locator('#inkchips .chip').first()).toBeVisible();   // the index changes shape
     await page.locator('#navfold').click();
     await expect(page.locator('.idxwrap')).toBeVisible();
   });

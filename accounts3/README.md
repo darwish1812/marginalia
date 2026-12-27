@@ -283,15 +283,16 @@ bump it by hand when you publish or every fault will claim to come from the same
   and the ink index as a strip of colour — the names go, the counts move to the tooltip, and
   the filter goes on working. Remembered per device, like the voice and the pictures: a
   laptop and an iPad want different amounts of rail. An iPad held upright folds too — there
-  the column of field names gives way to the same strip of chips a phone shows, so the index
+  the column of field names gives way to a strip of chips under the head, so the index
   changes shape rather than going away. Only a phone has nothing to fold, its nav being a bar
   along the bottom already, and there the button is not shown at all.
 - **The ink index stays on screen.** The eight fields and their counts used to sit on the
   cover, which meant the index of the whole booklet was gone on the first flick. It stands
   beside the book now — and it is the filter as well as the map: press a field to hold the
-  book to it, press it again to let it out. On a phone the strip sticks under the head
-  rather than travelling with the page, so it is there wherever you are in the booklet.
-- **The head is one row on a phone.** The search box and **View** share it; the tally moves to
+  book to it, press it again to let it out. On a phone the fields are inside the
+  filter, the icon beside the search box, which stays at the top wherever you are in the booklet.
+- **The head is one row on a phone.** The search box and the filter share it, and a number on
+  the filter's icon says how many of its settings you have changed; the tally moves to
   **You**, since it is a reading rather than a control and a phone has no row to spare for one.
   On a laptop the tally stays in the head, where a row costs nothing.
 - **You is a settings screen on anything narrow.** It opens on a card — who you are, whether

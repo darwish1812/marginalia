@@ -60,7 +60,7 @@ test('a search and a field narrow the days', async ({ page }) => {
   expect(await wordsIn(day(page, 'Today'))).toEqual([w[0]]);
   await page.fill('#q', '');
   const f = await page.evaluate(w => W.find(x => x.w === w).f, w[3]);
-  await page.locator(`.chip[data-field="${f}"]`).click();
+  await page.click('#lensbtn'); await page.locator(`#lens .chip[data-field="${f}"]`).click();
   const shown = await page.locator('.card:visible').evaluateAll(l => l.map(c => c.dataset.w).sort());
   expect(shown).toEqual(await page.evaluate(f => W.filter(x => x.f === f).map(x => x.w).sort(), f));
 });

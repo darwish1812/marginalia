@@ -667,11 +667,14 @@ Three modules went with the bar, and nothing replaced them:
   destination now, in the page's own flow, so there is nothing left to measure.
 - **`openMore()`** and the `.bar-extra` sheet. Study mode and العربية moved into the View
   lens, Settings became a destination, and what is left in the head fits a phone in one row.
-  There is nothing to overflow.
+  There is nothing to overflow. (It fitted only while nothing was set. "View · All · by date"
+  was too wide for the row, so the button dropped to a second one, until December 2026: see
+  *The phone's filter is an icon* below.)
 - **The swatch strip.** The eight inks with their counts sat on the cover, so the index of
-  the whole booklet was gone on the first flick. `renderIndex()` draws the same list twice —
-  a column for a screen with room for one, a strip of chips for a screen without — and both
-  carry `data-field`, so one delegated handler serves them.
+  the whole booklet was gone on the first flick. `renderIndex()` draws the same list three
+  times — a column for a screen with room for one, a strip of chips for a tablet that has folded
+  the column, and the same chips inside the View lens for a phone — and all carry `data-field`,
+  so one delegated handler serves them.
 
 **`openPanel()` became the router.** It already knew how to show one panel and hide the rest;
 it now also hides the book and the head, and lights the matching tab. `go(dest)` is the four
@@ -698,14 +701,23 @@ the popover.** The View lens hangs off `.head`, which carries a `backdrop-filter
 `backdrop-filter` builds a stacking context, which is a ceiling. The lens's `z-index:40`
 counted only against its brothers inside the head; against the chip strip, a later sibling in
 the same sticky wrapper, it counted for nothing, and the strip painted over the first 40px of
-it. On a phone — the only width where the strip is drawn at all — the lens's *Which words*
-heading was behind the chips.
+it. On a phone, which had the strip then, the lens's *Which words* heading was behind the
+chips. A folded tablet still has both, and is where the test looks now.
 
 Two things to keep in mind about that class of fault. The first is that the fix belongs on the
 element that owns the stacking context, never on the thing inside it: raising the popover's
 number changes nothing, because the ceiling is the head. The second is that `toBeVisible()`
 cannot see it. The element was on screen, laid out, painted — and covered. The test asks
 `elementFromPoint` what is actually under that corner instead.
+
+**The phone's filter is an icon, and the fields are inside it (December 2026).** The head was
+158px on a 375px phone with the book sorted by date: the search box, the View button on a line
+of its own, and the strip of fields. It is 69px now. Keeping the strip and shrinking only the
+button was mocked beside it, at 118px, and turned down for still having a second row. What it
+costs: changing field is two presses instead of one, and the chosen field is not named on
+screen until the lens is opened. The number on the icon is there for that — it counts what has
+been changed from how the book comes, the field included — because a filter nobody can see
+looks like lost words. Choosing a field closes the lens; the other settings leave it open.
 
 ### 3.6b Flash cards
 
@@ -1424,7 +1436,8 @@ code is worth knowing —
 6. Tick two fields in the flash-card picker, confirm the start button's total is their sum,
    and run the deck to the end.
 7. Narrow the window under 720px: the head should stay one row, the four destinations should
-   move to a bar along the bottom, and the field strip should stick under the head.
+   move to a bar along the bottom, and the fields should be inside the filter, an icon beside
+   the search box.
 8. Open **You** and drag the window across 1024px in both directions. Under it: a card, three
    open groups, one-line rows, and short control names. Over it: three columns, every reason, the
    long names, no card — and no horizontal scrollbar on either side of the line, which is the

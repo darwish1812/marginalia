@@ -172,11 +172,11 @@ test('a search, a field and the filter leave whole families', async ({ page }) =
   await expect(page.locator('.map-top')).toHaveCount(0);
   await page.fill('#q', '');
   const f = await page.evaluate(w => W.find(x => x.w === w).f, w[2]);
-  await page.locator(`.chip[data-field="${f}"]`).click();
+  await page.click('#lensbtn'); await page.locator(`#lens .chip[data-field="${f}"]`).click();
   const want = await page.evaluate(f => { const by = w => W.find(x => x.w === w); return mapFamilies().filter(g => g.xs.some(x => by(x.w).f === f)).flatMap(g => g.xs.map(x => x.w)).sort(); }, f);
   expect(await onMap(page)).toEqual(want);
   expect(want).toContain(w[6]);
-  await page.locator('.chip[data-field=""]').click();
+  await page.click('#lensbtn'); await page.locator('#lens .chip[data-field=""]').click();
   await page.evaluate(l => l.forEach(x => setLearned(x, true)), [w[2], w[6]]);
   await page.click('#lensbtn'); await page.click('[data-filter="todo"]');
   expect(await onMap(page)).not.toContain(w[2]);
