@@ -684,7 +684,7 @@ test.describe('before a word is kept', () => {
     await page.locator('#keep').click();
     await expect(page.locator('#s2b')).toBeHidden();
     await page.reload();                                  // the panel is over the cards
-    await card(page, 'pontiff').locator('.def').click();
+    await card(page, 'pontiff').locator('.word').click();
     expect(await red(card(page, 'pontiff').locator('.pic img')), 'on the card').toBeGreaterThan(0.2);
   });
 

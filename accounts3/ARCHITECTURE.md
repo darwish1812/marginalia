@@ -689,9 +689,16 @@ is the thing that carries the field.
 
 **A card opens where it sits.** At rest it is the word, its part of speech, its meaning and
 its speaker; `.card.open` adds the sentence, the picture, the caution and the Arabic. The
-toggle goes through `keepStill()`, like every other change to a card's height. Study mode
-keeps its own reveal and the open state stands aside for it. The speaker is never hidden:
+toggle goes through `keepStill()`, like every other change to a card's height. The speaker is never hidden:
 hearing a word is the point of this booklet, and it stays on the card at every width.
+
+**Study mode is how the book comes (December 2026).** At rest a card is then the word alone, and
+its meaning waits for a tap, because a meaning already on the screen is read rather than
+remembered. It is kept per device in `vocab-study-mode`, since a default that forgot being turned
+off would be asked to go at every visit. What it costs: reading down a page of meanings takes one
+press in the lens first, and switching the Arabic on shows nothing until a card is opened. It had
+a reveal of its own, several cards open at once and a grown picture left grown; that went, and it
+opens cards the way the book does, one at a time.
 
 The search box goes to 16px on a phone. Below 16px, iOS Safari zooms the page in when the
 field takes focus and does not zoom back out.
@@ -715,9 +722,13 @@ cannot see it. The element was on screen, laid out, painted — and covered. The
 of its own, and the strip of fields. It is 69px now. Keeping the strip and shrinking only the
 button was mocked beside it, at 118px, and turned down for still having a second row. What it
 costs: changing field is two presses instead of one, and the chosen field is not named on
-screen until the lens is opened. The number on the icon is there for that — it counts what has
-been changed from how the book comes, the field included — because a filter nobody can see
-looks like lost words. Choosing a field closes the lens; the other settings leave it open.
+screen until the lens is opened. A dot on the icon is there for that, because a filter nobody can
+see looks like lost words. It was a number for a day, counting every setting changed from how the
+book comes, and the reader found it confusing: a number beside a list of words reads as a number
+of words. The dot means one thing, that a field is chosen. *Not yet* and *Learned* lit it too at first,
+since they hide words as well, and the reader wanted it for the field alone; the cost is that on a
+phone those two show only inside the lens.
+Choosing a field closes the lens; the other settings leave it open.
 
 ### 3.6b Flash cards
 
@@ -1078,7 +1089,7 @@ centre: `.topstrip`, 12px of navy in the 12px every screen already leaves clear.
 down out of the blur was the other way, and would have spent 40pt of every phone screen on it.
 The rules are from WebKit's source and github.com/rexdotsh/ios-pwa-top-blur; no test here can
 see the blur, but an iPhone with the icon added again showed it gone. The strip then cut the top off
-the number on the filter, which stood 6px above its button; it is level with the button now.
+the number then on the filter, which stood 6px above its button; the dot there now is level with it.
 Anything in the head has to stay out of the first 12px. On an iPad the bar behind the clock follows other rules, and was not checked.
 
 iOS always draws the clock and the battery; no web app can remove them, and only Safari's

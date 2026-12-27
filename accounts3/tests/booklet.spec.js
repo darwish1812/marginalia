@@ -308,10 +308,33 @@ test.describe('the View lens', () => {
     await expect(page.locator('#lenslabel')).toHaveText(/Not yet/);
     await page.locator('[data-filter="all"]').click();
     await page.locator('#study').click();
-    await expect(page.locator('body')).toHaveClass(/study/);
-    await page.locator('#study').click();
+    await expect(page.locator('#lenslabel')).toHaveText('View · All · study off');
     await page.locator('#arabic').click();
     await expect(page.locator('.card .ar').first()).toBeVisible();
+  });
+
+  /* Faults: a meaning on the screen before the reader has tried to recall it, study mode being
+     off until asked for; and, now that it is on, coming back at every visit to a reader who
+     turned it off. */
+  test('the book comes with its meanings covered, and remembers being told not to', async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await stock(page);
+    const card = page.locator('.card').first(), meaning = card.locator('.def');
+    await expect(meaning).toBeHidden();
+    await expect(page.locator('#lensdot'), 'nothing is hidden from the list').toBeHidden();
+    await card.locator('.word').click();
+    await expect(meaning).toBeVisible();
+    await page.locator('#lensbtn').click();
+    await expect(page.locator('#study')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#study').click();
+    await expect(meaning).toBeVisible();
+    await page.reload();
+    await expect(meaning, 'turning it off lasted one visit').toBeVisible();
+    await page.locator('#lensbtn').click();
+    await page.locator('#study').click();
+    await page.reload();
+    await expect(card).toBeVisible();
+    await expect(meaning, 'turning it on again was not kept').toBeHidden();
   });
 
   /* The head is a stacking context, which is a ceiling:
@@ -1445,7 +1468,7 @@ test.describe('the shell at each size', () => {
         if (!e) return 'nothing fixed';
         const r = e.getBoundingClientRect(), c = getComputedStyle(e);
         const foot = e.matches('.topstrip') ? r.bottom : 0;      // the deck is its own top
-        const hid = [...document.querySelectorAll('button,input,select,textarea,h1,h2,p,#lensn')].filter(x => x.offsetParent && !e.contains(x))
+        const hid = [...document.querySelectorAll('button,input,select,textarea,h1,h2,p,#lensdot')].filter(x => x.offsetParent && !e.contains(x))
           .map(x => [x, x.getBoundingClientRect()]).filter(([, b]) => b.height && b.bottom > 0 && b.top < foot).map(([x]) => x.id || x.className || x.tagName);
         return { wide: r.width >= innerWidth * .9, tall: r.height > 10, colour: c.backgroundColor, glass: c.backdropFilter, hid: y ? [] : hid };
       }, y);
@@ -1455,9 +1478,11 @@ test.describe('the shell at each size', () => {
     await expect(page.locator('#packs button').first()).toBeVisible();
     await solid('the first question');
     await stock(page);
-    /* with something set, so the number is there: the strip cut the top off it on a real phone */
-    await page.locator('#lensbtn').click(); await page.locator('#study').click(); await page.keyboard.press('Escape');
-    if (size === PHONE) await expect(page.locator('#lensn')).toBeVisible();
+    /* with a field chosen, so the dot is there: the strip cut the top off what stood there before */
+    if (size === PHONE) {
+      await page.locator('#lensbtn').click(); await page.locator('#lens .chip:not([data-field=""])').first().click();
+      await expect(page.locator('#lensdot')).toBeVisible();
+    }
     await solid('the book');
     await solid('the book, scrolled', 400);
     for (const d of ['add', 'you', 'study']) { await page.locator(`.dest[data-dest="${d}"]`).click(); await solid(d); }
@@ -1478,16 +1503,23 @@ test.describe('the shell at each size', () => {
     expect(Math.abs((q.y + q.height / 2) - (b.y + b.height / 2)), 'the filter left the search row').toBeLessThan(3);
     expect(b.x, 'the filter is on the right').toBeGreaterThan(q.x + q.width);
     expect((await page.locator('.headwrap').boundingBox()).height, 'something is under the search row').toBeLessThan(80);
-    await expect(page.locator('#lensn')).toHaveText('5');
   });
 
   /* Faults: a field chosen on a phone with nothing on screen to say so, which reads as lost
-     words; and a name for the icon that a screen reader could not learn it from. */
-  test('a phone chooses its field in the lens, and the icon says something is set', async ({ page }) => {
+     words; a name for the icon that a screen reader could not learn it from; and a number on it,
+     counting settings, that a reader took for something about the words. The mark is for the
+     field alone: nothing else in the lens lights it. */
+  test('a phone chooses its field in the lens, and a dot says one is chosen', async ({ page }) => {
     await page.setViewportSize(PHONE);
     await stock(page);
-    await expect(page.locator('#lensn')).toBeHidden();
+    const dot = page.locator('#lensdot');
+    await expect(dot).toBeHidden();
     await page.locator('#lensbtn').click();
+    for (const b of ['[data-order="date"]', '#study', '#arabic', '#linksbtn', '[data-filter="done"]', '[data-filter="todo"]']) {
+      await page.locator(b).click();
+      await expect(dot, b + ' is not a field').toBeHidden();
+    }
+    for (const b of ['[data-order="field"]', '#study', '#arabic', '#linksbtn', '[data-filter="all"]']) await page.locator(b).click();
     const chip = page.locator('#lens .chip:not([data-field=""])').first();
     const f = +(await chip.getAttribute('data-field'));
     await chip.click();
@@ -1495,12 +1527,13 @@ test.describe('the shell at each size', () => {
     await expect(page.locator('#lensbtn')).toBeFocused();
     const want = await page.evaluate(f => W.filter(x => x.f === f).map(x => x.w).sort(), f);
     expect(await page.locator('.card:visible').evaluateAll(l => l.map(c => c.dataset.w).sort())).toEqual(want);
-    await expect(page.locator('#lensn')).toHaveText('1');
+    await expect(dot).toBeVisible();
+    await expect(page.locator('#lensbtn'), 'no number').toHaveText(/^\s*View · All\s*$/);
     const name = await page.evaluate(f => FIELDS.find(x => x.id === f).name, f);
     await expect(page.locator('#lensbtn')).toHaveAttribute('aria-label', 'View · All · ' + name);
     await page.locator('#lensbtn').click();
     await page.locator('#lens .chip[data-field=""]').click();
-    await expect(page.locator('#lensn')).toBeHidden();
+    await expect(dot).toBeHidden();
   });
 
   /* Was: the strip travelled with the page, so the index that was taken off the cover for

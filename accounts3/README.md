@@ -167,8 +167,9 @@ at the back of the pile. By default the deck leaves out the words you have alrea
 ticked, which is the difference between a deck that shrinks and one that never ends.
 
 Words already ticked can be hidden from the book itself with **All / Not yet / Learned**,
-and **Study mode** collapses every card to the word alone if you would rather work down the
-page than through a deck. **By date** puts the words you added last at the top, under the day
+and **Study mode** shows each card as the word alone until you tap it, so you can work down the
+page as well as through a deck. It is on to begin with; turn it off to read every meaning at
+once, and this device remembers. **By date** puts the words you added last at the top, under the day
 you added them. **By link** draws the words you have linked as small maps, a solid line for
 close in meaning and a dashed one for sounds like; press a word and its card opens underneath.
 All of them live under **View** at the top of the book, along with the
@@ -295,8 +296,8 @@ bump it by hand when you publish or every fault will claim to come from the same
   beside the book now — and it is the filter as well as the map: press a field to hold the
   book to it, press it again to let it out. On a phone the fields are inside the
   filter, the icon beside the search box, which stays at the top wherever you are in the booklet.
-- **The head is one row on a phone.** The search box and the filter share it, and a number on
-  the filter's icon says how many of its settings you have changed; the tally moves to
+- **The head is one row on a phone.** The search box and the filter share it, and a dot on
+  the filter's icon says you have chosen one field; the tally moves to
   **You**, since it is a reading rather than a control and a phone has no row to spare for one.
   On a laptop the tally stays in the head, where a row costs nothing.
 - **You is a settings screen on anything narrow.** It opens on a card — who you are, whether

@@ -441,13 +441,13 @@
     #lenslabel,.lens .car{display:none}
     .lens .sift{display:block; width:20px; height:20px; fill:none; stroke:currentColor;
                 stroke-width:1.8; stroke-linecap:round}
-    /* An icon cannot say what is set, and a filter you cannot see is a booklet that looks
-       like it has lost words. So it says how many are. */
-    .lens .n:not([hidden]){
+    /* An icon cannot say what is set, and a field you cannot see chosen is a booklet that looks
+       like it has lost words. So a dot says one is. It was a number, of settings
+       changed, and a number beside a list of words reads as a number of words. */
+    .lens .dot:not([hidden]){
       /* level with the button, not above it: .topstrip covers what stands higher, and cut it */
-      display:grid; place-items:center; position:absolute; top:0; right:-6px; min-width:18px;
-      height:18px; border-radius:99px; background:var(--ink-1); color:var(--night);
-      font-size:10.5px; letter-spacing:0;
+      display:block; position:absolute; top:0; right:-4px; width:12px; height:12px;
+      border-radius:99px; background:var(--ink-1);
     }
     .lens-fields{display:block}
     .lens-fields .fl{display:flex; flex-wrap:wrap; gap:7px; padding:4px 6px 8px}
@@ -2435,7 +2435,7 @@
           <span id="lenslabel">View · All</span>
           <svg class="car" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4"/></svg>
           <svg class="sift" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>
-          <b class="n" id="lensn" hidden></b>
+          <i class="dot" id="lensdot" hidden></i>
         </button>
         <span class="tally" id="tally"><b>0</b> learned</span>
         <!-- How the book is being read, in one place: the mark filter, study mode and the
@@ -2463,7 +2463,7 @@
           </div>
           <div class="prule"></div>
           <div class="ph">How they read</div>
-          <button class="prow" id="study" aria-pressed="false">Study mode<span class="sw"></span></button>
+          <button class="prow" id="study" aria-pressed="true">Study mode<span class="sw"></span></button>
           <button class="prow" id="arabic" aria-pressed="false">Arabic gloss<span class="sw"></span></button>
           <button class="prow" id="linksbtn" aria-pressed="true">Linked words<span class="sw"></span></button>
         </div>
@@ -3495,7 +3495,7 @@ function renderIndex(){
     rows.map(r=>`
     <button class="chip" data-field="${r.id}" aria-pressed="${fieldFilter===r.id}"
             style="--c:${esc(r.ink)}; --tint:${tint(r.ink)}"><i></i>${esc(chipName(r.name))} ${r.n}</button>`).join('');
-  lensLabel();                   // the field is one of the things a phone's icon counts
+  lensLabel();                   // the field is one of the things a phone's dot is for
   const b = document.getElementById('backlog');
   const bare = W.filter(x=>!x.d).length;
   b.hidden = !bare; b.textContent = bare;
@@ -4044,9 +4044,6 @@ book.addEventListener('click',e=>{
     }
     return;
   }
-  if(document.body.classList.contains('study')){
-    const c=e.target.closest('.card'); if(c) c.classList.toggle('open');
-  }
 });
 
 /* ---------- the card menu ----------
@@ -4369,13 +4366,23 @@ spBtn.addEventListener('click',()=>{
   if(current){ current.classList.remove('speaking'); current=null; }
 });
 
-/* study mode */
-const sBtn=document.getElementById('study');
+/* study mode: each card is its word until tapped. It is how the book comes, because a meaning
+   already on the screen is read rather than remembered. It was off, and forgot the answer on
+   every reload; on by default it has to remember, or turning it off would last one visit. */
+const sBtn=document.getElementById('study'), SKEY='vocab-study-mode';
+function setStudy(on){
+  sBtn.setAttribute('aria-pressed', String(on));
+  document.body.classList.toggle('study', on);
+}
+try{ setStudy(localStorage.getItem(SKEY) !== '0'); }catch(e){ setStudy(true); }
 sBtn.addEventListener('click',()=>{
-  const on = sBtn.getAttribute('aria-pressed')==='true';
-  sBtn.setAttribute('aria-pressed', String(!on));
-  document.body.classList.toggle('study', !on);
-  document.querySelectorAll('.card.open').forEach(c=>c.classList.remove('open'));
+  const on = sBtn.getAttribute('aria-pressed')!=='true';
+  /* every card changes height at once, so the one being read is held where it is */
+  keepStill(topCard(), ()=>{
+    setStudy(on);
+    document.querySelectorAll('.card.open').forEach(c=>c.classList.remove('open'));
+  });
+  try{ localStorage.setItem(SKEY, on ? '1' : '0'); }catch(e){}
 });
 
 /* ---------- flash cards ----------
@@ -7958,18 +7965,17 @@ function lensLabel(){
   const extra = [];
   if(byDate) extra.push('by date');
   if(byLink) extra.push('by link');
-  if(document.body.classList.contains('study')) extra.push('study');
   if(arBtn.getAttribute('aria-pressed')==='true') extra.push('عربي');
-  /* said when off: on is how the book comes, and naming it always took a phone's head to two rows */
+  /* these two are said when off: on is how the book comes */
+  if(!document.body.classList.contains('study')) extra.push('study off');
   if(lkBtn.getAttribute('aria-pressed')!=='true') extra.push('no links');
   document.getElementById('lenslabel').textContent =
     'View · ' + name + (extra.length ? ' · ' + extra.join(' · ') : '');
-  /* A phone shows the icon and this number. The field counts here and is not in the label:
-     only a phone has it inside the lens, everywhere else it is lit in the index on screen. */
+  /* A phone shows the icon, and a dot while one field is chosen. Only that, at the reader's word:
+     not the marks, the order, the Arabic or study mode. The field is not in the label: only a
+     phone has it inside the lens, everywhere else it is lit in the index on screen. */
   const field = fieldFilter===null ? null : idxRows().find(r=>r.id===fieldFilter);
-  const n = extra.length + (f && f.dataset.filter!=='all' ? 1 : 0) + (field ? 1 : 0);
-  const badge = document.getElementById('lensn');
-  badge.textContent = n; badge.hidden = !n;
+  document.getElementById('lensdot').hidden = !field;
   lensBtn.setAttribute('aria-label', document.getElementById('lenslabel').textContent + (field ? ' · ' + field.name : ''));
 }
 /* The long hint does not fit beside the icon and was cut off mid-word. */
@@ -7985,11 +7991,11 @@ lensLabel();                     // the order is remembered, so the label may no
 /* ---------- a card opens where it sits ----------
    On a phone and a tablet a card always did. On a wide screen it did not: the reading
    appeared in a column down the side, which meant the desktop was the one size where the
-   thing you clicked was not the thing that answered. One behaviour now, everywhere. */
+   thing you clicked was not the thing that answered. One behaviour now, everywhere, and in
+   study mode too: that had a reveal of its own, which left a grown picture grown. */
 book.addEventListener('click',e=>{
   if(e.target.closest('button, a, .card-menu')) return;
   const card = e.target.closest('.card'); if(!card) return;
-  if(document.body.classList.contains('study')) return;   // study mode has its own reveal
   openCard(card, !card.classList.contains('open'));
 });
 /* One card open at a time, whichever way it was opened. */
