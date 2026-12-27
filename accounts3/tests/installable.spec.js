@@ -32,6 +32,12 @@ test('one icon is drawn to be cropped', () => {
   expect(maskable[0].type).toBe('image/png');
 });
 
+/* The fault: black-translucent runs the page under an iPhone's clock, where iOS 26 blurs it. It
+   reads like a harmless nicety, and was put here as one, so it is the kind of line that returns. */
+test('the page does not claim the space behind the clock', () => {
+  expect(read('index.html')).not.toMatch(/<meta[^>]*apple-mobile-web-app-status-bar-style/);
+});
+
 /* The fault: `id` resolves against the ORIGIN, not the manifest. This booklet lives in a
    subdirectory of a github.io account that hosts other things, so an id of "/" or "./"
    would claim the whole origin and collide with them. Absent is correct — start_url then

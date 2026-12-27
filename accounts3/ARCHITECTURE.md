@@ -697,8 +697,8 @@ The search box goes to 16px on a phone. Below 16px, iOS Safari zooms the page in
 field takes focus and does not zoom back out.
 
 **The head sits above the chip strip on purpose, and the number is on the head rather than on
-the popover.** The View lens hangs off `.head`, which carries a `backdrop-filter` — and a
-`backdrop-filter` builds a stacking context, which is a ceiling. The lens's `z-index:40`
+the popover.** The View lens hangs off `.head`, which carried a `backdrop-filter` then and has a
+`z-index` still — and either builds a stacking context, which is a ceiling. The lens's `z-index:40`
 counted only against its brothers inside the head; against the chip strip, a later sibling in
 the same sticky wrapper, it counted for nothing, and the strip painted over the first 40px of
 it. On a phone, which had the strip then, the lens's *Which words* heading was behind the
@@ -1066,6 +1066,18 @@ page pasted onto the screen. Everything iOS needs was already in the markup —
 `apple-mobile-web-app-capable`, `apple-mobile-web-app-status-bar-style: black-translucent`,
 `theme-color` — except `viewport-fit=cover`, without which iOS insets the web view to the
 safe area and `black-translucent` never gets to mean anything.
+
+**`black-translucent` turned out to be the wrong half of that, and went in December 2026.**
+iOS 26 blurs the top of a Home Screen app, about 105pt down, so on an iPhone the search box and
+the number on the filter looked faded until the page was scrolled. It was first looked for in
+the number's own styles, which were solid. Safari leaves the blur out only where it paints a
+solid bar behind the clock (`_updateFixedColorExtensionViews` in WebKit's `WKWebView.mm`), and
+it paints none while the page claims that space, which is what `black-translucent` does. Without
+it the page starts below the clock, and Safari colours the bar from whatever is fixed at the top
+centre: `.topstrip`, 12px of navy in the 12px every screen already leaves clear. Moving the head
+down out of the blur was the other way, and would have spent 40pt of every phone screen on it.
+The rules are from WebKit's source and github.com/rexdotsh/ios-pwa-top-blur; no test here can
+see the blur. On an iPad the bar behind the clock follows other rules, and was not checked.
 
 iOS always draws the clock and the battery; no web app can remove them, and only Safari's
 Fullscreen API can hide them outright, which does not apply to a Home Screen launch. What

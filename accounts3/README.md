@@ -266,6 +266,10 @@ bump it by hand when you publish or every fault will claim to come from the same
   back to the front and whenever **You** is opened, so a new voice appears without a reload.
   Siri's own voices are not among them on any device: Apple keeps those to itself and no web
   page can reach them.
+- **The top of the booklet looks blurred on an iPhone.** An icon added to the Home Screen before
+  27 December 2026 keeps the setting that caused it. Delete the icon, open the booklet in Safari,
+  and add it again. Words and ticks are in your account; you may have to sign in and choose your
+  voice again.
 - **Audio** uses your device's built-in speech engine, so voices differ between iPad and
   laptop. Rare words are occasionally mispronounced — verify anything that sounds odd.
   If the administrator switches the voice on, readers hear OpenAI, ElevenLabs or Google voices instead

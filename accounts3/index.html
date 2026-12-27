@@ -1,13 +1,16 @@
 <meta charset="utf-8">
-<!-- viewport-fit=cover is what lets black-translucent mean anything: without it iOS
-     insets the web view to the safe area and the booklet stops in a band below the
-     clock. With it the page paints the whole screen and the status bar sits on our
-     own navy — which then makes every edge ours to keep clear. See the env() rules. -->
+<!-- viewport-fit=cover lets the page paint to the screen's own edges, which makes every edge
+     ours to keep clear. See the env() rules.
+
+     There is no apple-mobile-web-app-status-bar-style, on purpose. It was black-translucent,
+     which runs the page under the clock, and since iOS 26 the iPhone blurs whatever is up
+     there: about 105pt down, over the search box and the number on the filter. Safari leaves
+     the blur out only where it can paint a solid bar behind the clock, and it paints none
+     while the page claims that space. It takes the colour from .topstrip. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Marginalia — a vocabulary booklet</title>
 <link rel="manifest" href="manifest.json">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Marginalia">
 <meta name="theme-color" content="#141634">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -195,7 +198,7 @@
   /* the same list as a strip, for a tablet with its column folded away */
   .chips{
     display:none; gap:7px; overflow-x:auto; padding:10px 16px 12px; scrollbar-width:none;
-    background:rgba(20,22,52,.93); backdrop-filter:blur(10px);
+    background:var(--night);
     border-bottom:1px solid var(--rule);
   }
   .chips::-webkit-scrollbar{display:none}
@@ -212,10 +215,19 @@
   /* ---------- the head above the book ---------- */
   .stage{min-width:0}
   .headwrap{position:sticky; top:0; z-index:20}
+  /* What an iPhone reads the colour behind the clock from, and without which it blurs the top
+     of the page instead. It looks 4px down the middle of the screen for something fixed, as
+     wide as the page, opaque and more than 10px tall. The head would do, but Add, You and the
+     sign-in page have no head, so it is a strip of its own. 12px because every screen already
+     leaves that much clear at the top: it is the page's navy over the page's navy. */
+  .topstrip{position:fixed; top:0; left:0; right:0; z-index:25; background:var(--night);
+            height:calc(12px + env(safe-area-inset-top,0px))}
+  /* wider than any iPad there is no clock, only the sidebar's hairline for it to cut short */
+  @media(min-width:1400px){ .topstrip{display:none} }
   /* relative, not static: the View popover hangs off this and used to be positioned by the
      sticky that has just moved to the wrapper.
 
-     z-index, because backdrop-filter builds a stacking context and a stacking context is a
+     z-index, because it builds a stacking context and a stacking context is a
      ceiling: the popover's z-index:40 counts only against its brothers inside this head,
      never against the chip strip below, which is a later sibling and therefore painted
      over it. The top 40px of the lens — the whole "Which words" heading — sat behind the
@@ -223,7 +235,8 @@
      moved into the lens. The number that has to be raised is this one, not the popover's. */
   .head{
     position:relative; z-index:2; display:flex; align-items:center; gap:10px;
-    padding:13px 22px; background:rgba(20,22,52,.93); backdrop-filter:blur(10px);
+    /* solid: at .93 a card going under it showed through, and stopped short at .topstrip */
+    padding:13px 22px; background:var(--night);
     border-bottom:1px solid var(--rule);
     padding-top:calc(13px + env(safe-area-inset-top,0px));
   }
@@ -2269,7 +2282,7 @@
     @page{margin:14mm}
     body{background:#fff; color:#000; font-size:10.5pt}
     /* pictures are screen-only: they break the two-column pagination and drink ink */
-    .nav,.head,.chips,.panel,.gate,.mark,.say,.say-ex,.hint,.pic,
+    .topstrip,.nav,.head,.chips,.panel,.gate,.mark,.say,.say-ex,.hint,.pic,
     .splash{display:none!important}
     .card .ex{padding-right:0!important}        /* its speaker is not printed */
     body.study .body{display:block!important}
@@ -2303,6 +2316,8 @@
     .card.ar-on .ar{display:block}
   }
 </style>
+
+<div class="topstrip" aria-hidden="true"></div>
 
 <!-- Painted before a line of script runs, and taken away by the observer below the
      moment the book, the gate, the first-run picker or a load error is on the page. -->

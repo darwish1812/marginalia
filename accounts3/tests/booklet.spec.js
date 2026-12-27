@@ -314,7 +314,7 @@ test.describe('the View lens', () => {
     await expect(page.locator('.card .ar').first()).toBeVisible();
   });
 
-  /* The head carries a backdrop-filter, which builds a stacking context, which is a ceiling:
+  /* The head is a stacking context, which is a ceiling:
      the lens's z-index:40 counted only against its brothers inside the head and never
      against the chip strip below it, a later sibling painted over the top. Wherever the strip
      is shown — a folded tablet, now that a phone has its fields in the lens — the first 40px of the lens, the whole "Which words"
@@ -1428,6 +1428,35 @@ test.describe('the shell at each size', () => {
     const scrolls = await page.evaluate(() =>
       document.documentElement.scrollWidth > document.documentElement.clientWidth);
     expect(scrolls, 'the page scrolls sideways').toBe(false);
+  });
+
+  /* Fault: an iPhone's Home Screen app blurred the search box and the number on the filter.
+     Safari leaves the blur out where it finds something fixed, as wide as the page, opaque and
+     over 10px tall, 4px down the middle of the screen. The blur itself is only on an iPhone, so
+     this holds the four things it looks for, on every screen, and that the strip hides nothing. */
+  for (const size of [PHONE, TABLET]) test(`an iPhone finds a solid top on every screen, at ${size.width}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const solid = async where => {
+      const got = await page.evaluate(() => {
+        let e = document.elementFromPoint(innerWidth / 2, 4);
+        while (e && !/fixed|sticky/.test(getComputedStyle(e).position)) e = e.parentElement;
+        if (!e) return 'nothing fixed';
+        const r = e.getBoundingClientRect(), c = getComputedStyle(e);
+        const foot = e.matches('.topstrip') ? r.bottom : 0;      // the deck is its own top
+        const hid = [...document.querySelectorAll('button,input,select,textarea,h1,h2,p')].filter(x => x.offsetParent && !e.contains(x))
+          .map(x => [x, x.getBoundingClientRect()]).filter(([, b]) => b.height && b.bottom > 0 && b.top < foot).map(([x]) => x.id || x.className || x.tagName);
+        return { wide: r.width >= innerWidth * .9, tall: r.height > 10, colour: c.backgroundColor, glass: c.backdropFilter, hid: scrollY ? [] : hid };
+      });
+      expect(got, where).toEqual({ wide: true, tall: true, colour: 'rgb(20, 22, 52)', glass: 'none', hid: [] });
+    };
+    await page.goto('/index.local.html');
+    await expect(page.locator('#packs button').first()).toBeVisible();
+    await solid('the first question');
+    await stock(page);
+    await solid('the book');
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await solid('the book, scrolled');
+    for (const d of ['add', 'you', 'study']) { await page.locator(`.dest[data-dest="${d}"]`).click(); await solid(d); }
   });
 
   /* Was: the button wore its settings, so anything set made it too wide for the row and it
