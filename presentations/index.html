@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Presentations · Marginalia</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;width:min(1100px,90%);background:#141634;color:#f1efe9;font-family:Georgia,serif}
+header,section,figure,figcaption,.brand,.mark{display:flex}
+header,figcaption,.brand{align-items:center}
+header,figcaption{justify-content:space-between}
+header{padding:26px 0;border-bottom:1px solid #ffffff29}
+.brand{font-size:26px;font-weight:bold;letter-spacing:-1px}
+i{color:#ffca58}
+.mark{gap:3px;margin-right:11px}
+b{width:5px;height:20px;background:#dda735;border-radius:2px}
+b:nth-child(2){background:#3aafa9;height:27px}
+b:nth-child(3){background:#d64550;height:31px}
+b:last-child{background:#8b5cf6}
+small{font: bold 11px Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase}
+h1{font-size:clamp(40px,6.6vw,84px);letter-spacing:-.04em;margin:clamp(36px,7vh,84px) 0 4vw;font-weight:normal}
+section{gap:3vw;padding-bottom:48px}
+a{flex:1;color:inherit;text-decoration:none;min-width:0}
+figure{margin:0;flex-direction:column}
+.cover{position:relative;overflow:hidden;border-radius:12px;background:#090a1e}
+img{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;transition:transform .4s}
+.play{position:absolute;bottom:6%;left:4%;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:#ffca58;color:#141634}
+time{font:600 15px Arial,sans-serif;background:#080a1ee6;padding:5px 9px;border-radius:5px;position:absolute;bottom:6%;right:4%}
+figcaption{font-size:clamp(24px,2.4vw,32px);margin-top:20px}
+figcaption::after{content:"→";color:#ffca58}
+p{font:17px/1.5 Arial,sans-serif;color:#c8c9db;margin:9px 0 0;max-width:46ch}
+a:focus-visible{outline:3px solid #ffca58;outline-offset:7px}
+a:hover figcaption{color:#ffca58}
+@media(prefers-reduced-motion:no-preference){a:hover img{transform:scale(1.035)}}
+@media(max-width:700px){section{flex-direction:column;gap:32px}h1{margin-bottom:28px}small{font-size:9px}.brand{font-size:21px}figcaption{margin-top:12px}}
+</style>
+<header><div class="brand"><span class="mark" aria-hidden="true"><b></b><b></b><b></b><b></b></span>Margin<i>alia</i></div><small>Presentations</small></header>
+<main>
+<h1>The words <i>we forget</i></h1>
+<section aria-label="Choose a film">
+<a href="department/">
+<figure><div class="cover"><img src="street.webp" alt=""><span class="play" aria-hidden="true">▶</span><time datetime="PT1M25S">1:25</time></div>
+<figcaption>Department edition</figcaption></figure>
+<p>How looking up the same word twice led to Marginalia.</p>
+</a>
+<a href="full/">
+<figure><div class="cover"><img src="reader.webp" alt=""><span class="play" aria-hidden="true">▶</span><time datetime="PT2M47S">2:47</time></div>
+<figcaption>Full story</figcaption></figure>
+<p>A look back at my translation history since 2013 and what research tells us about remembering words.</p>
+</a>
+</section>
+</main>
+</html>
