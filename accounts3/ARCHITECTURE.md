@@ -736,7 +736,8 @@ A mode rather than a page: a fixed overlay over the book, opened from the bar. T
 asks two things — **how to ask** (the word, or by ear) and **which fields** — then `fcPool()`
 builds the deck: enriched words only, since a bare capture has no meaning to hide, and by
 default without the ones already ticked. The deck is shuffled, lives in a local array, and
-is dropped when the overlay closes. Nothing about it is persisted.
+is dropped when the overlay closes. Nothing about it is persisted. Closing it part way gives
+back the page underneath; a finished round of cards goes to the book, wherever Study was opened from.
 
 The fields are checkboxes, so any number of them can go into one deck. `fcPool()` takes a
 `Set` of field ids and `fcSel` holds the ticks, out at module scope rather than read off the

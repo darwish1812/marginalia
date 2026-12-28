@@ -72,3 +72,22 @@ test('a cut card can be scrolled by hand and Close still closes', async ({ page 
   await page.click('#fc-x');
   await expect(page.locator('#fc')).toBeHidden();
 });
+
+/* A test started from You and finished ended on You, whatever the button said: closing the deck
+   only uncovered the page beneath it. Both buttons out of the end screen, at both shapes of the bar. */
+for (const [name, width, height] of /** @type {[string, number, number][]} */ ([['phone', 390, 844], ['tablet', 834, 1112], ['laptop', 1280, 800]]))
+  for (const way of ['the button', 'the ✕'])
+    test(`a finished test goes to the book, not to You: ${way}, ${name}`, async ({ page }) => {
+      await deck(page, width, height);
+      await page.click('#fc-x');
+      await page.click('.dest[data-dest="you"]');
+      await page.click('.dest[data-dest="study"]');
+      await page.evaluate(() => { fcSel = new Set(FIELDS.map(f => f.id)); fcSkip = false; fcFront = 'word'; fcStart(); fcAt = fcDeck.length - 1; fcDraw(); });
+      await page.click('#fc-card');
+      await page.click('#fc-k');
+      await expect(page.locator('#fc-close2')).toBeVisible();
+      await page.click(way === 'the button' ? '#fc-close2' : '#fc-x');
+      await expect(page.locator('#fc')).toBeHidden();
+      await expect(page.locator('.card').first()).toBeVisible();
+      await expect(page.locator('.dest[aria-current="true"]')).toHaveAttribute('data-dest', 'book');
+    });

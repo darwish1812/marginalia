@@ -5126,7 +5126,7 @@ function fcDone(){
        <button class="fc-know" id="fc-close2">Back to the book</button>
      </div>`;
   document.getElementById('fc-more').addEventListener('click', fcPickScreen);
-  document.getElementById('fc-close2').addEventListener('click', fcClose);
+  document.getElementById('fc-close2').addEventListener('click', fcLeave);
 }
 
 /* ---------- tested aloud ----------
@@ -6355,10 +6355,22 @@ function fcClose(){
   /* The deck is a room too — closed by its own ✕, by the rail, or by back. */
   histSync();
 }
+/* The reader's own ways out: the end screen's button and the ✕. The deck lies over
+   whatever was open when Study was pressed, and closing only lifts it off. So a test started
+   from You and finished ended on You, under a button that says "Back to the book". Once a
+   round is finished, both go to the book, as Escape always did (the panels' own Escape
+   closes You). Leaving before the end still gives back the page underneath. openPanel only
+   when a panel is there to close: it scrolls to the top, and a reader who came from the
+   book should find their place in it. */
+function fcLeave(){
+  const finished = !!document.getElementById('fc-close2');
+  fcClose();
+  if(finished && panelOpen()) openPanel(null);
+}
 
 /* The deck opens from the Study destination in the rail — see go() — rather than from a
    button in a toolbar that no longer exists. */
-document.getElementById('fc-x').addEventListener('click', fcClose);
+document.getElementById('fc-x').addEventListener('click', fcLeave);
 /* The field rows are real checkboxes inside their labels, so ticking is the browser's job and
    only the total is ours. Bulk and start stay on click; the fronts keep their pressed pair. */
 fcBody.addEventListener('change', e=>{
