@@ -1779,9 +1779,9 @@ test.describe('You, where the panel is narrow', () => {
 
   /* Was: the card sat under the iPhone's clock. openPanel() hides the head, and the head is
      the only thing carrying the status bar inset, so a panel has to ask for it.
-     env(safe-area-inset-top) is 0 in a desktop Chromium and cannot be emulated, so what is
-     checked here is that the rule is live and scoped: the phone's own 12px, and the desk's
-     22px left alone. The inset rides on top of the first of those. */
+     Here the inset is 0, so what is checked is the space without a clock: the phone's own 12px
+     and the desk's 22px. The inset rides on top of both; the test at the foot of this file
+     gives Chromium a clock and measures that. */
   test('a panel opens where the head would have been, not under the clock', async ({ page }) => {
     await page.setViewportSize(PHONE);
     await stock(page);
@@ -2035,3 +2035,26 @@ test.describe('the loading screen', () => {
     expect(t.lettered).toBeLessThan(700);
   });
 });
+
+/* On an iPad held sideways, from the home screen, the strip behind the clock covered the top of
+   You: the wide layout left 22px and the strip takes 12 and the clock's own height. The clock is
+   given to Chromium here, so the real rule is what is measured. */
+for (const [name, width, height, clock] of /** @type {[string, number, number, number][]} */ ([
+  ['iPad held sideways', 1194, 834, 32], ['iPad held upright', 834, 1194, 32], ['phone', 390, 844, 59], ['laptop', 1280, 800, 0]]))
+  test(`the top of every page in the bar is clear of the clock: ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: clock, topMax: clock } });
+    await page.goto('/index.local.html');
+    await page.locator('#packs button').first().click();
+    await page.locator('#packgo button').click();
+    await page.locator('.card').first().waitFor();
+    const at = await page.evaluate(() => {
+      const strip = document.querySelector('.topstrip').getBoundingClientRect().bottom;
+      return PANELS.map(p => { openPanel(p);
+        const first = [p, ...p.children].find(e => e.getBoundingClientRect().height > 0);
+        return { id: p.id, strip, top: first.getBoundingClientRect().top }; });
+    });
+    expect(at[0].strip).toBe(12 + clock);      // the clock really was given
+    for (const p of at) expect(p.top, p.id).toBeGreaterThanOrEqual(p.strip);
+  });

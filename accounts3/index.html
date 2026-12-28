@@ -808,8 +808,11 @@
      are now places you go rather than drawers that drop, so Add words is one press from
      anywhere instead of two, and nothing is absolutely positioned over the page any more. */
   .panels{padding:0 22px}
+  /* The inset as well as the 22px: with the head hidden a panel is the first thing on the page,
+     and on an iPad held sideways, on the home screen, .topstrip covers the clock and 12px more.
+     Only the narrow layout asked for it, so there the top of the first card was cut off. */
   .panel{
-    display:none; margin:22px 0 0; padding:24px; border:1px solid var(--rule);
+    display:none; margin:calc(22px + env(safe-area-inset-top,0px)) 0 0; padding:24px; border:1px solid var(--rule);
     border-radius:8px; background:var(--night-2); max-width:940px;
   }
   .panel.on{display:block}
