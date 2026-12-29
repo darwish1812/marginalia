@@ -521,7 +521,11 @@
   }
   .card:hover{transform:translateY(-2px); box-shadow:0 10px 26px rgba(0,0,0,.28)}
   .card.done{background:var(--paper-2)}
-  .card.done .word{text-decoration:line-through; text-decoration-color:rgba(34,36,63,.3); text-decoration-thickness:1.5px}
+  /* A line-through ran at the height of the bar of an e, and on a tablet a crossed c was read
+     as one. A line-through cannot be moved, so this is an underline raised into the letters.
+     At -.29em, a pixel under the old line, it covers the bar exactly; this is clear below it. */
+  .card.done .word{text-decoration:underline; text-decoration-color:rgba(34,36,63,.3); text-decoration-thickness:1.5px;
+    text-underline-offset:-.21em; text-decoration-skip-ink:none}
   /* on its way out from under a filter it no longer answers — see the mark handler */
   .card.leaving{opacity:0; transform:scale(.97); transition:opacity .16s ease, transform .16s ease}
   .top{display:flex; align-items:flex-start; gap:10px}

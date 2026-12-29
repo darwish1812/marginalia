@@ -585,6 +585,16 @@ back a card the filter had just taken away. Ticking a card that the current filt
 wants fades it out over 160ms rather than dropping it on the frame, so the next card does
 not spring up under a finger still coming down.
 
+**The line through a learned word is lower (December 2026).** A `line-through` ran at the height of
+the bar of an *e*, and on the reader's tablet a crossed *c* was read as one. It is an underline
+raised to `-.21em` now, since a line-through cannot be moved: 16 to 18px down the word, where the
+bar is at 14.5 to 15.5 and the old line was at 13 to 15. The first height chosen by eye, `-.29em`, was
+14 to 16, on the bar itself, and only measuring showed it. Mocked and turned down: a faded word, a
+pressed tick, a "Learned" watermark and a stamp (too much, on a book where nearly every word is
+learned), darker paper, a ribbon on what is left, a line under the word, a highlighter, and the
+line in the field's colour. **Cost:** the word looks a little less crossed out, and the line still
+passes through the foot of the *c*. Not yet seen on the tablet.
+
 **Every field keeps the same columns (December 2026).** The grid was `auto-fit`, which drops the
 columns a field has no card for, so under Not yet a field's last word was centred and wider than
 its neighbours: 560px against 445 at 1194 wide. It is `auto-fill` now, and a card has one width

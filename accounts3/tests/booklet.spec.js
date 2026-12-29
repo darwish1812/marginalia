@@ -145,6 +145,44 @@ test.describe('the book', () => {
     await expect(withPic.locator('.pic')).toBeVisible();
   });
 
+  /* Fault: the line through a learned word ran at the height of the bar of an e, and on a
+     tablet a crossed c was read as one. Read from the picture, since only the drawing says
+     where a line lands: the word is made "e c", and between the two letters there is only line. */
+  test('the line through a learned word runs below the bar of an e', async ({ page }) => {
+    await page.setViewportSize(TABLET);
+    await stock(page);
+    const card = page.locator('.card').first(), word = card.locator('.word');
+    await word.evaluate(w => { w.textContent = 'e c'; });
+    await page.evaluate(() => document.fonts.ready);
+    const rows = async (part) => {
+      const png = (await word.screenshot()).toString('base64');
+      return page.evaluate(async ([src, part]) => {
+        const img = new Image(); img.src = 'data:image/png;base64,' + src; await img.decode();
+        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+        const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+        const w = document.querySelector('.card .word'), r = document.createRange();
+        r.setStart(w.firstChild, part); r.setEnd(w.firstChild, part + 1);
+        const b = r.getBoundingClientRect(), at = Math.round(b.left + b.width / 2 - w.getBoundingClientRect().left);
+        const px = x.getImageData(at, 0, 1, c.height).data, bg = px[0], out = [];
+        for (let y = 0; y < c.height; y++) if (bg - px[y * 4] > 25) out.push(y);
+        return out;
+      }, [png, part]);
+    };
+    /* down the middle of an e: its top, its bar, its foot */
+    const runs = (await rows(0)).reduce((a, y) => {
+      if (a.length && y === a[a.length - 1].at(-1) + 1) a[a.length - 1].push(y); else a.push([y]);
+      return a;
+    }, []);
+    expect(runs.length, 'an e is a top, a bar and a foot').toBe(3);
+    await card.locator('.mark').click();
+    await page.mouse.move(0, 0);
+    await expect(card).toHaveClass(/done/);
+    await expect.poll(() => rows(1).then(r => r.length), 'the word is still crossed').toBeGreaterThan(0);
+    const line = await rows(1);
+    expect(line[0], 'the line is on the bar of the e').toBeGreaterThan(runs[1].at(-1));
+    expect(line.at(-1), 'the line is under the letters, not through them').toBeLessThan(runs[2][0]);
+  });
+
   /* Fault: under Not yet, a field with one word left had its card centred in the row and wider
      than the cards of the fields around it. Where three columns fit, a field with two had it too. */
   for (const [name, size] of [['phone', PHONE], ['tablet upright', TABLET],
