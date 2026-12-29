@@ -585,6 +585,20 @@ back a card the filter had just taken away. Ticking a card that the current filt
 wants fades it out over 160ms rather than dropping it on the frame, so the next card does
 not spring up under a finger still coming down.
 
+**The book by keyboard (December 2026).** Shift and an arrow open the card beside, above or below;
+with Ctrl as well, up says the open card's word and down its sentence, the same way round as in
+Study. Plain arrows always scroll. They were first to move between cards while one was open, which
+would have stopped the page scrolling under a reader who had only opened a card.
+The open card holds its height on the screen and the book moves behind it. Two others were tried in
+a running mockup: scrolling only when the card would not fit, where going down opened every card on
+the bottom edge with nothing visible below; and keeping the next row in view. The reader asked for
+this one, where they set the height by scrolling or by where they open a card. It is remembered from
+press to press, so a stop at either end of the book does not lose it.
+The keys keep out of the boxes, a selection, the sheets, the panels and Study, whose arrows are its
+own. By link has no rows, so only the reading keys work there. **Cost:** the page moves at every
+press up or down, a card opened at the very bottom hides what is under it until the reader scrolls,
+and the keys are named only in *View*, from 720px, since a page cannot tell if there is a keyboard.
+
 **The line through a learned word is lower (December 2026).** A `line-through` ran at the height of
 the bar of an *e*, and on the reader's tablet a crossed *c* was read as one. It is an underline
 raised to `-.21em` now, since a line-through cannot be moved: 16 to 18px down the word, where the

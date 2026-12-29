@@ -291,6 +291,13 @@
   .pop .prow:hover{background:rgba(241,239,233,.07); color:var(--paper)}
   .pop .prow:focus-visible{outline:2px solid var(--ink-1); outline-offset:-2px}
   .pop .prule{height:1px; background:var(--rule); margin:6px 0}
+  .lens-keys{display:none}
+  @media(min-width:720px){ .lens-keys{display:block} }
+  /* by link there are no rows to move along, though an open card can still be heard */
+  body:has(.by-link) .lens-keys p:not(.aloud),body.nosound .lens-keys .aloud{display:none}
+  .lens-keys p{display:flex; justify-content:space-between; gap:12px; margin:0; padding:5px 10px;
+    font:500 12px/1.4 "Archivo",sans-serif; color:var(--dim)}
+  .lens-keys b{font-weight:600; color:var(--paper)}
   .sw{
     margin-left:auto; flex:none; width:34px; height:19px; border-radius:99px;
     background:rgba(241,239,233,.16); position:relative; transition:background .16s ease;
@@ -2478,6 +2485,10 @@
           <button class="prow" id="study" aria-pressed="true">Study mode<span class="sw"></span></button>
           <button class="prow" id="arabic" aria-pressed="false">Arabic gloss<span class="sw"></span></button>
           <button class="prow" id="linksbtn" aria-pressed="true">Linked words<span class="sw"></span></button>
+          <!-- Nobody finds a key by themselves. Only where there may be a keyboard. -->
+          <div class="lens-keys"><div class="prule"></div><p><b>Shift + arrows</b><span>Move between cards</span></p>
+            <p class="aloud"><b>Ctrl + Shift + ↑</b><span>Hear the word</span></p>
+            <p class="aloud"><b>Ctrl + Shift + ↓</b><span>Hear the sentence</span></p></div>
         </div>
       </div>
       <div class="chips" id="inkchips"></div>
@@ -8036,11 +8047,83 @@ function openCard(card, on){
 }
 
 /* ---------- the keys ----------
-   / to search, and Escape above. The book is long and a mouse should never be the only
+   / to search, Shift and an arrow from card to card, Ctrl as well to hear the open one, and
+   Escape above. The book is long and a mouse should never be the only
    way down it. */
 document.addEventListener('keydown',e=>{
   if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if(e.key==='/'){ e.preventDefault(); go('book'); document.getElementById('q').focus(); }
+});
+
+/* Where the book's own keys keep out: the boxes, where Shift and an arrow select; the panels
+   and the sheets; and Study, which lies over the book and has arrows of its own. */
+const keysElsewhere = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || panelOpen()
+  || !document.getElementById('fc').hidden || !!document.querySelector('.ask-sheet:not([hidden]), .card-menu')
+  || !getSelection().isCollapsed;              // over a selection they grow it
+
+/* Shift and an arrow open the card beside, above or below (December 2026). Plain arrows scroll,
+   always: they were to move between cards themselves while one was open, and the page would then
+   have stopped scrolling under a reader who had only opened a card.
+
+   The open card holds its height on the screen and the book moves behind it. The page first
+   moved only when the card would not fit, so going down every card opened on the bottom edge
+   with nothing to be seen below it. The reader sets the height, by where a card is opened or by
+   scrolling, and it is kept from press to press: read afresh each time, a stop at either end of
+   the book, where the page can go no further, would lose it for good. */
+let keyTop = null, keyCard = null, keyY = 0;   // the height, and the card and scroll it was left with
+let keyCol = null;                             // the column up and down hold to, past a short row
+document.addEventListener('keydown', e => {
+  const way = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-1, ArrowDown:1}[e.key];
+  if(!way || !e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+  if(keysElsewhere(e) || byLink) return;       // by link the words stand in families, not in rows
+  const cards = [...book.querySelectorAll('.card')].filter(c => c.getClientRects().length);
+  if(!cards.length) return;
+  e.preventDefault();
+
+  const box = c => c.getBoundingClientRect(), nav = box(document.querySelector('.nav'));
+  const head = box(document.querySelector('.headwrap')).bottom;
+  const foot = nav.top > innerHeight / 2 ? nav.top : innerHeight;     // a phone's bar is at the bottom
+  const from = cards.find(c => c.classList.contains('open'));
+  /* none open, or one the reader has scrolled away from: begin with what is on the screen */
+  const fresh = !from || box(from).bottom < head || box(from).top > foot;
+  let to;
+  if(fresh || e.key === 'ArrowLeft' || e.key === 'ArrowRight'){
+    keyCol = null;
+    to = fresh ? cards.find(c => box(c).top >= head) || cards[0] : cards[cards.indexOf(from) + way];
+  } else {
+    /* offsetTop and not the drawn box: a card lifts 2px under the mouse, and the others in its
+       row were then taken for the row below. */
+    if(keyCol === null) keyCol = from.offsetLeft;
+    const past = cards.filter(c => (c.offsetTop - from.offsetTop) * way > 0);
+    if(past.length){
+      const row = past.at(way > 0 ? 0 : -1).offsetTop;
+      to = past.filter(c => c.offsetTop === row)
+        .reduce((a, c) => Math.abs(c.offsetLeft - keyCol) < Math.abs(a.offsetLeft - keyCol) ? c : a);
+    }
+  }
+  if(!to) return;                              // past the first card or the last
+  if(fresh || keyCard !== from || Math.abs(scrollY - keyY) > 1){
+    const at = fresh ? to : from;
+    keyTop = box(at).top + (at.matches(':hover') ? 2 : 0);
+  }
+  openCard(to, true);
+  /* never at the cost of the card itself: a long one low down is lifted until it fits */
+  const want = Math.max(head + 8, Math.min(keyTop, foot - 8 - to.offsetHeight));
+  scrollBy({top: box(to).top - want, behavior:'instant'});
+  keyCard = to; keyY = scrollY;
+});
+book.addEventListener('click', () => { keyCol = null; });
+
+/* With Ctrl as well, up says the open card's word and down its sentence, the same way round as
+   in Study. They press the card's own speakers, so again stops it, as a second tap does. A held
+   key repeats, and would start and stop it many times a second, so repeats do nothing. */
+document.addEventListener('keydown', e => {
+  if(!e.ctrlKey || !e.shiftKey || e.altKey || e.metaKey || !/^Arrow(Up|Down)$/.test(e.key)) return;
+  if(keysElsewhere(e) || document.body.classList.contains('nosound')) return;
+  const card = book.querySelector('.card.open'); if(!card) return;
+  e.preventDefault();
+  const word = e.key === 'ArrowUp', btn = card.querySelector(word ? '.say' : '.say-ex');
+  if(btn && !e.repeat) speak(word ? card.dataset.word : card.dataset.ex, btn);
 });
 
 /* Pictures are a preference, not data/* Pictures are a preference, not data: the class hides them everywhere at once and the
