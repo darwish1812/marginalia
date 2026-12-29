@@ -145,6 +145,33 @@ test.describe('the book', () => {
     await expect(withPic.locator('.pic')).toBeVisible();
   });
 
+  /* Fault: under Not yet, a field with one word left had its card centred in the row and wider
+     than the cards of the fields around it. Where three columns fit, a field with two had it too. */
+  for (const [name, size] of [['phone', PHONE], ['tablet upright', TABLET],
+    ['tablet sideways', { width: 1194, height: 834 }], ['laptop', DESKTOP],
+    ['wide window', { width: 1695, height: 900 }]]) {
+    test(`a field with one word left lines up with the others: ${name}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await stock(page);
+      /* one word left in the first field, two in the second, three in the third */
+      for (let f = 0; f < 3; f++) {
+        await page.locator('.sec').nth(f).locator('.mark').evaluateAll(
+          (marks, keep) => marks.slice(keep).forEach(m => m.click()), f + 1);
+      }
+      await page.locator('#lensbtn').click();
+      await page.locator('[data-filter="todo"]').click();
+      const boxes = [];
+      for (let f = 0; f < 3; f++) {
+        const cards = page.locator('.sec').nth(f).locator('.card:visible');
+        await expect(cards).toHaveCount(f + 1);
+        /* offset sizes, not the drawn box: a card lifts and fades as it is touched */
+        boxes.push(await cards.first().evaluate(c => [c.offsetLeft, c.offsetWidth]));
+      }
+      expect(boxes[0], 'one word against three').toEqual(boxes[2]);
+      expect(boxes[1], 'two words against three').toEqual(boxes[2]);
+    });
+  }
+
   /* Was: hearing a word is the point of this booklet and the speaker went missing from
      every card but the desktop inspector. */
   test('every card carries its speaker', async ({ page }) => {

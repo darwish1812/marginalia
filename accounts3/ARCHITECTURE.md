@@ -585,6 +585,13 @@ back a card the filter had just taken away. Ticking a card that the current filt
 wants fades it out over 160ms rather than dropping it on the frame, so the next card does
 not spring up under a finger still coming down.
 
+**Every field keeps the same columns (December 2026).** The grid was `auto-fit`, which drops the
+columns a field has no card for, so under Not yet a field's last word was centred and wider than
+its neighbours: 560px against 445 at 1194 wide. It is `auto-fill` now, and a card has one width
+and one left edge at each screen size. **Cost:** a bare space after a field's last card, widest
+where three columns fit; there a field of two words also has narrower cards than it had, 458px
+for 560 at 1695 wide.
+
 **The book by date (December 2026).** The reader could not find again the words they had just
 added: alphabetical inside each field scatters an evening's words over eight fields. *View* has
 *In what order: By field / By date*, remembered on the device. By date the headings are days,

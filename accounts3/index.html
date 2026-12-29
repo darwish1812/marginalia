@@ -492,12 +492,17 @@
   /* Columns are whatever fits while every card stays between 430 and 560px.
      430 is the floor that keeps three columns on a 1440 laptop; the cap is
      what stops a single column running long on an iPad. */
-  /* the max must stay flexible: auto-fit counts tracks off a definite maximum,
+  /* the max must stay flexible: the browser counts tracks off a definite maximum,
      so a 560px cap here would hold the laptop at two columns. The cap lives on
-     .card instead, which keeps a lone column from running long. */
+     .card instead, which keeps a lone column from running long.
+
+     auto-fill and not auto-fit, which drops the columns a field has no card for. Under Not
+     yet a field with one word left had its card centred and wider than the cards around it:
+     560px against 445 on a tablet held sideways. Keeping the empty columns costs a bare
+     space after a field's last card. */
   .grid{
     display:grid; gap:13px; justify-content:center; justify-items:center;
-    grid-template-columns:repeat(auto-fit, minmax(min(100%,430px), 1fr));
+    grid-template-columns:repeat(auto-fill, minmax(min(100%,430px), 1fr));
   }
   @media(min-width:900px){ .grid{gap:15px} }
 
