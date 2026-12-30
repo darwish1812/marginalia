@@ -214,6 +214,27 @@
 
   /* ---------- the head above the book ---------- */
   .stage{min-width:0}
+
+  /* ---------- a newer booklet ----------
+     Over the bottom of the book, and only the book: #book is hidden behind every other room.
+     Sticky and not fixed, because the rail beside the book has three widths and the middle of
+     what is left has no number to give it. No height of its own, so nothing moves when it comes.
+     Under the head and its menu, which must be able to lie over it. */
+  .newer{position:sticky; z-index:15; bottom:22px; height:0; display:flex; justify-content:center;
+         align-items:flex-end; pointer-events:none}
+  .newer[hidden],.views:has(#book[hidden]) + .newer{display:none}
+  .newer button{
+    pointer-events:auto; flex:none; display:flex; align-items:center; gap:9px; height:44px; padding:0 20px;
+    border:0; border-radius:99px; background:var(--ink-1); color:var(--night); cursor:pointer;
+    font:600 13px/1 "Archivo",system-ui,sans-serif; box-shadow:0 8px 26px rgba(0,0,0,.45);
+  }
+  .newer button:focus-visible{outline:2px solid var(--paper); outline-offset:3px}
+  .newer svg{width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.8;
+             stroke-linecap:round; stroke-linejoin:round}
+  /* It stands after the rooms, and they are never shorter than the screen: after a book filtered
+     to one card it came up to the middle of the page. */
+  .views{min-height:calc(100dvh - 90px)}
+  @media(max-width:719px){ .newer{bottom:calc(71px + max(6px, env(safe-area-inset-bottom,0px)))} }
   .headwrap{position:sticky; top:0; z-index:20}
   /* What an iPhone reads the colour behind the clock from, and without which it blurs the top
      of the page instead. It looks 4px down the middle of the screen for something fixed, as
@@ -2760,6 +2781,8 @@
       <main id="book"></main>
       <p class="empty" id="empty">No entry matches that. Try a shorter word.</p>
       </div>
+      <div class="newer" id="newer" hidden><button>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.2"/><path d="M20 5v6h-6"/></svg>New version</button></div>
     </div>
   </div>
 
@@ -7167,6 +7190,7 @@ async function apply(data){
   W = loaded.words;
   CORRECTIONS = loaded.corrections;
   render(); loadProgress(); showLocal(); renderFields();
+  backToPlace();
   /* Deliberately not awaited: the booklet is already readable, and whether there is a
      gateway behind it changes one button. A slow or dead function must not hold up the
      words. It resolves into manual mode if anything at all goes wrong. Until it does, the
@@ -8045,6 +8069,70 @@ document.addEventListener('keydown',e=>{
   if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if(e.key==='/'){ e.preventDefault(); go('book'); document.getElementById('q').focus(); }
 });
+
+/* ---------- a newer booklet (December 2026) ----------
+   The worker answers with the copy it has and fetches the new one for next time, so a publish
+   was seen on the opening after next, and on an iPad that wakes the same page for days, not at
+   all. So the booklet asks, when it opens and when it is come back to, and offers the new one.
+   It never reloads by itself: that would take the page from under a reader.
+
+   There is no version to compare (VERSION is bumped by hand and has been forgotten), so the
+   scripts and styles are: is every one in the published page also in this one? Asked that way
+   round because extensions add their own to a page, and would otherwise keep the button up for
+   ever. A publish that changes only the markup is not noticed, and comes as it always did. */
+const newer = document.getElementById('newer'), BACK = 'vocab-back';
+let newerAsked = 0;
+const partsOf = d => [...d.querySelectorAll('script:not([src]), style')].map(e => e.textContent);
+async function askNewer(){
+  if(!newer.hidden || Date.now() - newerAsked < 6e4) return;
+  newerAsked = Date.now();
+  try{
+    const r = await fetch(location.pathname, {cache:'no-cache'});    // sw.js lets this one through
+    if(!r.ok) return;
+    const there = new DOMParser().parseFromString(await r.text(), 'text/html');
+    if(!there.getElementById('book')) return;        // a hotel's sign-in page is not a new version
+    const mine = new Set(partsOf(document));
+    /* Only ever shown. Two askings can cross, and a slow answer from before the publish took the
+       button away again. */
+    if(!partsOf(there).every(p => mine.has(p))) newer.hidden = false;
+  }catch(e){}                                        // offline: nothing to offer
+}
+if(!/\.(local|test)\.html$/.test(location.pathname)){
+  addEventListener('load', askNewer);
+  document.addEventListener('visibilitychange', () => { if(!document.hidden) askNewer(); });
+}
+/* A reload forgets the search, the marks, the field, the open card, the place and whatever was
+   pasted into Add and not yet saved. All of it is carried over, for this tab only and once. */
+newer.addEventListener('click', e => {
+  if(!e.target.closest('button')) return;
+  const open = book.querySelector('.card.open'), at = open || topCard();
+  try{
+    sessionStorage.setItem(BACK, JSON.stringify({y: scrollY, open: open && open.dataset.w,
+      at: at && at.dataset.w, top: at && at.getBoundingClientRect().top,
+      q: qBox.value, mark: markFilter, field: fieldFilter, raw: document.getElementById('raw').value}));
+    history.scrollRestoration = 'manual';            // or the browser moves the page after us
+  }catch(err){}
+  location.reload();
+});
+function backToPlace(){
+  let k = null;
+  try{ k = JSON.parse(sessionStorage.getItem(BACK)); sessionStorage.removeItem(BACK); }catch(e){}
+  if(!k) return;
+  const raw = document.getElementById('raw'), card = w => w && book.querySelector(`.card[data-w="${CSS.escape(w)}"]`);
+  if(k.raw){ raw.value = k.raw; raw.dispatchEvent(new Event('input', {bubbles:true})); }
+  qBox.value = k.q || '';
+  if(k.field !== null) setField(k.field);
+  document.querySelector(`[data-filter="${k.mark}"]`).click();       // and this applies all three
+  if(card(k.open)) byLink ? mapOpen(k.open) : openCard(card(k.open), true);
+  /* Held by a card and not by a number: the new version may draw everything above it taller. */
+  const hold = () => {
+    const c = card(k.at);
+    scrollTo({top: c && c.getClientRects().length ? scrollY + c.getBoundingClientRect().top - k.top : k.y, behavior:'instant'});
+    return scrollY;
+  };
+  const y = hold();
+  document.fonts.ready.then(() => { if(scrollY === y) hold(); history.scrollRestoration = 'auto'; });
+}
 
 /* Where the book's own keys keep out: the boxes, where Shift and an arrow select; the panels
    and the sheets; and Study, which lies over the book and has arrows of its own. */

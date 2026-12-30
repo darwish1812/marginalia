@@ -585,6 +585,18 @@ back a card the filter had just taken away. Ticking a card that the current filt
 wants fades it out over 160ms rather than dropping it on the frame, so the next card does
 not spring up under a finger still coming down.
 
+**A newer version is offered (December 2026).** The worker answers with the copy it has and fetches
+the new one behind it, so a publish was seen on the opening after next, and on an iPad that wakes the
+same page for days, not at all. The booklet now asks when it opens and when it is come back to, at most
+once a minute, and floats *New version* over the bottom of the book. Pressing it reloads and brings
+back the search, the marks, the field, the open card at its height, and anything pasted into Add and
+not saved. Three places were mocked: a fifth item in the menu, which covers nothing and is easy to
+miss; a bar under the search box, which takes 40px; and this, which the reader chose.
+There is no version number to trust, so the page's own scripts and styles are compared with the
+published ones. **Cost:** it covers part of a card until it is pressed; a publish that changes only the
+markup is not noticed, and arrives as it did before; and the page is asked for once more at each
+opening. Ignored, the new version still comes by itself at a later opening.
+
 **The rail holds still on a tablet held upright (December 2026).** Between 720 and 1179px it was
 `position:relative`, for the fold button to stand against, which undid the sticky it has at every
 other width, and the four destinations went up the page with the cards. Sticky holds the button too.

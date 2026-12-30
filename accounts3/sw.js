@@ -62,6 +62,19 @@ const VENDOR = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
    offline: every control on it is a call to the gateway. Always network. */
 const isConsole = url => /(^|\/)admin\.html$/.test(url.pathname);
 
+const isPage = url => /(^|\/)(index\.html)?$/.test(url.pathname);
+/* The page is fetched twice at an opening: behind the copy, and when the booklet asks. The one asked
+   for first was sometimes kept last, over a newer one, and "New version" then brought back the old.
+   So each takes a number, and one that comes in behind a later one is not kept. Read to the end
+   first: a slow body would otherwise be overtaken while it was being written. */
+let turns = 0;
+const kept = new Map();
+async function keepPage(req, res, turn) {
+  const body = await res.text(), path = new URL(req.url).pathname;
+  if (turn < (kept.get(path) || 0)) return;
+  kept.set(path, turn);
+  await (await caches.open(CACHE)).put(req, new Response(body, { headers: { 'content-type': res.headers.get('content-type') || 'text/html' } }));
+}
 const isScript = url => /\.js$/.test(url.pathname);
 const SCRIPT_MS = 4000;      /* a network that has not answered by then is taken for none */
 
@@ -110,6 +123,20 @@ self.addEventListener('fetch', e => {
   if (!mine && req.url !== VENDOR) return;      // Supabase, and anything else, goes out.
   if (mine && isConsole(url)) return;           // the console is always live
 
+  /* The booklet asking whether it is still the newest. Nothing else fetches the page by script.
+     Asked of the network, and kept before it is answered, so that the reload it leads to gets
+     the new one: answered from the copy like the rest, it could only ever say "still the newest". */
+  if (mine && req.mode !== 'navigate' && req.cache === 'no-cache' && isPage(url)) {
+    const turn = ++turns;
+    e.respondWith((async () => {
+      const res = await fetch(req);
+      /* a network's own sign-in page also answers ok, and would be kept as the booklet */
+      if (res.ok && (await res.clone().text()).includes('id="book"')) await keepPage(req, res.clone(), turn);
+      return res;
+    })());
+    return;
+  }
+
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const hit = await cache.match(req, { ignoreSearch: true });
@@ -117,10 +144,11 @@ self.addEventListener('fetch', e => {
     /* no-cache: GitHub Pages lets a file be kept for ten minutes, and the browser's own copy would
        be handed back here as if it had come from the network. */
     const script = mine && isScript(url);
+    const page = mine && isPage(url), turn = page ? ++turns : 0;
     const live = fetch(req, script ? { cache: 'no-cache' } : {}).then(res => {
       /* An opaque response has status 0 and is still worth keeping — that is what a no-cors
          fetch of the vendor script looks like. A real error is not. */
-      if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone()).catch(() => {});
+      if (res && (res.ok || res.type === 'opaque')) (page ? keepPage(req, res.clone(), turn) : cache.put(req, res.clone())).catch(() => {});
       return res;
     }).catch(() => null);
 
