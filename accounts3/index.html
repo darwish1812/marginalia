@@ -291,13 +291,6 @@
   .pop .prow:hover{background:rgba(241,239,233,.07); color:var(--paper)}
   .pop .prow:focus-visible{outline:2px solid var(--ink-1); outline-offset:-2px}
   .pop .prule{height:1px; background:var(--rule); margin:6px 0}
-  .lens-keys{display:none}
-  @media(min-width:720px){ .lens-keys{display:block} }
-  /* by link there are no rows to move along, though an open card can still be heard */
-  body:has(.by-link) .lens-keys p:not(.aloud),body.nosound .lens-keys .aloud{display:none}
-  .lens-keys p{display:flex; justify-content:space-between; gap:12px; margin:0; padding:5px 10px;
-    font:500 12px/1.4 "Archivo",sans-serif; color:var(--dim)}
-  .lens-keys b{font-weight:600; color:var(--paper)}
   .sw{
     margin-left:auto; flex:none; width:34px; height:19px; border-radius:99px;
     background:rgba(241,239,233,.16); position:relative; transition:background .16s ease;
@@ -2485,10 +2478,6 @@
           <button class="prow" id="study" aria-pressed="true">Study mode<span class="sw"></span></button>
           <button class="prow" id="arabic" aria-pressed="false">Arabic gloss<span class="sw"></span></button>
           <button class="prow" id="linksbtn" aria-pressed="true">Linked words<span class="sw"></span></button>
-          <!-- Nobody finds a key by themselves. Only where there may be a keyboard. -->
-          <div class="lens-keys"><div class="prule"></div><p><b>Shift + arrows</b><span>Move between cards</span></p>
-            <p class="aloud"><b>Ctrl + Shift + ↑</b><span>Hear the word</span></p>
-            <p class="aloud"><b>Ctrl + Shift + ↓</b><span>Hear the sentence</span></p></div>
         </div>
       </div>
       <div class="chips" id="inkchips"></div>

@@ -597,7 +597,8 @@ press to press, so a stop at either end of the book does not lose it.
 The keys keep out of the boxes, a selection, the sheets, the panels and Study, whose arrows are its
 own. By link has no rows, so only the reading keys work there. **Cost:** the page moves at every
 press up or down, a card opened at the very bottom hides what is under it until the reader scrolls,
-and the keys are named only in *View*, from 720px, since a page cannot tell if there is a keyboard.
+and nothing in the app names the keys. Three lines in *View* did for a day; the reader had not
+asked for them and took them out.
 
 **The line through a learned word is lower (December 2026).** A `line-through` ran at the height of
 the bar of an *e*, and on the reader's tablet a crossed *c* was read as one. It is an underline

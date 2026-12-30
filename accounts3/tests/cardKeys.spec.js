@@ -272,22 +272,6 @@ test('a test in Study keeps its own arrows, and the book behind it stays put', a
   }
 });
 
-/* Fault: the key named where there is no keyboard, or where it does nothing. */
-test('the View menu names the keys, but not on a phone or by link', async ({ page }) => {
-  await book(page, LAPTOP);
-  await page.click('#lensbtn');
-  const line = t => page.locator('.lens-keys p', { hasText: t });
-  await expect(line('Shift + arrowsMove between cards')).toBeVisible();
-  await expect(line('Ctrl + Shift + ↑Hear the word')).toBeVisible();
-  await expect(line('Ctrl + Shift + ↓Hear the sentence')).toBeVisible();
-  for (const p of await page.locator('.lens-keys p').all()) expect((await p.boundingBox()).height, 'a line of keys wrapped').toBeLessThan(30);
-  await page.click('[data-order="link"]');
-  await expect(line('Move between cards')).toBeHidden();
-  await page.click('[data-order="field"]');
-  await page.setViewportSize(PHONE);
-  await expect(page.locator('.lens-keys')).toBeHidden();
-});
-
 /* speak() is real and only the engine is caught, so what is checked is what would be heard. */
 async function listen(page) {
   await page.evaluate(() => {
