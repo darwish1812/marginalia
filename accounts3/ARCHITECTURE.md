@@ -585,6 +585,10 @@ back a card the filter had just taken away. Ticking a card that the current filt
 wants fades it out over 160ms rather than dropping it on the frame, so the next card does
 not spring up under a finger still coming down.
 
+**The rail holds still on a tablet held upright (December 2026).** Between 720 and 1179px it was
+`position:relative`, for the fold button to stand against, which undid the sticky it has at every
+other width, and the four destinations went up the page with the cards. Sticky holds the button too.
+
 **The book by keyboard (December 2026).** Shift and an arrow open the card beside, above or below;
 with Ctrl as well, up says the open card's word and down its sentence, the same way round as in
 Study. Plain arrows always scroll. They were first to move between cards while one was open, which

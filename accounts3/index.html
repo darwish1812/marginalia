@@ -365,7 +365,9 @@
      down the edge, the field index beside them, the book taking the rest. */
   @media(min-width:720px) and (max-width:1179px){
     .shell{grid-template-columns:292px minmax(0,1fr)}
-    .nav{flex-direction:row; align-items:stretch; position:relative}
+    /* No position here. It said relative, for the fold button to stand against, which undid the
+       sticky above: the rail went up the page with the cards. Sticky holds that button as well. */
+    .nav{flex-direction:row; align-items:stretch}
     /* The rail runs down the edge here, so the fold button cannot sit in a row above it
        without claiming a column of its own. It stands over the rail instead, and the
        destinations begin below where it stands. */
