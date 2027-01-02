@@ -322,9 +322,19 @@ reaches the booklet: a word kept has one card, as before.
 Mocked beside typing the Arabic, meaning and sentence in by hand, and beside saying what was meant
 in a few words; the reader chose this. **Cost:** a word with two meanings is a line longer in the
 list (64px on a phone or a tablet, 35 on a laptop), every enrichment asks one thing more, and it is no help
-when the meaning wanted is not the one offered. The field and the picture stay as they were, the
-first because it may be the reader's own choice; the picture's own mark then searches by the new
-meaning. Only in the list being added, like the mark above.
+when the meaning wanted is not the one offered. The field stays as it was, because it may be the
+reader's own choice. Only in the list being added, like the mark above.
+
+**The picture goes with the meaning.** It stayed at first, on the grounds that its own mark could
+find another, and that was wrong: the first word switched live showed a stick being cut beside "to
+gradually reduce something until less remains". Each meaning now has its own. The words change at
+once and the picture follows, since a drawing takes several times as long: the gateway's `/draw`
+draws by the template's own rule for `"s"`, and where that says the meaning is a thing, a photograph
+is looked for as for any word. Going back shows the first picture again, and neither is asked for
+twice. A picture that comes after the reader has gone back waits with the meaning it is for, and one
+that comes after Keep goes to the card. `/draw` is given the meaning and not the word: told
+"whittle", the model drew a knife on wood for the meaning of reducing. It is not charged for, as it
+only ever follows a switch, which is.
 
 Tried on Haiku outside the gateway, with the drawing rules left out, on twelve words twice: every
 word with two meanings had the other named (7 of 7, then 8 of 8) and the rest had none. The first

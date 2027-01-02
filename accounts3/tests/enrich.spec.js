@@ -790,3 +790,119 @@ test('every Arabic turned down is sent, and none is taken for a new one', async 
   await expect(r.locator('.pv-arn')).toHaveText('No new Arabic this time.');
   await expect(r.locator('.pv-a')).toHaveText('بِذُلٍّ');
 });
+
+/* The picture goes with the meaning (January 2027). Switched to "to reduce something", whittle still
+   showed the stick being cut. The drawing is lent through testDraw and comes when the test says. */
+const art = fill => `<svg viewBox='0 0 600 400'><path d='M100 50 H500 V350 H100 Z' fill='${fill}'/></svg>`;
+const photo = { src: 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Grave.jpg', by: 'A. Nother', lic: 'CC0', page: 'https://commons.wikimedia.org/wiki/File:Grave.jpg' };
+async function drawnList(page, { size = PHONE, s = art('#C4485C') } = {}) {
+  await add(page, { size, words: ['whittle', 'docile'] });
+  await page.route('**/upload.wikimedia.org/**', r => r.fulfill({ contentType: 'image/svg+xml', body: art('#3F9A85').replace('<svg', "<svg xmlns='http://www.w3.org/2000/svg'") }));
+  await page.evaluate(c => {
+    window.__draw = []; window.__pics = []; window.__got = [];
+    testSense = async () => c;
+    testDraw = word => new Promise((ok, no) => { window.__draw.push(word); window.__drawOk = ok; window.__drawNo = no; });
+    testPicture = async words => { window.__pics.push(words); return window.__got; };
+  }, CARVE);
+  await press(page);
+  await answer(page, [{ ...REDUCE, s }, { ...card('docile'), s: art('#A5713F') }]);
+  await expect(page.locator('#keep')).toHaveText('Keep these 2 words');
+}
+const pic = page => pvRow(page, 'whittle').locator('.pv-slot img');
+const turn = page => alt(page, 'whittle').getByRole('button').click();
+const drawn = (page, s) => page.evaluate(s => window.__drawOk({ s }), s);
+const keepAll = async page => { await page.locator('#keep').click(); await expect(page.locator('#mergemsg')).toContainText('Merged 2 words.'); };
+const keptPic = page => page.evaluate(() => decodeURIComponent(W.find(x => x.w === 'whittle').i || ''));
+
+/* Faults: the picture of the meaning left behind shown, or kept, with the new one; the words held
+   back until the drawing is done; the new one drawn for the old meaning; the first picture lost,
+   or either drawn again, on the way back; and a press charged for its picture too. */
+test('each meaning has its own picture', async ({ page }) => {
+  await drawnList(page);
+  await expect(pic(page)).toHaveAttribute('src', /C4485C/i);
+  await turn(page);
+  await expect(pvRow(page, 'whittle').locator('.pv-d')).toHaveText(CARVE.d);
+  await expect(pic(page), 'the old picture with the new meaning').toHaveCount(0);
+  await expect(pvRow(page, 'whittle').locator('.pv-slot')).toHaveClass(/looking/);
+  await expect(page.locator('.pv-pics')).toHaveText('Looking for pictures');
+  expect(await page.evaluate(() => window.__draw)).toEqual([{ w: 'whittle', p: 'verb', d: CARVE.d }]);
+  await drawn(page, art('#3F9A85'));
+  await expect(pic(page)).toHaveAttribute('src', /3F9A85/i);
+  await expect(page.locator('.pv-pics')).toHaveText('2 pictures');
+  await turn(page);
+  await expect(pic(page)).toHaveAttribute('src', /C4485C/i);
+  await turn(page);
+  await expect(pic(page)).toHaveAttribute('src', /3F9A85/i);
+  expect(await page.evaluate(() => window.__draw.length), 'drawn again').toBe(1);
+  expect(await used(page)).toBe(3);
+  await keepAll(page);
+  expect(await keptPic(page)).toMatch(/3F9A85/i);
+});
+
+/* Faults: a drawing that comes after the reader has gone back landing on the meaning it is not of,
+   or lost; and a picture left out for one meaning taken for left out of the other. */
+test('a drawing that comes late goes to the meaning it is for', async ({ page }) => {
+  await drawnList(page);
+  await pvRow(page, 'whittle').locator('.pv-slot').click();
+  await page.getByRole('button', { name: 'Leave it out', exact: true }).click();
+  await turn(page); await turn(page);
+  await expect(pvRow(page, 'whittle').locator('.pv-slot')).toHaveText('Left out');
+  await drawn(page, art('#3F9A85'));
+  await expect(page.locator('.pv-pics')).toHaveText('1 picture');
+  await expect(pvRow(page, 'whittle').locator('.pv-slot')).toHaveText('Left out');
+  await turn(page);
+  await expect(pic(page)).toHaveAttribute('src', /3F9A85/i);
+});
+
+/* Fault: nothing for a meaning that is a thing, for which there is no drawing but a photograph. */
+test('a meaning that is a thing is given a photograph', async ({ page }) => {
+  await drawnList(page);
+  await page.evaluate(p => { window.__got = [{ w: 'whittle', pic: p }]; }, photo);
+  await turn(page);
+  await drawn(page, null);
+  await expect(pic(page)).toHaveAttribute('src', photo.src);
+  expect(await page.evaluate(() => window.__pics.at(-1))).toEqual([{ w: 'whittle', p: 'verb', d: CARVE.d }]);
+});
+
+/* Faults: a drawing that fails leaving the place turning for ever, or no way to try again; and the
+   old picture, from the list or from a card already in the book, kept with the new meaning. */
+test('a drawing that fails says so, and the old one is not kept instead', async ({ page }) => {
+  await drawnList(page);
+  await page.evaluate(() => { W.push({ w: 'whittle', f: 1, d: '', i: 'data:image/svg+xml,old' }); });
+  await turn(page);
+  await page.evaluate(() => window.__drawNo(new Error('no')));
+  await expect(pvRow(page, 'whittle').locator('.pv-slot')).toHaveText('No picture yet');
+  await expect(page.locator('.pv-pics')).toHaveText('1 picture, the rest did not arriveTry again');
+  await keepAll(page);
+  expect(await keptPic(page)).toBe('');
+});
+
+/* Fault: a word kept before its drawing came, and the drawing thrown away. */
+test('a drawing that comes after Keep goes to the card', async ({ page }) => {
+  await drawnList(page);
+  await turn(page);
+  await expect.poll(() => page.evaluate(() => window.__draw.length)).toBe(1);
+  await keepAll(page);
+  await expect(page.locator('#mergemsg')).toContainText('Pictures still being looked for will appear on the cards.');
+  expect(await keptPic(page)).toBe('');
+  await drawn(page, art('#3F9A85'));
+  await expect.poll(() => keptPic(page)).toMatch(/3F9A85/i);
+});
+
+/* Fault: a photograph still being looked for when the word was switched, put on the other meaning. */
+test('a photograph for the first meaning does not land on the second', async ({ page }) => {
+  await add(page, { words: ['whittle', 'docile'] });
+  await page.evaluate(c => {
+    testSense = async () => c; testDraw = () => new Promise(() => {});
+    testPicture = () => new Promise(ok => { window.__picOk = ok; });
+  }, CARVE);
+  await press(page);
+  await answer(page, [REDUCE, card('docile')]);
+  await turn(page);
+  await expect(pvRow(page, 'whittle').locator('.pv-d')).toHaveText(CARVE.d);
+  await page.evaluate(p => window.__picOk([{ w: 'whittle', pic: p }]), photo);
+  await expect(pvRow(page, 'docile').locator('.pv-slot')).toHaveText('No picture');
+  await expect(pic(page)).toHaveCount(0);
+  await turn(page);
+  await expect(pic(page)).toHaveAttribute('src', photo.src);
+});

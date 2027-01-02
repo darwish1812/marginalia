@@ -9113,6 +9113,7 @@ function previewPic(x){
   if(!P.art.has(x)) P.art.set(x, typeof x.s==='string' ? artToSrc(x.s).src || null : null);
   if(P.art.get(x)) return {src:P.art.get(x)};
   if(x.i) return picOf(x.i);
+  if(P.turned.has(x)) return null;                      // the book's picture is for the meaning it left
   const had = W.find(o=>o.i && norm(o.w)===norm(x.w)) || (x.x && W.find(o=>o.i && norm(o.w)===norm(String(x.x))));
   return had ? picOf(had.i) : null;
 }
@@ -9127,7 +9128,7 @@ function paintSlot(x){
   const s = document.createElement(p ? 'button' : 'div');
   s.className = 'pv-slot';
   cell.appendChild(s);
-  const looking = !p && P.looking.has(norm(x.w));
+  const looking = !p && (P.drawing.has(x) ? P.turned.has(x) : P.looking.has(norm(x.w)));
   if(p){
     s.type = 'button';
     s.setAttribute('aria-expanded', String(big));
@@ -9212,12 +9213,13 @@ async function anotherPic(x){
   if(!P || P.saving || P.busy.has(x)) return;
   P.busy.add(x); P.says.delete(x);
   P.rows.get(x).querySelectorAll('.pv-next').forEach(b=>b.classList.add('busy'));
+  const turned = P.turned.has(x);
   let say = '', pool = P.pools.get(x), at = 0;
   try{
     if(!pool){
       const now = previewPic(x), found = await commonsPics(P.phrase.get(norm(x.w)) || searchWords(x.q) || x.w);
       pool = {at:0, all:[null, ...found.filter(v=>!now || picOf(v).src!==now.src)]};      // null: as it came
-      P.pools.set(x, pool);
+      if(P.turned.has(x)===turned) P.pools.set(x, pool);
     }
     const all = pool.all; at = pool.at;
     if(all.length===1) say = previewPic(x) ? 'No others' : 'None found';
@@ -9233,6 +9235,7 @@ async function anotherPic(x){
   if(P.saving) await P.saving;
   P.busy.delete(x);
   if(PENDING!==P) return;                               // kept, or thrown away, as it was showing
+  if(P.turned.has(x)!==turned) return paintSlot(x);     // switched meanwhile: this is for the meaning it left
   if(say) P.says.set(x, say);
   else{
     pool.at = at;
@@ -9288,10 +9291,10 @@ function paintPics(){
   if(!el) return;
   const n = P.arr.filter(x=>!previewProblems(x).length && !P.out.has(x) && previewPic(x)).length;
   const have = n===1 ? '1 picture' : n + ' pictures';
-  el.textContent = P.looking.size ? 'Looking for pictures'
+  el.textContent = P.looking.size || P.drawing.size ? 'Looking for pictures'
                  : P.missed.size ? (n ? have + ', the rest did not arrive' : 'Pictures did not arrive')
                  : n ? have : 'No pictures';
-  if(P.missed.size && !P.looking.size){
+  if(P.missed.size && !P.looking.size && !P.drawing.size){
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'pv-again'; b.textContent = 'Try again';
     b.addEventListener('click', ()=> lookAhead(P));
@@ -9306,6 +9309,7 @@ async function lookAhead(P){
   if(!photosOn()) return;
   const want = P.arr.filter(x=>!previewProblems(x).length && !P.asked.has(norm(x.w)) && !previewPic(x));
   want.forEach(x=>{ P.missed.delete(norm(x.w)); P.looking.add(norm(x.w)); });
+  const was = new Set(want.filter(x=>P.turned.has(x)));       // which of its meanings each is asked for
   const show = part => { if(PENDING===P){ part.forEach(paintSlot); paintPics(); } };
   show(want);
   for(let k = 0; k < want.length; k += 20){
@@ -9318,10 +9322,11 @@ async function lookAhead(P){
     part.forEach(x=>{ const n=norm(x.w); P.looking.delete(n); (got && !late.has(n) ? P.asked : P.missed).add(n); });
     if(P.kept){ if(got) await landPhotos(got.filter(g=>g && !P.bare.has(norm(String(g.w||''))))); continue; }
     (got||[]).forEach(g=>{
-      if(g && g.q) P.phrase.set(norm(String(g.w||'')), String(g.q));      // better words to search by than the word
-      const v = g && g.pic ? photoValue(g.pic) : '';
-      const x = picOf(v) && part.find(o=>norm(o.w)===norm(String(g.w||'')));
-      if(x) x.i = v;
+      const x = g && part.find(o=>norm(o.w)===norm(String(g.w||'')));
+      if(!x) return;
+      if(g.q && P.turned.has(x)===was.has(x)) P.phrase.set(norm(x.w), String(g.q));      // better words to search by than the word
+      const v = g.pic ? photoValue(g.pic) : '';
+      if(picOf(v)) givePic(P, x, was.has(x), 'i', v);
     });
     show(part);
   }
@@ -9427,7 +9432,7 @@ function showPreview(arr, madeFields, near = new Map()){
              looking:new Set(), asked:new Set(), missed:new Set(), bare:new Set(), saving:null, kept:false,
              chosen:new Map(), pools:new Map(), phrase:new Map(), says:new Map(), busy:new Set(),
              arOld:new Map(), arBusy:new Set(), arSays:new Map(), arSeen:new Map(),
-             other:new Map(), seBusy:new Set(), seSays:new Map(),
+             other:new Map(), seBusy:new Set(), seSays:new Map(), turned:new Set(), drawing:new Set(),
              home:homeFresh()};
   /* The summary described a list that has now been sent and answered. Left standing it
      read "2 to enrich" above two enriched words waiting to be kept — a sentence about
@@ -9483,14 +9488,17 @@ document.getElementById('keep').addEventListener('click', async ()=>{
   if(!take.length) return;
   btn.disabled=true; msg.className='note'; msg.textContent='Saving…';
   P.bare = new Set([...P.out, ...P.all.filter(x=>!P.arr.includes(x))].map(x=>norm(x.w)));
-  const looked = new Set([...P.asked, ...P.looking, ...P.bare]), late = P.looking.size > 0;
+  const drawing = take.filter(c=>[...P.drawing].some(x=>x.w===c.w && P.turned.has(x))).map(c=>norm(c.w));
+  const looked = new Set([...P.asked, ...P.looking, ...P.bare, ...drawing]), late = P.looking.size > 0 || drawing.length > 0;
+  /* nor the book's own picture, for a word kept in the meaning that picture is not of */
+  const bare = new Set([...P.bare, ...[...P.turned].filter(x=>!previewPic(x)).map(x=>norm(x.w))]);
   let res, saved;
   /* not a field whose every word was then left out */
   const H = P.home, home = H.made && (H.taken.length || take.some(x=>x.f===H.made.id)) ? H.made : null;
   P.saving = new Promise(ok=>{ saved = ok; });
   try{
     if(home) await addField(home);                      // first: a word cannot go into a field there is not
-    res = await mergeArray(take, {looked, bare:P.bare}); P.kept = res.ok;
+    res = await mergeArray(take, {looked, bare}); P.kept = res.ok;
   }
   catch(e){ await dropField(home); msg.className='note bad'; msg.textContent='Nothing kept — '+errText(e); btn.disabled=false; return; }
   finally{ P.saving = null; saved(); }
@@ -9947,8 +9955,9 @@ function paintArabic(x){
    card for that one (the gateway's /sense): meaning, sentence, Arabic and warning together, so
    the card agrees with itself. Mocked beside typing it in and saying what was meant; the reader
    chose this. The one left behind is kept, so going back and forth is asked for, and charged,
-   once. The field stays as it is, since it may be the reader's own choice, and so does the
-   picture, but another one is then looked for by the new meaning. */
+   once. The field stays as it is, since it may be the reader's own choice. The picture stayed too
+   at first, and a stick being cut stood beside "to reduce something until less remains": now each
+   meaning has its own, drawn (the gateway's /draw) or found after the words have changed. */
 let testSense = null;       // a test lends the gateway's answer here
 const SENSE = ['p','d','e','a','n','o','q'];
 function otherOf(x){
@@ -9987,18 +9996,69 @@ async function switchSense(x){
     if(PENDING!==P) return;                             // kept, or thrown away, while it was asked
     if(!c){ P.seSays.set(x, say); return paintOther(x); }
     /* close in meaning was said of the other sense; sounding alike holds for both */
-    to = {card:c, near:(P.near.get(x) || []).filter(t=>t.kind==='sounds'), phrase:searchWords(c.q)};
+    to = {card:c, near:(P.near.get(x) || []).filter(t=>t.kind==='sounds'), phrase:searchWords(c.q), pics:{}, first:true};
     if(GATEWAY){ GATEWAY.quota_used = (GATEWAY.quota_used||0) + 1; showQuota(); }
   }
   const k = norm(x.w), put = (m, key, v)=>{ if(v===undefined) m.delete(key); else m.set(key, v); };
   P.other.set(x, {card:Object.fromEntries(SENSE.map(s=>[s, x[s]])), near:P.near.get(x), phrase:P.phrase.get(k),
-                  arOld:P.arOld.get(x)});
+                  arOld:P.arOld.get(x), pics:{s:x.s, i:x.i, chosen:P.chosen.get(x), pool:P.pools.get(x), out:P.out.has(x)}});
   SENSE.forEach(s=>{ x[s] = to.card[s]; });
+  if(P.turned.has(x)) P.turned.delete(x); else P.turned.add(x);
+  x.s = to.pics.s; x.i = to.pics.i; P.art.delete(x); P.says.delete(x);
+  put(P.chosen, x, to.pics.chosen); put(P.pools, x, to.pics.pool);
+  if(to.pics.out) P.out.add(x); else P.out.delete(x);
   put(P.near, x, to.near); put(P.phrase, k, to.phrase || undefined); put(P.arOld, x, to.arOld);
-  P.arSays.delete(x); P.pools.delete(x);
+  P.arSays.delete(x);
   const held = P.rows.get(x).querySelector('.pv-alt').contains(document.activeElement);
-  paintMeaning(x); paintArabic(x);
+  paintMeaning(x); paintArabic(x); paintSlot(x); paintPics();
+  if(to.first) pictureOther(P, x);
   if(held) P.rows.get(x).querySelector('.pv-alt button').focus({preventScroll:true});
+}
+/* A picture that has come, put with the meaning it was asked for: that may by now be the one the
+   reader has switched away from, and it waits there. */
+function givePic(P, x, turned, key, v){
+  if(P.turned.has(x)===turned){ x[key] = v; if(key==='s') P.art.delete(x); }
+  else if(P.other.has(x)) P.other.get(x).pics[key] = v;
+}
+let testDraw = null;        // a test lends the gateway's drawing here
+async function askDrawing(word){
+  if(testDraw) return testDraw(word);
+  const {data:{session}} = await sb.auth.getSession();
+  if(!session) throw new Error('signed out');
+  const r = await toGateway('/draw', {method:'POST',
+    headers:{Authorization:'Bearer ' + session.access_token, 'Content-Type':'application/json'}, body: JSON.stringify({word})});
+  if(!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+/* The picture for the other meaning, asked for once: a drawing, or a photograph where the meaning
+   is a thing. Kept before it comes, it goes to the card, as any picture still looked for does. */
+async function pictureOther(P, x){
+  if(!P.rows.get(x).classList.contains('has-slot')) return;
+  const n = norm(x.w), word = askFor(x);
+  P.drawing.add(x); P.asked.delete(n); P.missed.delete(n);
+  paintSlot(x); paintPics();
+  let s = '', src = '', photo = null, missed = false;
+  try{
+    if(!GATEWAY || GATEWAY.drawings!==false){ s = ((await askDrawing(word)) || {}).s; src = s ? artToSrc(s).src || '' : ''; }
+    if(!src && !(P.saving || P.kept || PENDING===P)) return;
+    if(!src){
+      const got = await askPictures([word]);
+      photo = (got || []).find(g=>g && g.pic) || null;
+      missed = !got || got.some(g=>g && g.missed);
+    }
+  }catch(e){ missed = true; }
+  if(P.saving) await P.saving;
+  P.drawing.delete(x);
+  if(P.kept){
+    if(!P.turned.has(x) || P.bare.has(n)) return;
+    if(src) await landDrawing(x.w, src); else if(photo) await landPhotos([photo]);
+    return;
+  }
+  if(PENDING!==P) return;
+  if(missed) P.missed.add(n); else{ P.asked.add(n); P.missed.delete(n); }
+  if(src) givePic(P, x, true, 's', s);
+  else if(photo && picOf(photoValue(photo.pic))) givePic(P, x, true, 'i', photoValue(photo.pic));
+  paintSlot(x); paintPics();
 }
 function paintOther(x){
   const P = PENDING, row = P.rows.get(x), n = row.querySelector('.pv-alt'), busy = P.seBusy.has(x), say = P.seSays.get(x);
@@ -10070,6 +10130,12 @@ async function findPhotos(list, replace){
   return found;
 }
 function askFor(x){ return {w:x.w, p:x.p||'', d:x.d||''}; }
+/* A drawing that came after its word was kept. */
+async function landDrawing(w, src){
+  const x = W.find(o=>norm(o.w)===norm(w));
+  if(!x || x.i || !(await store.setPictures({[norm(x.w)]:src}))) return;
+  x.i = src; repaintPic(x);
+}
 /* An answer, put on the words it is for: saved first, then shown. */
 async function landPhotos(got, replace){
   let found = 0;

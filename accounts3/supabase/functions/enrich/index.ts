@@ -26,7 +26,7 @@ import { arabicPrompt, cleanSense, parseArabic } from './arabic.ts';
 import { cleanOther, type Other, parseCard, sensePrompt } from './sense.ts';
 import { cleanNear, MAX_NEW, nearPrompt, parseNear } from './near.ts';
 import { parseSounds, soundPairs, soundPrompt } from './sounds.ts';
-import { drawingsOn, withoutDrawings } from './drawings.ts';
+import { drawPrompt, parseDrawing, drawingsOn, withoutDrawings } from './drawings.ts';
 import { modelCaller, whyRefused } from '../_shared/model.ts';
 import { aloudWordsOf, CALL_FROM, faceOf, hasAloudWords, hasFace, MANNERS, mannerOf, VIDEO_BY, VIDEO_FOR, videoBy, videoChange, videoFor } from '../_shared/company.ts';
 import { anamFaceOf, anamLengthOf, hasAnamFace, hasAnamLength, hasAnamVoice } from '../_shared/anam.ts';
@@ -683,6 +683,41 @@ Deno.serve(async (req) => {
       await db.from('runs').update({ error: ((whole ? 'sense: ' : 'arabic: ') + String(e.message ?? e)).slice(0, 300), ms: Date.now() - started, requested: 0, ...spent })
         .eq('id', run.data!.id);
       return json({ error: 'model', message: whole ? 'It could not be written for the other meaning.' : 'No new Arabic this time.' }, 502);
+    }
+  }
+
+  // ---- POST /draw -------------------------------------------------------
+  //
+  // The drawing for a word switched to its other meaning (drawings.ts). By itself and after
+  // /sense, because a drawing takes several times as long as the words, and the reader would wait
+  // for both. The switch was counted, and this comes with it, so like /picture it is logged as a
+  // run of no words. {"s":null} sends the booklet to look for a photograph instead.
+  if (route === '/draw' && req.method === 'POST') {
+    const tcap = await capability('translate');
+    if (!tcap?.provider_id || !tcap?.model || !tcap.provider) return json({ error: 'unconfigured' }, 503);
+    if (!tcap.enabled && !(await isAdmin(user.id))) return json({ error: 'disabled' }, 503);
+
+    const x = cleanSense((await req.json().catch(() => null))?.word);
+    if (!x) return json({ error: 'bad word', message: 'A word with "w" and "d".' }, 400);
+    const prompt = drawingsOn(cfg) ? drawPrompt(cfg.template.replaceAll('\r\n', '\n'), x) : null;
+    if (!prompt) return json({ s: null });
+
+    const prov = tcap.provider;
+    const apiKey = await keyFor(tcap.provider_id, user.id);
+    if (!apiKey && !isLocalEndpoint(prov.endpoint)) return json({ error: 'no key' }, 503);
+    const { callOnce, spent } = modelCaller(prov, apiKey, tcap.model, cfg.temperature ?? prov.temperature ?? null, cfg.max_tokens ?? prov.max_tokens ?? 4000, prov.effort);
+
+    const run = await db.from('runs').insert({ app_id: APP_ID, subject: user.id, model: tcap.model, requested: 0 }).select('id').single();
+    const started = Date.now();
+    try {
+      const got = parseDrawing((await callOnce(prompt)).text);
+      if (!got) throw new Error('the reply was not a drawing');
+      await db.from('runs').update({ returned: 0, ms: Date.now() - started, ...spent }).eq('id', run.data!.id);
+      return json(got);
+    } catch (e: any) {
+      await db.from('runs').update({ error: ('draw: ' + String(e.message ?? e)).slice(0, 300), ms: Date.now() - started, ...spent })
+        .eq('id', run.data!.id);
+      return json({ error: 'model', message: 'No picture this time.' }, 502);
     }
   }
 

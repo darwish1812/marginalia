@@ -165,6 +165,11 @@ of the allowance, and a failure as none. **Deploy this function first, then publ
 run `supabase/load-templates.sql`:** it is the template that names a second meaning, so until it is
 loaded nothing is offered, and nothing can be pressed that would fail.
 
+`POST /draw` draws the picture for a word just switched. It takes `{"word":{"w","p","d"}}` and answers
+`{"s":"<svg …>"}`, or `{"s":null}` where drawings are off or the meaning is a thing, and the booklet
+looks for a photograph. It counts as no words of the allowance. Against the function before it, a
+switched word says *No picture yet* and can be tried again.
+
 `POST /near` says which word already in the booklet a new one means nearly the same as. It takes
 `{"words":["squabble"],"held":[{"name":"Conflict","words":["quarrel"]}]}`, up to 10 new words, and
 answers `{"near":[{"w":"squabble","to":"quarrel"}],"sounds":[{"w":"nuisance","to":"nuance","sure":true}]}`:

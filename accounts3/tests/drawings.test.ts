@@ -1,6 +1,6 @@
 // The instructions with the drawing left out (December 2026). Each case names the fault it stands for.
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
-import { drawingsOn, withoutDrawings } from '../supabase/functions/enrich/drawings.ts';
+import { drawingsOn, drawPrompt, parseDrawing, withoutDrawings } from '../supabase/functions/enrich/drawings.ts';
 
 const read = (f: string) => Deno.readTextFileSync(f).replaceAll('\r\n', '\n');
 const PAGE = read('index.html');
@@ -48,4 +48,27 @@ Deno.test('drawings are on until they are turned off, and the gateway asks', () 
   assertStringIncludes(g, 'const template = drawingsOn(cfg) ? kept : withoutDrawings(kept);');
   assertStringIncludes(g, 'patch.drawings = c.drawings === true;');
   assertStringIncludes(g, 'drawings: drawingsOn(cfg),');
+});
+
+// Faults: a drawing asked for by rules of its own, which drift from the ones the rest are drawn by;
+// the word's other rules sent with it; and the meaning left out, when it is all that is new. And the
+// word sent: told "whittle", the model drew a knife on wood for the meaning of reducing.
+Deno.test('one drawing is asked for by the same rule, for the meaning given', () => {
+  const p = drawPrompt(FULL, { w: 'whittle', p: 'verb', d: 'To reduce something bit by bit.' } as { p: string; d: string })!;
+  const rule = FULL.slice(FULL.indexOf('10. "s" = ') + 4, FULL.indexOf('\n11. "q" = '));
+  assert(rule.length > 5000);
+  assertStringIncludes(p, rule);
+  assertStringIncludes(p, 'Meaning (verb): To reduce something bit by bit.\n');
+  assert(!p.includes('whittle'), 'the word was sent');
+  assert(!/"[adenoqf]" = |\{\{|Wikimedia/.test(p), 'another rule came with it');
+  assertEquals(drawPrompt('Draw something.', { p: '', d: 'b' }), null);
+  assertEquals(drawPrompt(withoutDrawings(FULL), { p: '', d: 'b' }), null);
+});
+
+// Faults: "no drawing, find a photograph" taken for a failure, and a failure for that.
+Deno.test('a drawing, a word for a photograph, and no answer are told apart', () => {
+  const s = "<svg viewBox='0 0 600 400'></svg>";
+  assertEquals(parseDrawing('```json\n' + JSON.stringify({ s }) + '\n```'), { s });
+  assertEquals(parseDrawing('{"s":null}'), { s: null });
+  for (const bad of ['', 'Here it is.', '{}', '{"s":"a candle"}', '{"s":7}']) assertEquals(parseDrawing(bad), null, bad);
 });
