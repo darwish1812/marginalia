@@ -4128,8 +4128,11 @@ function closeCardMenu(){
 function placeCardMenu(menu, btn, fromLeft){
   const r = btn.getBoundingClientRect();
   const mh = menu.offsetHeight, mw = menu.offsetWidth, pad = 8;
+  /* On a phone the room ends at the bar of destinations, which stands over the menu: measured to
+     the edge of the screen, the last choice lay under Study and a press on it went there. */
+  const bar = document.querySelector('.dests').getBoundingClientRect(), end = bar.top > innerHeight / 2 ? bar.top : innerHeight;
   let top = r.bottom + pad;
-  if(top + mh > innerHeight - pad) top = Math.max(pad, r.top - mh - pad);
+  if(top + mh > end - pad) top = Math.max(pad, r.top - mh - pad);
   let left = fromLeft ? r.left : r.right - mw;
   if(left + mw > innerWidth - pad) left = innerWidth - mw - pad;
   if(left < pad) left = pad;

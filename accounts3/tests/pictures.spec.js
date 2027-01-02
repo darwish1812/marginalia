@@ -485,6 +485,22 @@ test.describe('before a word is kept', () => {
     expect((await saved(page, 'tankard')).f).toBe(two.id);
   });
 
+  /* Fault: room for the menu measured to the bottom of the screen, so wherever the tag stood low
+     the last choices lay under the bar of destinations, and a press on one of them went there. */
+  test('no choice of field lies under the bar at the bottom', async ({ page }) => {
+    await list(page, [back('tankard'), back('quiddity')]);
+    const tag = row(page, 'tankard').locator('.pv-f'), menu = page.locator('.card-menu');
+    for (let pad = 0; pad <= 320; pad += 40) {
+      await page.evaluate(async pad => { document.getElementById('preview').style.paddingTop = pad + 'px'; await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok))); }, pad);
+      const seen = await tag.evaluate(t => { const b = t.getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === t; });
+      if (!seen) continue;
+      await tag.evaluate(t => t.click());
+      const end = await menu.evaluate(m => { const b = m.getBoundingClientRect(); return b.bottom - document.querySelector('.dests').getBoundingClientRect().top; });
+      expect(end, `with the tag ${pad}px lower`).toBeLessThanOrEqual(0);
+      await tag.evaluate(t => t.click());
+    }
+  });
+
   /* Faults: merging strips a word of the spelling it was typed in, and leaving a picture out
      strips the picture; done to the list itself, a save that failed and was tried again
      recorded no misspelling, and "Use it" brought back a picture that was then not saved. */
