@@ -906,3 +906,62 @@ test('a photograph for the first meaning does not land on the second', async ({ 
   await turn(page);
   await expect(pic(page)).toHaveAttribute('src', photo.src);
 });
+
+/* Looking for another picture of a deed (January 2027). The reader had whittle, and a round of
+   presses showed no wood being carved: one search was made, by the model's phrase, and Commons
+   matches words. "whittling" alone finds it. Commons is answered here, by what was searched for. */
+async function commonsSays(page, found) {
+  const asked = [];
+  await page.route(/commons\.wikimedia\.org\/w\/api\.php/, r => {
+    const q = new URL(r.request().url()).searchParams.get('gsrsearch').split(' filetype:')[0];
+    asked.push(q);
+    const names = found[q] || [], headers = { 'access-control-allow-origin': '*' };
+    if (names === 'busy') return r.fulfill({ json: { error: { code: 'ratelimited' } }, headers });
+    return r.fulfill({ headers, json: { query: { pages: Object.fromEntries(names.map((n, i) => [i, { index: i + 1, title: `File:${n}.jpg`,
+      imageinfo: [{ thumburl: `https://upload.wikimedia.org/${n}.jpg`.replace('.org/', '.org/wikipedia/commons/'), descriptionurl: `https://commons.wikimedia.org/wiki/File:${n}.jpg` }] }])) } } });
+  });
+  return asked;
+}
+const other = page => pvRow(page, 'whittle').getByRole('button', { name: 'Show another picture' });
+const shows = (page, n) => expect(pic(page)).toHaveAttribute('src', new RegExp(`/${n}\\.jpg$`));
+
+/* Faults: the deed itself never searched for; the model's words, which are the better for some,
+   given up; one search's pictures all coming before the other's; and the same one shown twice. */
+test('another picture of a deed is looked for by the deed and by the phrase, in turn', async ({ page }) => {
+  await drawnList(page);
+  const asked = await commonsSays(page, { whittling: ['stove', 'hands'], 'man whittling wood': ['road', 'stove', 'mummy'] });
+  await page.evaluate(() => { PENDING.arr.find(x => x.w === 'whittle').q = 'man whittling wood'; });
+  for (const n of ['stove', 'road', 'hands', 'mummy']) { await other(page).click(); await shows(page, n); }
+  await other(page).click();
+  await expect(pic(page), 'not round to the first again').toHaveAttribute('src', /^data:/);
+  expect(asked).toEqual(['whittling', 'man whittling wood']);
+});
+
+/* Fault: one search refused, and what the other found thrown away with it; or both refused, and
+   said to be none found. */
+test('one search refused leaves the other, and both refused can be tried again', async ({ page }) => {
+  await drawnList(page);
+  const says = { whittling: 'busy', 'man whittling wood': 'busy' };
+  await commonsSays(page, says);
+  await page.evaluate(() => { PENDING.arr.find(x => x.w === 'whittle').q = 'man whittling wood'; });
+  await pvRow(page, 'whittle').locator('.pv-next').click();
+  await expect(pvRow(page, 'whittle').locator('.pv-say')).toHaveText('Try again');
+  says['man whittling wood'] = ['road'];
+  await pvRow(page, 'whittle').locator('.pv-next').click();
+  await shows(page, 'road');
+});
+
+/* Faults: a word misspelt, which Commons finds nothing for; an adverb taken for a verb; the thing a
+   noun names looked for as a deed first; and a phrase made into one word. */
+test('the words searched by', async ({ page }) => {
+  await add(page, { words: ['whittle'] });
+  const by = o => page.evaluate(([o, q]) => searchesFor(o, q), [o, o.q]);
+  for (const [w, ing] of Object.entries({ whittle: 'whittling', flog: 'flogging', plead: 'pleading', sew: 'sewing', die: 'dying', flee: 'fleeing', temper: 'tempering', fix: 'fixing', quit: 'quitting' }))
+    expect(await by({ w, p: 'verb' })).toEqual([ing]);
+  expect(await by({ w: 'abet', p: 'verb', e: 'He *abetted* the thief.' })).toEqual(['abetting']);
+  expect(await by({ w: 'meekly', p: 'adverb', q: 'bowed head' })).toEqual(['bowed head']);
+  expect(await by({ w: 'harrow', p: 'noun / verb', q: 'farm harrow' })).toEqual(['farm harrow', 'harrowing']);
+  expect(await by({ w: 'bear down', p: 'verb', q: 'storm ship' })).toEqual(['storm ship']);
+  expect(await by({ w: 'lictor', p: 'noun' })).toEqual(['lictor']);
+  expect(await by({ w: 'whittle', p: 'verb', q: 'Whittling' })).toEqual(['whittling']);
+});

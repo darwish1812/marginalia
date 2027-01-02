@@ -9217,7 +9217,7 @@ async function anotherPic(x){
   let say = '', pool = P.pools.get(x), at = 0;
   try{
     if(!pool){
-      const now = previewPic(x), found = await commonsPics(P.phrase.get(norm(x.w)) || searchWords(x.q) || x.w);
+      const now = previewPic(x), found = await picsFor(x, P.phrase.get(norm(x.w)) || searchWords(x.q));
       pool = {at:0, all:[null, ...found.filter(v=>!now || picOf(v).src!==now.src)]};      // null: as it came
       if(P.turned.has(x)===turned) P.pools.set(x, pool);
     }
@@ -9284,6 +9284,36 @@ async function commonsPics(q){
     return photoValue({src:String(i.thumburl||'').split('?')[0], by:plain((m.Artist||{}).value) || 'unknown',
                        lic:plain((m.LicenseShortName||{}).value) || 'see Commons', page:String(i.descriptionurl||'')});
   }).filter(picOf).slice(0,6);
+}
+/* What to search by, best first. One search was made, by the model's words, and for an action they
+   failed: Commons matches words and not what is meant, so "man whittling wood" gave a mummy and a
+   road sign, and "pleading woman clasped hands" one castle, where "whittling" and "pleading" alone
+   gave the deed itself. But "besieging" gives maps where "medieval siege army" gives sieges. Tried
+   on ten such words, neither was the better for all, so both are asked and take turns. */
+function searchesFor(x, phrase){
+  const p = String(x.p||'').toLowerCase(), deed = /\bverb\b/.test(p) ? doing(x) : '';
+  const all = !deed ? [phrase || x.w] : /^verb/.test(p) ? [deed, phrase] : [phrase, deed];
+  return all.filter((q, i)=>q && all.findIndex(o=>norm(o||'')===norm(q))===i);
+}
+/* whittle, whittling. Whether the last letter doubles turns on the stress, which the spelling does
+   not show past one syllable, so there the form the sentence used is asked: "abetted". */
+function doing(x){
+  const w = String(x.w||'').trim().toLowerCase(), used = ((/\*([^*]+)\*/.exec(x.e||'') || [])[1] || '').toLowerCase();
+  if(!/^[a-z]{2,}$/.test(w)) return '';
+  if(/^[a-z]+ing$/.test(used) && used.slice(0, 2)===w.slice(0, 2)) return used;
+  if(/ie$/.test(w)) return w.slice(0, -2) + 'ying';
+  if(/[^eoy]e$/.test(w)) return w.slice(0, -1) + 'ing';
+  const twice = /^[^aeiou]*(qu)?[aeiou][^aeiouwxy]$/.test(w) || used.startsWith(w + w.slice(-1));
+  return w + (twice ? w.slice(-1) : '') + 'ing';
+}
+/* One search after another, as Commons asks, and a refusal counts only when nothing came at all. */
+async function picsFor(x, phrase){
+  const got = [], out = [];
+  let why = null;
+  for(const q of searchesFor(x, phrase)) try{ got.push(await commonsPics(q)); }catch(e){ why = e; }
+  for(let i = 0; i < 6; i++) for(const g of got) if(g[i] && !out.some(v=>picOf(v).src===picOf(g[i]).src)) out.push(g[i]);
+  if(!out.length && why) throw why;
+  return out;
 }
 /* How the search stands, in the line that counts the words. */
 function paintPics(){

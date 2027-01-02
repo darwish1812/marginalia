@@ -344,6 +344,16 @@ rule now says the warning must make sense alone.
 The refresh above sent only the gloss being replaced, so the one before it could come back as new
 and be charged for. It now sends every gloss refused (`no`), and neither side takes one of them.
 
+**Another picture of a deed is looked for twice (January 2027).** The mark on a picture made one
+search, by the phrase the model gave, and a reader going round whittle's saw nobody carving wood.
+Commons matches words, not meaning: "man whittling wood" gave a mummy and a road sign, and "pleading
+woman clasped hands" one castle, where "whittling" and "pleading" alone gave the deed. Nor is the
+short form always the better: "besieging" gives maps and "medieval siege army" sieges. So a verb is
+searched for by both and the results take turns (`searchesFor`, `picsFor`). Tried on real searches
+for ten verbs. **Cost:** a second search on the first press, and some that do not fit are still among
+them; the reader judges, and nothing is asked of the model. Commons' own categories were tried too:
+"Whittling" holds a family portrait and a scout's neckerchief before anybody whittling.
+
 **Photographs, from Wikimedia Commons (December 2026).** The model drew a picture for any
 word naming something that could be photographed, and those drawings misled: a loom drawn by
 a model is a few lines that could be anything, and a reader trusts a picture before a
