@@ -27,6 +27,15 @@ Deno.test('the prompt carries the meaning, the sentence and the gloss to replace
   assertStringIncludes(p, 'Arabic only, the clarifier too');
 });
 
+// Fault: only the last gloss refused was sent, so the one before it came back as new.
+Deno.test('every gloss refused is named, and none is passed on', () => {
+  const x = cleanSense({ ...MEEKLY, no: ['بِخُنوع', MEEKLY.a, 7, ''] })!;
+  assertEquals(x.no, ['بِخُنوع']);
+  assertStringIncludes(arabicPrompt(x), 'Glosses refused before it: بِخُنوع\n');
+  assertEquals(parseArabic('{"a":"بِخُنوع"}', x), null);
+  assertEquals(arabicPrompt(cleanSense(MEEKLY)!).includes('refused'), false);
+});
+
 // Faults: English passed on as the new Arabic; the old gloss handed back as if new, which
 // charges the reader for nothing; and a reply in a fence taken for no reply.
 Deno.test('only a new gloss in Arabic is passed on', () => {

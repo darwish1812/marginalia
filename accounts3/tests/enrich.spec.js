@@ -644,3 +644,149 @@ test('with nothing to write it, there is no mark', async ({ page }) => {
   await expect(page.locator('.pv-are')).toHaveCount(0);
   await expect(page.locator('.pv-arn')).toHaveCount(0);
 });
+
+/* A word written again for its other meaning (January 2027). The reader's own case: whittle came
+   back as reducing bit by bit when carving was meant, and its Arabic, asked for again and again,
+   stayed right for the wrong meaning. The gateway's answer is lent through testSense. */
+const REDUCE = { ...card('whittle'), p: 'verb', d: 'To reduce something bit by bit over time.', e: 'Rents *whittled* away their savings.',
+  a: 'يَقْضِمُ', n: 'Often followed by away or down.', o: 'to carve wood with a knife' };
+const CARVE = { p: 'verb', d: 'To shape wood by cutting small pieces off it.', e: 'He sat and *whittled* a small bird.',
+  a: 'نَحَتَ', n: null, o: 'to reduce bit by bit', q: 'whittling wood' };
+async function senseList(page, size = PHONE, pictures = false) {
+  await add(page, { size, words: ['whittle', 'docile'] });
+  await page.evaluate(() => {
+    window.__se = [];
+    testSense = word => new Promise((ok, no) => { window.__se.push(word); window.__seOk = ok; window.__seNo = no; });
+    testArabic = async word => { window.__ar = word; return 'بَرَى'; };
+  });
+  if (pictures) await page.evaluate(() => { testPicture = async () => []; });
+  await press(page);
+  await answer(page, [REDUCE, card('docile')]);
+  await expect(page.locator('#keep')).toHaveText('Keep these 2 words');
+}
+const alt = (page, w) => pvRow(page, w).locator('.pv-alt');
+const used = page => page.evaluate(() => GATEWAY.quota_used);
+
+/* Faults: no way from one meaning to the other; only part of the card changed, so that it
+   contradicts itself; the way back asked for, and charged, again; an Arabic put right under one
+   meaning lost by looking at the other; the line on a word that has one meaning; the press
+   opening the row; and the meaning shown but not the one kept, or its working parts kept too. */
+test('a word with two meanings is switched to the other in one press, and back', async ({ page }) => {
+  await senseList(page);
+  const r = pvRow(page, 'whittle'), line = alt(page, 'whittle'), go = line.getByRole('button');
+  await expect(alt(page, 'docile')).toHaveCount(0);
+  await expect(line).toHaveText('Also: to carve wood with a knifeUse this one');
+  await page.getByRole('button', { name: 'Write the Arabic for whittle again' }).click();
+  await expect(r.locator('.pv-a')).toHaveText('بَرَى');
+  expect(await used(page)).toBe(3);
+
+  await go.click();
+  await expect(line).toHaveText('Writing it again…');
+  expect(await page.evaluate(() => window.__se)).toEqual([{ w: 'whittle', p: 'verb', d: REDUCE.d, e: REDUCE.e, a: 'بَرَى', o: REDUCE.o }]);
+  await page.evaluate(c => window.__seOk(c), CARVE);
+  await expect(r.locator('.pv-d')).toHaveText(CARVE.d);
+  await expect(r.locator('.pv-a')).toHaveText('نَحَتَ');
+  await expect(r.locator('.pv-e')).toHaveText('He sat and whittled a small bird.');
+  await expect(r.locator('.pv-n'), 'a warning about the other meaning').toHaveCount(0);
+  await expect(r.locator('.pv-arn'), 'the old Arabic offered is for the other meaning').toBeHidden();
+  await expect(line).toHaveText('Also: to reduce bit by bitUse this one');
+  await expect(r, 'the press opened the row').not.toHaveClass(/open/);
+  expect(await used(page)).toBe(4);
+
+  await go.click();
+  await expect(r.locator('.pv-d')).toHaveText(REDUCE.d);
+  await expect(r.locator('.pv-a')).toHaveText('بَرَى');
+  await expect(r.locator('.pv-arn')).toHaveText('New Arabic.Bring back the old one');
+  await go.click();
+  await expect(r.locator('.pv-a')).toHaveText('نَحَتَ');
+  expect(await page.evaluate(() => window.__se.length), 'asked for again').toBe(1);
+  expect(await used(page), 'charged again').toBe(4);
+
+  await page.locator('#keep').click();
+  await expect(page.locator('#mergemsg')).toContainText('Merged 2 words.');
+  const kept = await page.evaluate(() => W.find(x => x.w === 'whittle'));
+  expect(kept).toMatchObject({ p: 'verb', d: CARVE.d, e: CARVE.e, a: 'نَحَتَ' });
+  for (const k of ['n', 'o', 'q']) expect(kept).not.toHaveProperty(k);
+});
+
+/* Faults: a press that failed looking like one that did nothing, or charged for; half a card
+   taken; and a reply that the whole list could then not be kept with. */
+test('a switch that fails says so, changes nothing, and can be tried again', async ({ page }) => {
+  await senseList(page);
+  const r = pvRow(page, 'whittle'), go = alt(page, 'whittle').getByRole('button');
+  for (const c of [null, { ...CARVE, a: 'carve' }, { ...CARVE, d: 'To cut <b>wood</b> into shape.' }]) {
+    await go.click();
+    await page.evaluate(c => window.__seOk(c), c);
+    await expect(alt(page, 'whittle')).toHaveText('It could not be written again.Try again');
+    await expect(r.locator('.pv-d')).toHaveText(REDUCE.d);
+  }
+  await go.click();
+  await page.evaluate(() => window.__seNo(Object.assign(new Error(), { soft: 'You have used this month\'s allowance.' })));
+  await expect(alt(page, 'whittle')).toHaveText('You have used this month\'s allowance.Try again');
+  expect(await used(page)).toBe(2);
+  await go.click();
+  await page.evaluate(c => window.__seOk(c), CARVE);
+  await expect(r.locator('.pv-a')).toHaveText('نَحَتَ');
+});
+
+/* Faults: a word left out while its other meaning was written coming back on its own, or not
+   coming back when asked; and a word linked to one that is close only to the meaning it lost. */
+test('a switch leaves alone what was left out, and drops a link to the old meaning', async ({ page }) => {
+  await senseList(page);
+  await page.evaluate(() => {
+    const x = PENDING.arr.find(o => o.w === 'whittle');
+    PENDING.near.set(x, [{ to: 'erode', kind: 'means', sure: true, on: true }, { to: 'whistle', kind: 'sounds', sure: true, on: true }]);
+    paintMeaning(x);
+  });
+  const r = pvRow(page, 'whittle');
+  await expect(r.locator('.pv-near')).toHaveText(['Linked to erode', 'Sounds like whistle']);
+  await alt(page, 'whittle').getByRole('button').click();
+  await out(page, 'whittle').click();
+  await page.evaluate(c => window.__seOk(c), CARVE);
+  await expect(r.locator('.pv-d')).toHaveText(CARVE.d);
+  await expect(r).toBeHidden();
+  await back(page, 'whittle').click();
+  await expect(r).toBeVisible();
+  await expect(r.locator('.pv-near')).toHaveText(['Sounds like whistle']);
+  await alt(page, 'whittle').getByRole('button').click();
+  await expect(r.locator('.pv-near')).toHaveCount(2);
+});
+
+/* Fault: a line that can only fail, where nothing could write the other meaning. */
+test('with nothing to write it, the other meaning is not offered', async ({ page }) => {
+  await add(page, { words: ['whittle'] });
+  await press(page);
+  await answer(page, [REDUCE]);
+  await expect(page.locator('#keep')).toHaveText('Keep this word');
+  await expect(page.locator('.pv-alt')).toHaveCount(0);
+});
+
+/* Faults: the line running off a phone, or under the × or the mark in the row's margin. */
+for (const size of [PHONE, { width: 768, height: 1024 }, { width: 1280, height: 800 }])
+  test(`the other meaning fits its row, at ${size.width}`, async ({ page }) => {
+    await senseList(page, size, true);                  // the column for pictures is what a phone lays out around
+    const l = await alt(page, 'whittle').boundingBox(), b = await alt(page, 'whittle').getByRole('button').boundingBox();
+    const d = await pvRow(page, 'whittle').locator('.pv-d').boundingBox(), x = await out(page, 'whittle').boundingBox();
+    const m = await again(page, 'whittle').boundingBox();
+    expect(Math.abs(l.x - d.x), 'not in line with the meaning').toBeLessThan(2);
+    expect(l.width, 'squeezed into the picture\'s column').toBeGreaterThan(d.width - 2);
+    expect(l.y).toBeGreaterThanOrEqual(d.y + d.height);
+    expect(b.x + b.width).toBeLessThanOrEqual(x.x + 6);
+    expect(b.y, 'level with the mark').toBeGreaterThanOrEqual(m.y + m.height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  });
+
+/* Fault: the gloss before last coming back as new, since only the last one was sent. */
+test('every Arabic turned down is sent, and none is taken for a new one', async ({ page }) => {
+  await arabicList(page);
+  const r = pvRow(page, 'meekly');
+  await again(page, 'meekly').click(); await giveArabic(page, NEW);
+  await expect(r.locator('.pv-a')).toHaveText(NEW);
+  await again(page, 'meekly').click();
+  expect(await page.evaluate(() => window.__ar[1].no)).toEqual([OLD]);
+  await giveArabic(page, 'بِذُلٍّ');
+  await expect(r.locator('.pv-a')).toHaveText('بِذُلٍّ');
+  await again(page, 'meekly').click(); await giveArabic(page, NEW);
+  await expect(r.locator('.pv-arn')).toHaveText('No new Arabic this time.');
+  await expect(r.locator('.pv-a')).toHaveText('بِذُلٍّ');
+});

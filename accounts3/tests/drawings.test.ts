@@ -16,7 +16,7 @@ Deno.test('the drawing goes, and everything about the word stays', () => {
   assert(!/\n1[01]\. /.test(t));
   assertStringIncludes(t, '{{WORDS}}');
   assertStringIncludes(t, '{{FIELDS}}');
-  assert(t.endsWith('Schema: {"w":…, "x":…, "f":…, "p":…, "d":…, "e":…, "a":…, "n":…}\nStraight quotes only, valid JSON, nothing before or after the array.'), t.slice(-300));
+  assert(t.endsWith('Schema: {"w":…, "x":…, "f":…, "p":…, "d":…, "e":…, "a":…, "n":…, "o":…}\nStraight quotes only, valid JSON, nothing before or after the array.'), t.slice(-300));
   assert(t.length < FULL.length / 3, 'most of the instructions were the drawing');
 });
 

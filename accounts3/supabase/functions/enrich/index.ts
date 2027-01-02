@@ -23,6 +23,7 @@ import {
 } from './pictures.ts';
 import { cleanLoose, MAX_FIELDS, MAX_LOOSE, parseSuggestion, shelve, suggestPrompt } from './suggest.ts';
 import { arabicPrompt, cleanSense, parseArabic } from './arabic.ts';
+import { cleanOther, type Other, parseCard, sensePrompt } from './sense.ts';
 import { cleanNear, MAX_NEW, nearPrompt, parseNear } from './near.ts';
 import { parseSounds, soundPairs, soundPrompt } from './sounds.ts';
 import { drawingsOn, withoutDrawings } from './drawings.ts';
@@ -644,19 +645,21 @@ Deno.serve(async (req) => {
     }
   }
 
-  // ---- POST /arabic -----------------------------------------------------
+  // ---- POST /arabic, POST /sense ----------------------------------------
   //
-  // One word's Arabic written again, for the meaning shown beside it. See arabic.ts. It counts
+  // One word's Arabic written again, for the meaning shown beside it (arabic.ts), or the whole
+  // word written again for its other meaning (sense.ts). Either counts
   // as one word of the monthly allowance, like /suggest, and only when it answers: it has a
   // button, and a button nothing counts can be pressed without end.
-  if (route === '/arabic' && req.method === 'POST') {
+  if ((route === '/arabic' || route === '/sense') && req.method === 'POST') {
+    const whole = route === '/sense';
     const tcap = await capability('translate');
     if (!tcap?.provider_id || !tcap?.model || !tcap.provider) return json({ error: 'unconfigured' }, 503);
     if (!tcap.enabled && !(await isAdmin(user.id))) return json({ error: 'disabled' }, 503);
 
     const body = await req.json().catch(() => null);
-    const x = cleanSense(body?.word);
-    if (!x) return json({ error: 'bad word', message: 'A word with "w" and "d".' }, 400);
+    const x = whole ? cleanOther(body?.word) : cleanSense(body?.word);
+    if (!x) return json({ error: 'bad word', message: whole ? 'A word with "w", "d" and "o".' : 'A word with "w" and "d".' }, 400);
 
     const u = await usage(user.id, cfg);
     if (u.used + 1 > u.limit) return json({ error: 'quota', message: `You have used this month's allowance. It resets on ${u.resets}.` }, 429);
@@ -670,15 +673,16 @@ Deno.serve(async (req) => {
     const run = await db.from('runs').insert({ app_id: APP_ID, subject: user.id, model: tcap.model, requested: 1 }).select('id').single();
     const started = Date.now();
     try {
-      const a = parseArabic((await callOnce(arabicPrompt(x))).text, x);
-      if (!a) throw new Error('the reply was not one new Arabic gloss');
+      const text = (await callOnce(whole ? sensePrompt(x as Other) : arabicPrompt(x))).text;
+      const got = whole ? parseCard(text, x as Other) : parseArabic(text, x);
+      if (!got) throw new Error(whole ? 'the reply was not a card for the other meaning' : 'the reply was not one new Arabic gloss');
       await db.from('runs').update({ returned: 1, ms: Date.now() - started, ...spent }).eq('id', run.data!.id);
-      return json({ a });
+      return json(whole ? { card: got } : { a: got });
     } catch (e: any) {
       // Not charged for: the reader got nothing.
-      await db.from('runs').update({ error: ('arabic: ' + String(e.message ?? e)).slice(0, 300), ms: Date.now() - started, requested: 0, ...spent })
+      await db.from('runs').update({ error: ((whole ? 'sense: ' : 'arabic: ') + String(e.message ?? e)).slice(0, 300), ms: Date.now() - started, requested: 0, ...spent })
         .eq('id', run.data!.id);
-      return json({ error: 'model', message: 'No new Arabic this time.' }, 502);
+      return json({ error: 'model', message: whole ? 'It could not be written for the other meaning.' : 'No new Arabic this time.' }, 502);
     }
   }
 

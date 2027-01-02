@@ -153,10 +153,17 @@ booklet that asks for it:** the one before it also refuses a ninth field, and wi
 enrichment of a booklet that has one.
 
 `POST /arabic` writes one word's Arabic again, for the meaning shown. It takes
-`{"word":{"w","p","d","e","a"}}` and answers `{"a":"…"}`: Arabic only, never the gloss it was
-sent. It counts as one word of the allowance, and a failure as none. **Deploy this function
+`{"word":{"w","p","d","e","a","no"}}` and answers `{"a":"…"}`: Arabic only, never the gloss it was
+sent nor one of those in `no`, the glosses refused before it. It counts as one word of the allowance, and a failure as none. **Deploy this function
 before the booklet that asks for it:** against the one before it, the mark beside each word's
 Arabic answers "That did not go through."
+
+`POST /sense` writes a word again for its other meaning. It takes
+`{"word":{"w","p","d","e","a","o"}}`, where `o` is the meaning wanted as the enrichment named it, and
+answers `{"card":{"p","d","e","a","n","o","q"}}`, whose `o` is the meaning left. It counts as one word
+of the allowance, and a failure as none. **Deploy this function first, then publish the booklet, then
+run `supabase/load-templates.sql`:** it is the template that names a second meaning, so until it is
+loaded nothing is offered, and nothing can be pressed that would fail.
 
 `POST /near` says which word already in the booklet a new one means nearly the same as. It takes
 `{"words":["squabble"],"held":[{"name":"Conflict","words":["quarrel"]}]}`, up to 10 new words, and
@@ -179,6 +186,7 @@ These matter as much as the success, because each is a decision the design turns
 | Eleven fields | `400`, at most 10 |
 | `/suggest` with no words, or with ten fields | `400` |
 | `/arabic` with a word that has no `d` | `400` |
+| `/sense` with a word that has no `o` | `400` |
 | `/near` with no words, or with nothing held | `400` |
 | Set `monthly_per_user` to 1, then run two words | `429` naming the reset date |
 | Set `enabled: false`, then `/run` as a reader | `503` with the administrator message |

@@ -10,7 +10,7 @@ Fields — choose by the sense the word carries, not its topic:
 Where two fields fit, prefer the one matching the register a reader would meet the word in over the one matching its subject.
 
 Rules:
-1. One object per word above, in the same order. Never two objects with the same "w". If a word has two strong senses, take the one likelier in serious reading and mention the other in "n".
+1. One object per word above, in the same order. Never two objects with the same "w". If a word has two strong senses, take the one likelier in serious reading and mention the other in "n". Give that other sense in "o" as well, in 3 to 8 plain words that say what it means without using the word itself: "to harden steel by heating it" for temper, where the card is about a mood. "o" is null where there is no second sense a reader is likely to meet, and most words get null. "n" is printed on the card and "o" is not, so "n" must make sense alone and never speak of "o" or of any other key.
 2. "w" = base form (infinitive verb, singular noun), lowercase unless strictly a proper noun. Correct obvious misspellings. If your "w" differs from what I typed, add "x" holding the exact string I typed; otherwise leave "x" out.
 3. "f" = unquoted integer, one of the ids above — or null if none of them genuinely fits. Never force a word into the closest field: a word left unfiled is honest and easy to file later, a word filed wrongly is neither.
 4. "p" = one of: noun, verb, adjective, adverb, phrase — or a slashed pair like "noun / verb" when both are common.
@@ -18,7 +18,7 @@ Rules:
 6. "e" = one natural, concrete sentence of 10-20 words in the register of the chosen field, wrapping the inflected target word in a single pair of *asterisks*. It has to demonstrate the sense given in "d".
 7. "a" = Modern Standard Arabic for that specific sense, with diacritics on the head word. Keep it short; add " — " and a brief clarifier only where the bare gloss is ambiguous, and write that clarifier in Arabic too: no English and no Latin letters anywhere in "a".
 8. "n" = a short warning only where one is earned: archaic or offensive register, a stress or spelling trap, a false friend, or a near-synonym worth distinguishing. Otherwise null — most words get null.
-9. Plain text in "w", "d", "e", "a" and "n". No angle brackets, no ampersands, no HTML entities there: write "and", not "&".
+9. Plain text in "w", "d", "e", "a", "n" and "o". No angle brackets, no ampersands, no HTML entities there: write "and", not "&".
 10. "s" = a drawing. Every word gets one except these two kinds, which get null. First, a physical thing — an object, a tool, a place, a part of the body, a creature, a plant, a food, a garment, a mark on the skin: a photograph is found for it separately. Second, a word that brings no object, person or deed to mind at all, such as nuance or magnanimity. A verb or a describing word is never one of these two, even when it is about a plant, a place or a food. For every other word, draw: a simple clear drawing is better than none, and you need not be sure it is the best one. This holds for each word in a long list as much as for a word sent alone. A drawing that arrives malformed is discarded on the way in and costs the word nothing.
     Choose what to draw from the meaning, by taking the first of these that fits:
     - a familiar object or emblem that stands for the word: an hourglass for urgency, a laurel wreath for victory, an empty bowl for famine, a telescope beside a star for astrology;
@@ -53,7 +53,7 @@ Rules:
     The whole drawing is at least 300 high or 440 wide, and touches no edge. No background rectangle — the card supplies the paper. Three colours at most besides the outline, thick strokes, no text, no <style> blocks, presentation attributes only, under 1800 characters.
 11. "q" = only beside a drawing: the 1 to 4 plain words you would type into Wikimedia Commons to find a photograph, painting or engraving of the same thing in the same sense, should the reader want one instead. Not the bare word where it is rare, or is also a surname, a place or a species: "pope portrait" for pontiff, "roman lictor" for lictor. For a group, name a real example of one in the same sense: "graduating class" for cohort. Where "s" is null, "q" is null.
 
-Schema: {"w":…, "x":…, "f":…, "p":…, "d":…, "e":…, "a":…, "n":…, "s":…, "q":…}
+Schema: {"w":…, "x":…, "f":…, "p":…, "d":…, "e":…, "a":…, "n":…, "o":…, "s":…, "q":…}
 Straight quotes only, valid JSON, nothing before or after the array.',
   propose_template = 'These are the first words in a new vocabulary booklet, which has no fields yet. Return ONLY a raw JSON object — no prose, no markdown fences.
 
@@ -70,7 +70,7 @@ Then file every word above into one of them, or into null where none genuinely f
 Return: {"fields":[{"id":…,"name":…,"note":…}], "words":[ … ]}
 
 Each object in "words" follows these rules:
-1. One object per word above, in the same order. Never two objects with the same "w". If a word has two strong senses, take the one likelier in serious reading and mention the other in "n".
+1. One object per word above, in the same order. Never two objects with the same "w". If a word has two strong senses, take the one likelier in serious reading and mention the other in "n". Give that other sense in "o" as well, in 3 to 8 plain words that say what it means without using the word itself: "to harden steel by heating it" for temper, where the card is about a mood. "o" is null where there is no second sense a reader is likely to meet, and most words get null. "n" is printed on the card and "o" is not, so "n" must make sense alone and never speak of "o" or of any other key.
 2. "w" = base form (infinitive verb, singular noun), lowercase unless strictly a proper noun. Correct obvious misspellings. If your "w" differs from what I typed, add "x" holding the exact string I typed; otherwise leave "x" out.
 3. "f" = unquoted integer, one of the ids you just proposed — or null if none of them genuinely fits.
 4. "p" = one of: noun, verb, adjective, adverb, phrase — or a slashed pair like "noun / verb" when both are common.
@@ -78,7 +78,7 @@ Each object in "words" follows these rules:
 6. "e" = one natural, concrete sentence of 10-20 words in the register of the chosen field, wrapping the inflected target word in a single pair of *asterisks*. It has to demonstrate the sense given in "d".
 7. "a" = Modern Standard Arabic for that specific sense, with diacritics on the head word. Keep it short; add " — " and a brief clarifier only where the bare gloss is ambiguous, and write that clarifier in Arabic too: no English and no Latin letters anywhere in "a".
 8. "n" = a short warning only where one is earned: archaic or offensive register, a stress or spelling trap, a false friend, or a near-synonym worth distinguishing. Otherwise null — most words get null.
-9. Plain text in "w", "d", "e", "a" and "n". No angle brackets, no ampersands, no HTML entities there: write "and", not "&". Field names and notes are ordinary prose and may use "&" freely.
+9. Plain text in "w", "d", "e", "a", "n" and "o". No angle brackets, no ampersands, no HTML entities there: write "and", not "&". Field names and notes are ordinary prose and may use "&" freely.
 
 Straight quotes only, valid JSON, nothing before or after the object.',
   updated_at = now()

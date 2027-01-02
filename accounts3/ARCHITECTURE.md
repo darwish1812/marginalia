@@ -307,6 +307,33 @@ and the Arabic is given a line of its own even when short, or the mark would sta
 Offered only where a gateway is (the same condition as photographs), and only on the rows that
 can be kept. Only in the list being added: a word already in the booklet has no such mark.
 
+**A word's other meaning, in one press (January 2027).** The mark above could not put right what
+most needed it. *whittle* came back as reducing something bit by bit, the reader meant carving
+wood, and the Arabic never came right however often it was pressed, because it is asked for the
+meaning shown. Rule 1 of the template already had the model choose between two strong senses and
+mention the other in the warning; it now names that other one in `"o"` as well, null for most
+words. The row says *Also: to carve wood with a knife*, and *Use this one* asks the gateway's
+`/sense` (`enrich/sense.ts`) for the card in that sense: meaning, sentence, Arabic and warning
+together, because any one alone contradicts the rest. The sense left behind is kept with its own
+Arabic, so going back and forth is asked for, and charged as one word, once. A link that was
+close in meaning goes with the meaning it was close to; a sound-alike stays. `"o"` never
+reaches the booklet: a word kept has one card, as before.
+
+Mocked beside typing the Arabic, meaning and sentence in by hand, and beside saying what was meant
+in a few words; the reader chose this. **Cost:** a word with two meanings is a line longer in the
+list (64px on a phone or a tablet, 35 on a laptop), every enrichment asks one thing more, and it is no help
+when the meaning wanted is not the one offered. The field and the picture stay as they were, the
+first because it may be the reader's own choice; the picture's own mark then searches by the new
+meaning. Only in the list being added, like the mark above.
+
+Tried on Haiku outside the gateway, with the drawing rules left out, on twelve words twice: every
+word with two meanings had the other named (7 of 7, then 8 of 8) and the rest had none. The first
+wording put "the other sense is in o" into five warnings, which are printed on the card, so the
+rule now says the warning must make sense alone.
+
+The refresh above sent only the gloss being replaced, so the one before it could come back as new
+and be charged for. It now sends every gloss refused (`no`), and neither side takes one of them.
+
 **Photographs, from Wikimedia Commons (December 2026).** The model drew a picture for any
 word naming something that could be photographed, and those drawings misled: a loom drawn by
 a model is a few lines that could be anything, and a reader trusts a picture before a
