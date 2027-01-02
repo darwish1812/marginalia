@@ -1846,12 +1846,13 @@
   .fc-f b{margin-left:auto; color:var(--c,var(--ink-1)); font-variant-numeric:tabular-nums}
   .fc-f.on{background:var(--night-2); border-color:var(--c,var(--ink-1))}
   .fc-f.off{opacity:.3; cursor:not-allowed}
-  /* Slipping and Sounds alike, on a shelf under the fields: a rule, a heading that says they
-     gather across every field, and tiles a field's size, dashed and in no field's ink. The
-     inner grid is .fc-fields, so it takes the fields' columns at every width — two-up on a
-     phone, where the fields are one, it wrapped "Sounds alike" onto two lines. See
-     fcShelf(). */
-  .fc-shelf{margin:16px 0 0; padding-top:12px; border-top:1px solid var(--rule)}
+  /* The piles, on a shelf over the fields: a heading that says they gather across every field,
+     and three small tiles in one row at every width, dashed and in no field's ink. On a phone
+     the name goes under the box and the count, which is what lets three stand side by side.
+     See fcShelf(). */
+  .fc-shelf{margin:0 0 18px}
+  .fc-shelf .fc-fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .fc-shelf .fc-f{letter-spacing:.05em; padding-inline:12px}
   /* the kind of word: the same two-way switch as "Ask me with", so it reads as a setting of
      the round and not as one more field */
   .fc-kind{display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; margin:0 0 12px}
@@ -1861,6 +1862,13 @@
               color:var(--dim); margin:0 0 9px}
   .fc-f.extra{border-style:dashed; --c:var(--paper)}
   .fc-f.extra b{color:var(--paper)}
+  /* the fields with nothing left, in one line under the rest */
+  .fc-fin{display:flex; align-items:center; gap:9px; min-height:44px; margin:2px 0 0; padding:0 2px; background:none; border:0;
+          cursor:pointer; font:600 12px "Archivo",sans-serif; color:var(--dim)}
+  .fc-fin::after{content:""; width:6px; height:6px; border:solid currentColor; border-width:0 1.6px 1.6px 0; transform:rotate(45deg) translate(-2px,-1px)}
+  .fc-fin[aria-expanded="true"]::after{transform:rotate(-135deg) translate(-3px,-2px)}
+  .fc-fin:hover{color:var(--paper)}
+  .fc-fin:focus-visible{outline:2px solid var(--ink-1); outline-offset:2px}
 
   /* Over a turned card: where a slipping word stands. Outside the card, because it is the
      booklet speaking about the word, not the word. */
@@ -1913,7 +1921,7 @@
     padding-top:16px; border-top:1px solid var(--rule);
   }
   .fc-skip{display:flex; align-items:center; gap:9px; color:var(--dim); font-size:13px;
-           cursor:pointer; line-height:1.35}
+           cursor:pointer; line-height:1.35; margin:0 0 12px; padding:0 2px}
   .fc-skip input{width:15px; height:15px; accent-color:var(--ink-1); flex:none}
   .fc-go{
     margin-left:auto; flex:none; font-family:"Archivo",sans-serif; font-size:12.5px;
@@ -1925,7 +1933,13 @@
                    color:var(--paper); border-color:var(--rule)}
   @media(max-width:560px){
     .fc-fields{grid-template-columns:minmax(0,1fr)}
-    .fc-foot{flex-wrap:wrap}
+    .fc-shelf .fc-f{flex-wrap:wrap; gap:7px 6px; padding:11px 8px; font-size:10.5px; letter-spacing:0}
+    .fc-shelf .fc-f b{font-size:13px}
+    .fc-shelf .fc-f span{order:1; flex-basis:100%}
+    /* Start was 1,096px down a page that shows 734, so it stays at the foot of the screen; and a
+       row reached by the keyboard is not left under it */
+    .fc-foot{position:sticky; bottom:0; z-index:2; margin-top:10px; padding:10px 0 8px; background:var(--night)}
+    .fc-body:not(.answering){scroll-padding-bottom:80px}
     .fc-go{width:100%; margin-left:0}
   }
 
@@ -4568,6 +4582,40 @@ function slipRight(w){
   slipPut(w, {since:s.since, right:1, last:t});
   return 'right';
 }
+/* ---------- ticked words, checked again (January 2027) ----------
+   The tests leave ticked words out, so a word forgotten since was found only by chance, and once
+   most of a booklet was ticked there was little left to ask. Check again deals the ticked words
+   that have gone longest without a test. Right, and it goes to the back of the queue; missed, and
+   it goes into Slipping, as any ticked word does. Not one tested today: a booklet with few ticks
+   would deal the same ones over again. Nor one in Slipping, which has a pile of its own.
+   Three ways were mocked: this; a few ticked words along with every field; and ticks that wear
+   off after 60 days. The reader chose this, which leaves a tick meaning what it did. Its cost:
+   it waits to be pressed.
+
+   One day a word, the last it was answered in any test. Kept as Slipping is: on the word's row
+   once check-again.sql has added the column, otherwise on the device. */
+const CHECK_ID = -4, CHECK_MOST = 20;
+function checkKey(){ return slipKey().replace('vocab-slipping', 'vocab-checked'); }
+function checkInAccount(){ return store === cloudStore && cloudStore.checkCol; }
+function checkDevice(){
+  try{ const s = JSON.parse(localStorage.getItem(checkKey()) || '{}');
+       return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; }catch(e){ return {}; }
+}
+function checkAll(){ return checkInAccount() ? cloudStore.checks : checkDevice(); }
+function checkPut(w){
+  const day = slipToday(), all = checkAll();
+  if(all[w] === day) return;
+  if(checkInAccount()) return cloudStore.saveCheck(w, day);
+  all[w] = day;
+  try{ localStorage.setItem(checkKey(), JSON.stringify(all)); }catch(e){}
+}
+/* Longest without a test first. One never tested goes by the day it was added, and one with no
+   day at all came with the booklet, before days were kept, so it is the oldest there is. */
+function checkWords(){
+  const day = checkAll(), slip = slipAll(), today = slipToday(), last = x => day[x.w] || String(x.t || '').slice(0, 10);
+  return W.filter(x => x.d && done.has(x.w) && !slip[x.w] && day[x.w] !== today && fcKindOk(x))
+    .sort((a, b) => last(a).localeCompare(last(b)) || a.w.localeCompare(b.w)).slice(0, CHECK_MOST);
+}
 /* ---------- words that belong together (December 2026) ----------
    Two of the reader's words can be linked as close in meaning, or as sounding alike. Asked
    for because words that are near each other, often filed in different fields, were being
@@ -4688,6 +4736,7 @@ function fcPool(sel){
   /* Sounds alike too, ticked or not: knowing a word is not the same as keeping it apart
      from the one it sounds like, which is what this row is for. */
   if(sel.has(SOUND_ID)) soundWords().forEach(x=>{ if(fcKindOk(x) && !out.includes(x)) out.push(x); });
+  if(sel.has(CHECK_ID)) checkWords().forEach(x=>{ if(!out.includes(x)) out.push(x); });
   return out;
 }
 const fcOne = id => fcPool(new Set([id]));         /* one field's count, for the picker */
@@ -4720,26 +4769,31 @@ function fcTotal(){
   go.disabled = !n;
 }
 
-/* Slipping and Sounds alike: two rows that are not fields, on a shelf of their own under
-   them, headed "Across every field" (December 2026). They sat over the fields first, across
-   both columns, each with a sentence, and took 189px of a phone's screen before the first
-   field (243px down, against 38 now); the reader found them huge and could not tell at a
-   glance that they were not two more fields. A heading in words, a field tile's size, and a
-   dashed edge. Neither wears a field's ink: a red or gold row would read as one of them.
-   Both are shown greyed when empty, so they can be found before they are needed. The
-   sentences saying what each holds went with the move; Slipping is explained on the card
-   and at the end of a round, and a Sounds alike card explains itself. */
+/* Slipping, Check again and Sounds alike: three tiles that are not fields, on a shelf of their
+   own headed "Across every field". They have stood in both places. First over the fields, each
+   across both columns with a sentence, 189px of a phone's screen, and the reader found them
+   huge; then under them, where a third tile was 977px down a phone that shows 734. By then most
+   fields were finished and the piles held four times what the fields did, so they are over the
+   fields again, in one row of 67px on a phone and with no sentences. Neither wears a field's
+   ink: a red or gold one would read as a field. All are shown greyed when empty, so they can be
+   found before they are needed. */
 function fcExtraRow(id, name, n, rowId){
   const on = n && fcSel.has(id);
   return `<label class="fc-f extra${n ? (on ? ' on' : '') : ' off'}" id="${rowId}">
       <input type="checkbox" data-id="${id}"${on ? ' checked' : ''}${n ? '' : ' disabled'}>
-      ${name} <b>${n}</b>
+      <span>${name}</span> <b>${n}</b>
     </label>`;
 }
-const fcShelf = (nSlip, nSound) =>
+const fcShelf = (nSlip, nCheck, nSound) =>
   `<div class="fc-shelf"><p class="fc-shelf-h">Across every field</p>
-     <div class="fc-fields">${fcExtraRow(SLIP_ID, 'Slipping', nSlip, 'fc-row-slip')}${fcExtraRow(SOUND_ID, 'Sounds alike', nSound, 'fc-row-sound')}</div>
+     <div class="fc-fields">${fcExtraRow(SLIP_ID, 'Slipping', nSlip, 'fc-row-slip')}${fcExtraRow(CHECK_ID, 'Check again', nCheck, 'fc-row-check')}${fcExtraRow(SOUND_ID, 'Sounds alike', nSound, 'fc-row-sound')}</div>
    </div>`;
+
+/* A field whose words are all ticked has nothing to test, and three such took three rows of a
+   phone before the first that had. They fold into a line. Only those: a field that is empty, or
+   has none of the kind of word asked for, is not finished, and stays greyed in its place. */
+let fcFinOpen = false;
+function fcFinished(r){ return !r.n && W.some(x => x.d && fcKindOk(x) && (r.id === -1 ? unfiled(x) : x.f === r.id)); }
 
 function fcPickScreen(){
   fcCount.textContent = ''; fcBar.style.width = '0'; aloudSteps(null);
@@ -4748,12 +4802,13 @@ function fcPickScreen(){
   const rows = fcRows();
   /* a field emptied by the skip setting cannot be tested, so it cannot stay ticked */
   const live = new Set(rows.filter(r=>r.n).map(r=>r.id));
-  const nSlip = slipWords().filter(fcKindOk).length, nSound = soundWords().filter(fcKindOk).length;
+  const nSlip = slipWords().filter(fcKindOk).length, nSound = soundWords().filter(fcKindOk).length, nCheck = checkWords().length;
   /* offered only where there is something to narrow to */
   if(!W.some(x => x.d && fcDescribing(x))) fcKind = 'any';
   const kinds = W.some(x => x.d && fcDescribing(x));
   if(nSlip) live.add(SLIP_ID);
   if(nSound) live.add(SOUND_ID);
+  if(nCheck) live.add(CHECK_ID);
   fcSel.forEach(id=>{ if(!live.has(id)) fcSel.delete(id); });
   if(fcFront === 'ear' && !fcCanHear()) fcFront = 'word';
   if(fcFront === 'video' && !videoWith()) fcFront = 'aloud';
@@ -4764,6 +4819,13 @@ function fcPickScreen(){
      voice", and "just a voice" was Aloud said twice. */
   const fronts = [['word','The word', true], ['ear','By ear', fcCanHear()], ['aloud','Aloud', aloudOn()], ['video','Video call', !!videoWith()]]
     .filter(f=>f[2]);
+  const over = rows.filter(fcFinished), tile = r=>{
+    const on = fcSel.has(r.id);
+    return `<label class="fc-f${r.n ? (on?' on':'') : ' off'}" style="--c:${esc(r.ink)}">
+              <input type="checkbox" data-id="${r.id}"${on?' checked':''}${r.n?'':' disabled'}>
+              ${esc(r.name)} <b>${r.n}</b>
+            </label>`;
+  };
 
   fcBody.innerHTML =
     `<p class="fc-h">What shall I test you on?</p>
@@ -4773,35 +4835,33 @@ function fcPickScreen(){
        `<button class="btn" data-front="${k}" aria-pressed="${fcFront===k}">${label}</button>`).join('')}
      </span>` : ''}
      <div class="fc-frame">
-       <div class="fc-head">
-         <span class="fc-ask" style="margin:0">Which words</span>
-         <span class="fc-bulk">
-           <button type="button" id="fc-all">All</button>
-           <button type="button" id="fc-none">None</button>
-         </span>
-       </div>
        ${kinds ? `<div class="fc-kind"><span class="fc-ask">Kind of word</span>
          <span class="seg" role="group" aria-label="Kind of word">${[['any','Every kind'],['describing','Adjectives &amp; adverbs']].map(([k,label])=>
            `<button class="btn" data-kind="${k}" aria-pressed="${fcKind===k}">${label}</button>`).join('')}</span>
          ${fcKind === 'describing' ? '<p class="fc-kind-note">Every count below is the adjectives and adverbs only.</p>' : ''}
        </div>` : ''}
-       <div class="fc-fields">${rows.map(r=>{
-          const on = fcSel.has(r.id);
-          return `<label class="fc-f${r.n ? (on?' on':'') : ' off'}" style="--c:${esc(r.ink)}">
-                    <input type="checkbox" data-id="${r.id}"${on?' checked':''}${r.n?'':' disabled'}>
-                    ${esc(r.name)} <b>${r.n}</b>
-                  </label>`;
-        }).join('')}</div>
-       ${fcShelf(nSlip, nSound)}
+       ${fcShelf(nSlip, nCheck, nSound)}
+       <div class="fc-head">
+         <span class="fc-ask" style="margin:0">By field</span>
+         <span class="fc-bulk">
+           <button type="button" id="fc-all">All</button>
+           <button type="button" id="fc-none">None</button>
+         </span>
+       </div>
+       <label class="fc-skip"><input type="checkbox" id="fc-skip"${fcSkip?' checked':''}>
+         Leave out the words I have already ticked</label>
+       <div class="fc-fields">${rows.filter(r=>!fcFinished(r)).map(tile).join('')}</div>
+       ${over.length ? `<button type="button" class="fc-fin" id="fc-fin" aria-expanded="${fcFinOpen}">${over.length} ${over.length===1?'field':'fields'} finished</button>` : ''}
+       ${over.length && fcFinOpen ? `<div class="fc-fields">${over.map(tile).join('')}</div>` : ''}
        <div class="fc-foot">
-         <label class="fc-skip"><input type="checkbox" id="fc-skip"${fcSkip?' checked':''}>
-           Leave out the words I have already ticked</label>
          <button class="fc-go" id="fc-go" disabled>Start</button>
        </div>
      </div>`;
   document.getElementById('fc-skip').addEventListener('change', e=>{
-    fcSkip = e.target.checked; fcPickScreen();
+    fcSkip = e.target.checked; fcPickScreen(); document.getElementById('fc-skip').focus({preventScroll:true});
   });
+  const fin = document.getElementById('fc-fin');
+  if(fin) fin.addEventListener('click', ()=>{ fcFinOpen = !fcFinOpen; fcPickScreen(); document.getElementById('fc-fin').focus({preventScroll:true}); });
   fcTotal();
 }
 
@@ -5026,6 +5086,7 @@ function fcNext(knew){
      because "leave out the ticked words" was off, kept its ✓ through a miss. I know it
      ticked and Again did nothing, so a test could only ever raise the tally. */
   const note = k=>{ if(k) fcSlipLog.set(x.w, k); };
+  checkPut(x.w);
   if(knew){ if(!fcHeld.has(x.w)){ fcKnown++; setLearned(x.w, true); note(slipRight(x.w)); } }
   else {
     if(!fcHeld.has(x.w)){
@@ -5186,7 +5247,7 @@ function fcDone(){
   fcCount.textContent = ''; fcBar.style.width = '100%';
   fcBody.classList.remove('answering');
   fcBody.innerHTML =
-    `<p class="fc-h">${fcKnown ? (fcSel.size > 1 || fcSel.has(SLIP_ID) || fcSel.has(SOUND_ID) ? 'That is the lot.' : 'That is the field.')
+    `<p class="fc-h">${fcKnown ? (fcSel.size > 1 || fcSel.has(SLIP_ID) || fcSel.has(SOUND_ID) || fcSel.has(CHECK_ID) ? 'That is the lot.' : 'That is the field.')
                                : 'Nothing ticked this time.'}</p>
      <p class="fc-sub">${fcKnown} marked learned${fcHeld.size ? `, ${fcHeld.size} left unticked for another test` : ''}.</p>
      ${fcSlipEnd()}
@@ -5276,7 +5337,9 @@ function aloudMost(){ const v = fcFront === 'video' && videoWith(); return v && 
 
 /* From the picker, the fields ticked there; from the end screen, the words still slipping. */
 function aloudStart(chosen){
-  const words = (chosen || fcShuffle(fcPool(fcSel).slice())).slice(0, aloudMost());
+  /* Check again is a queue: its first eight are asked, where a shuffle would take any eight of it. */
+  const queue = !chosen && fcSel.size === 1 && fcSel.has(CHECK_ID);
+  const words = queue ? fcShuffle(checkWords().slice(0, aloudMost())) : (chosen || fcShuffle(fcPool(fcSel).slice())).slice(0, aloudMost());
   if(!words.length) return fcPickScreen();
   const only = !chosen && fcSel.size === 1 ? fcRows().find(r=>fcSel.has(r.id)) : null;
   const inks = chosen ? [...new Set(words.map(aloudInk))] : [];
@@ -6302,6 +6365,7 @@ function aloudRecord(a){
   a.words.forEach(x=>{
     const m = a.marks[x.w];
     if(!m) return;
+    checkPut(x.w);
     if(m === 'got') return slipRight(x.w);
     const was = done.has(x.w);
     if(was) setLearned(x.w, false);
@@ -6464,8 +6528,9 @@ fcBody.addEventListener('click', e=>{
   if(e.target.closest('#fc-go')) return fcStart();
   if(e.target.closest('#fc-all') || e.target.closest('#fc-none')){
     const on = !!e.target.closest('#fc-all');
+    /* the fields, which is what they stand over: with the piles too, one press was 50 words */
     fcBody.querySelectorAll('.fc-fields input[data-id]').forEach(b=>{
-      if(b.disabled) return;
+      if(b.disabled || b.closest('.fc-shelf')) return;
       b.checked = on;
       on ? fcSel.add(+b.dataset.id) : fcSel.delete(+b.dataset.id);
       b.closest('.fc-f').classList.toggle('on', on);
@@ -6854,6 +6919,7 @@ const cloudStore = {
        device as they did: a write naming a missing column would fail every result in it. */
     this.takeTested(words);
     this.takeSlips(words, offline);
+    this.takeChecks(words, offline);
     return {
       words: words.map(rowToWord),
       corrections: corrections.map(c=>({wrong:c.wrong, right:c.right, hint:c.hint||undefined})),
@@ -6968,6 +7034,29 @@ const cloudStore = {
       const {error} = await sb.from('words').update({slip:s}).eq('norm', norm(w));
       if(error) throw asError(error);
     }catch(e){ syncNote('That word\'s place in Slipping did not reach your account — ' + errText(e)); return false; }
+    await this.refreshCache();
+    return true;
+  },
+  /* The day each word was last tested, kept and carried up as Slipping is. A day on both sides
+     is the later one's: the device may have tested it since. */
+  takeChecks(rows, offline){
+    this.checkCol = rows.length > 0 && 'checked' in rows[0];
+    this.checks = {};
+    if(!this.checkCol) return;
+    rows.forEach(r=>{ if(r.checked) this.checks[r.w] = String(r.checked).slice(0, 10); });
+    if(offline) return;
+    const dev = checkDevice();
+    Object.keys(dev).forEach(w=>{
+      if(rows.some(r=>r.w === w) && !(this.checks[w] >= dev[w])) this.saveCheck(w, dev[w]);
+    });
+    try{ localStorage.removeItem(checkKey()); }catch(e){}
+  },
+  async saveCheck(w, day){
+    this.checks[w] = day;
+    try{
+      const {error} = await sb.from('words').update({checked:day}).eq('norm', norm(w));
+      if(error) throw asError(error);
+    }catch(e){ syncNote('The day that word was tested did not reach your account — ' + errText(e)); return false; }
     await this.refreshCache();
     return true;
   },

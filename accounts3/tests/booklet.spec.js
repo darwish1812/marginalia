@@ -613,27 +613,31 @@ test.describe('the deck', () => {
     await page.locator('#fc-go').click();
   }
 
-  /* Fault: Slipping and Sounds alike sat over the fields, across both columns with a sentence
-     each, so a phone showed 189px of them before the first field and they read as two more
-     fields. They are under the fields now, headed "Across every field", a field tile's
-     height, and one to a row where the fields are one to a row. */
-  for (const [name, size] of [['phone', PHONE], ['laptop', DESKTOP]]) {
-    test(`Slipping and Sounds alike sit under the fields, headed as not fields (${name})`, async ({ page }) => {
+  /* Faults: the piles as tall as they first were, 189px of a phone before the first field; below
+     everything, where the third was 977px down a screen that shows 734; "Sounds alike" wrapped or
+     running out of its tile; and Start out of sight under the fields. */
+  for (const [name, size] of [['phone', PHONE], ['tablet', { width: 768, height: 1024 }], ['laptop', DESKTOP]]) {
+    test(`the piles stand in one row over the fields, with Start in sight (${name})`, async ({ page }) => {
       await page.setViewportSize(size);
       await stock(page);
       await page.locator('.dest[data-dest="study"]').click();
-      const fields = page.locator('.fc-fields .fc-f:not(.extra)');
-      const lastField = await fields.last().boundingBox();
-      const slip = await page.locator('#fc-row-slip').boundingBox();
-      const sound = await page.locator('#fc-row-sound').boundingBox();
-      const head = page.locator('.fc-shelf-h');
-      await expect(head).toHaveText(/across every field/i);
-      const h = await head.boundingBox();
-      expect(h.y).toBeGreaterThan(lastField.y + lastField.height);
-      expect(slip.y).toBeGreaterThan(h.y);
-      expect(Math.round(slip.height)).toBe(Math.round(lastField.height));
-      expect(Math.round(sound.height)).toBe(Math.round(lastField.height));
-      expect(Math.round(slip.width)).toBe(Math.round(lastField.width));   // a field's column, not both
+      await expect(page.locator('.fc-shelf-h')).toHaveText(/across every field/i);
+      const first = await page.locator('.fc-fields .fc-f:not(.extra)').first().boundingBox();
+      const tiles = await Promise.all(['slip', 'check', 'sound'].map(k => page.locator('#fc-row-' + k).boundingBox()));
+      expect(new Set(tiles.map(t => Math.round(t.y))).size, 'not one row').toBe(1);
+      expect(tiles[2].y + tiles[2].height).toBeLessThan(first.y);
+      expect(tiles[0].height).toBeLessThanOrEqual(70);
+      for (const s of await page.locator('.fc-shelf .fc-f span').all()) {
+        const [right, tall] = await s.evaluate(e => { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect();
+          return [e.closest('.fc-f').getBoundingClientRect().right - b.right, b.height]; });
+        expect(right, 'the name runs out of its tile').toBeGreaterThanOrEqual(6);
+        expect(tall, 'the name wraps').toBeLessThan(20);
+      }
+      const go = page.locator('#fc-go'), b = await go.boundingBox();
+      const hit = await go.evaluate(e => { const b = e.getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.bottom - 2) === e; });
+      expect(hit, 'Start is out of sight').toBe(true);
+      expect(b.y + b.height).toBeLessThanOrEqual(size.height);
+      expect(await page.evaluate(() => fcBody.scrollWidth - fcBody.clientWidth)).toBeLessThanOrEqual(0);
     });
   }
 

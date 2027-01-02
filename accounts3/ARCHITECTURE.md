@@ -1045,7 +1045,7 @@ cards the arrows still mean *Again* and *I know it*.
 month).** Both rows were first built over the fields, across both columns, each with a
 sentence saying what it held. That was wrong. On a phone they took 189px before the first
 field, which started 243px below *Which words*, and they read as two more fields. They now
-sit under the fields behind a rule and a heading, **Across every field**, as tiles a field's
+sat under the fields, until January 2027 (below), behind a rule and a heading, **Across every field**, as tiles a field's
 size, dashed and in no field's ink. Their grid is the fields' own, so they are two to a row
 where the fields are and one to a row on a phone; two to a row on a phone, *Sounds alike*
 wrapped. Three ways were mocked — this shelf, round chips after "Also ask", and tiles tagged
@@ -1056,6 +1056,31 @@ are gone, so an empty Slipping row no longer says how a word gets in; the card l
 end of a round still explain it. Measured with the reader's eight fields: the *Which words*
 block went from 780px to 722px at 375 wide and from 491 to 418 at tablet and laptop width,
 and the first field now starts 38px below its heading.
+
+**Check again, and the piles back over the fields (January 2027).** The tests leave ticked
+words out, so a word forgotten since was found only by chance, and with most of a booklet
+ticked there was little left to ask: 10 words of 154 in the copy it was mocked with. *Check
+again* deals the 20 ticked words that have gone longest without a test. Right, and the word
+goes to the back of the queue; missed, and it goes into Slipping like any ticked word. Words
+in Slipping are left out, having a pile of their own, and so is any word tested that day,
+since a booklet with few ticks would deal the same ones over again. Any test counts, the
+spoken ones too, and a spoken test takes the front of the queue, as it asks only eight. The
+day is `checked` on the word's row (`supabase/check-again.sql`), and until that has run, on
+the device. A word never tested goes by the day it was added. Three ways were mocked: this; a
+few ticked words dealt with every field; and ticks that wear off after 60 days. The reader
+chose this, which leaves a tick meaning what it did. **Cost:** it waits to be pressed.
+
+A third tile on the shelf described above was 977px down a phone showing 734, and Start was at
+1,096. So the picker was laid out again, and **the shelf is over the fields after all**. What
+was wrong with it there the first time was its size, two full rows with sentences, 189px; the
+three tiles are now one row, 67px on a phone. With it: the fields whose words are all ticked
+fold into one line (*3 fields finished*); *All* and *None* are for the fields alone, where with
+the piles one press had made a round of 50 words; *Leave out the words I have already ticked*
+is beside the fields, the only thing it changes; and on a phone Start stays at the foot of the
+screen. Two others were mocked: a switch between the piles and the fields, which needs no
+scrolling but hides one half and cannot mix them; and a list where one press starts a round,
+the quickest, but one pile at a time and three presses to test a field. Measured in the mockup
+at 375×812: 408px to scroll became 181. **Cost:** Start covers a strip of the list on a phone.
 
 **The kind of word (December 2026).** The reader wanted to practise the adjectives and
 adverbs, to use them and not only know them. Above the fields a switch, *Kind of word: Every
@@ -2786,6 +2811,7 @@ A word, in all three of its homes:
 | — | `done` | The ✓ mark. Per account, which is what makes a tick on the iPad show on the laptop. |
 | — | `tested` | The last three spoken-test results, oldest first: `got`, `hint` or `missed`. From `aloud-results.sql`. |
 | — | `slip` | In Slipping: `{since, right, last}`, or `null`. From `slipping.sql`; until it has run, on the device. |
+| — | `checked` | The day it was last answered in any test, for Check again. From `check-again.sql`; until it has run, on the device. |
 | — | *(table `links`)* | Not a column: one row a link, `(user_id, a, b, kind)`, `a`/`b` the two words' `norm`, `kind` `means` or `sounds`. From `links.sql`; until it has run, on the device. |
 | `t` | `created_at` | When it was added, for the book by date. Read only: `wordToRow` never sends it, and the copy offered on leaving is made without it. |
 | — | `id`, `user_id` | Bookkeeping. Dropped by `rowToWord`. |

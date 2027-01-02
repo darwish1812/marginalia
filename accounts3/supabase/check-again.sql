@@ -1,0 +1,17 @@
+-- Check again: the day each word was last tested (January 2027).
+--
+-- A ticked word was never asked again: the tests leave ticked words out, so a word forgotten
+-- since was found only by chance. The picker's Check again tile deals the 20 ticked words that
+-- have gone longest without a test, and needs to know when that was:
+--
+--   checked — the reader's own day of the last answer, right or wrong, in any test
+--
+-- A word with none has not been tested since this was recorded, and goes by the day it was
+-- added. On the word's own row, like `slip`, so a phone and a laptop share one queue, it is
+-- covered by the "own words" policy already and goes when the word goes. Until this has run
+-- the booklet keeps the days on the device, and carries them up the first time it sees the
+-- column. It can be run before or after the booklet that uses it is published.
+--
+-- Known gap, as with `tested` and `slip`: merge_words() replaces a re-enriched word with a new
+-- row and carries over only its tick, so a re-enriched word goes by the day it was added again.
+alter table public.words add column if not exists checked date;
