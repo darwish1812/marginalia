@@ -344,6 +344,19 @@ rule now says the warning must make sense alone.
 The refresh above sent only the gloss being replaced, so the one before it could come back as new
 and be charged for. It now sends every gloss refused (`no`), and neither side takes one of them.
 
+**A card put right by hand (January 2027).** Mocked with the two above and not chosen at first; asked
+for once the switch had been lived with, because the model may be wrong however often it is asked. A
+pencil beside the Arabic puts the Arabic, the meaning and the sentence in boxes where they stand, and
+*Changed. Bring back the old one* stands under the word after. Nothing is sent, so nothing is charged
+and it needs no gateway. The word is found in a typed sentence and marked (`markWord`), since the gaps
+in the tests are made from that mark: first by the form the old sentence used, then by its usual
+endings. Keep pressed with the boxes open takes what is in them. A meaning typed by the reader may be
+short: the fifteen letters asked of the model's are a test for a reply that went wrong.
+**Cost:** on a phone a row whose meaning is one line is 21px taller, or the pencil hung over the next
+row's ×. An irregular form the old sentence did not use ("bore", where it had "bears") is not found
+and is refused. The picture stays as it was, and so do the warning and any link. Only in the list
+being added, like the marks above.
+
 **Another picture of a deed is looked for twice (January 2027).** The mark on a picture made one
 search, by the phrase the model gave, and a reader going round whittle's saw nobody carving wood.
 Commons matches words, not meaning: "man whittling wood" gave a mummy and a road sign, and "pleading

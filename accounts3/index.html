@@ -1515,6 +1515,19 @@
   .pv-alt button::after{content:""; position:absolute; inset:-9px -6px}          /* a 44px target */
   @media(hover:hover){ .pv-alt button:hover{border-color:var(--paper)} }
   .pv-alt button:focus-visible{outline:2px solid var(--ink-1); outline-offset:2px}
+  /* Putting a card right by hand: the three boxes stand where the words they hold stood. */
+  .pv-are.ed[aria-expanded="true"]{background:var(--paper); color:var(--night)}
+  .pv-row.typing :is(.pv-a,.pv-are:not(.ed),.pv-arn,.pv-d,.pv-alt,.pv-more){display:none}
+  .pv-fx{display:grid; gap:10px; margin:10px 0 4px; cursor:default}
+  .pv-fx label{display:grid; gap:5px; font:600 12px/1.3 "Archivo",sans-serif; color:var(--dim)}
+  .pv-fx textarea{box-sizing:border-box; width:100%; min-height:44px; margin:0; resize:none; overflow:hidden; background:var(--night);
+                  color:var(--paper); border:1px solid rgba(241,239,233,.3); border-radius:6px; padding:9px 11px;
+                  font:16px/1.45 "Newsreader",Georgia,serif}                    /* under 16px an iPhone zooms in */
+  .pv-fx textarea:focus{outline:2px solid var(--ink-1); outline-offset:-1px}
+  .pv-fx textarea[lang="ar"]{font:17px/1.7 "Noto Naskh Arabic",serif; direction:rtl; color:var(--ink-2)}
+  .pv-fx p{font:13px/1.4 "Archivo",sans-serif; color:var(--paper); margin:0}
+  .pv-fx div{display:flex; gap:8px; flex-wrap:wrap}
+  .pv-fx .btn{min-height:44px}
   .pv-row.turning :is(.pv-a,.pv-d,.pv-more){opacity:.35; transition:opacity .2s}
   /* folded away until the row is opened */
   .pv-more{display:none; margin-top:7px; padding-top:7px; border-top:1px dashed var(--rule)}
@@ -1572,12 +1585,19 @@
   @media(max-width:719px){
     .pv-row.has-slot > .pv-b{display:contents}
     .pv-row.has-slot .pv-top{align-content:center; row-gap:4px}
-    .pv-row.has-slot :is(.pv-d,.pv-alt,.pv-near,.pv-more,.pv-miss,.pv-arn){grid-column:1/-1}
+    .pv-row.has-slot :is(.pv-d,.pv-alt,.pv-near,.pv-more,.pv-miss,.pv-arn,.pv-fx){grid-column:1/-1}
     /* Beside a picture the Arabic has about 167px, and the mark beside it took 33px more:
        docile's went to two lines. On a phone the mark stands in the row's right margin, under
        the ×, level with the Arabic's first line, and the Arabic keeps all its width. */
     .pv-row.can-go .pv-aw{position:relative; gap:0; flex-basis:100%}   /* never on the ×'s line, even short */
     .pv-row.can-go .pv-are{position:absolute; right:-41px; top:3px}
+    /* and the pencil under that, clear of its target. A meaning of one line left the row too short
+       for both, and the pencil hung over the next one's ×. */
+    .pv-row.two .ed{top:47px}
+    .pv-row.two .pv-d{min-height:45px}
+    .pv-row.typing .pv-aw{min-height:30px}
+    .pv-row.typing .ed{top:3px}
+    .pv-row.can-go .pv-fx{margin-right:-36px}
   }
   /* after the phone rule, which it has to beat: pictures off leaves no column for them */
   body.nopics .pv-row.has-slot{display:block}
@@ -8775,8 +8795,9 @@ function buildPrompt(){
 /* Whether a word came back looking wrong. Kept next to the renderer because the summary
    above the list and the note under each row have to agree about what "doubtful" means. */
 function previewProblems(x){
-  const miss = [];
-  if(!x.d || String(x.d).trim().length < 15) miss.push('no real definition');
+  const miss = [], mine = PENDING && PENDING.mine.has(x);
+  /* A meaning the reader typed is as long as they meant it to be: "To carve." is no mistake. */
+  if(!x.d || String(x.d).trim().length < (mine ? 1 : 15)) miss.push('no real definition');
   if(!x.e || String(x.e).indexOf('*') === -1) miss.push('the example does not mark the word');
   /* Only the gloss in front of the em dash has to be Arabic: rule 7 of the template asks
      for an English clarifier after it, so testing the whole string condemns every reply that
@@ -8808,13 +8829,14 @@ function previewRow(x, forceOpen, withSlot){
   head.appendChild(tag);
   if(x.a){
     const aw=document.createElement('span'); aw.className='pv-aw';
-    if(!forceOpen && arabicOn()) aw.appendChild(arabicBtn(x));
+    if(!forceOpen) aw.appendChild(editBtn(x));
+    if(!forceOpen && arabicOn()){ row.classList.add('two'); aw.appendChild(arabicBtn(x)); }
     const a=document.createElement('span'); a.className='pv-a'; a.lang='ar'; a.textContent=x.a;
     aw.appendChild(a); head.appendChild(aw);
   }
   body.appendChild(head);
   paintTag(x);
-  if(!forceOpen && x.a && arabicOn()){
+  if(!forceOpen && x.a){
     const n=document.createElement('div'); n.className='pv-arn'; n.hidden=true; n.setAttribute('role','status');
     body.appendChild(n);
   }
@@ -9392,7 +9414,7 @@ function renderPreview(arr){
     wrap.className = 'pv';
     good.forEach(x=>wrap.appendChild(previewRow(x, false, slots)));
     wrap.addEventListener('click', e=>{
-      if(e.target.closest('button, a')) return;              // the picture, the tag, the credit's link
+      if(e.target.closest('button, a, .pv-fx')) return;      // the picture, the tag, the credit's link, the boxes
       const r = e.target.closest('.pv-row'), x = r && good.find(o=>PENDING.rows.get(o)===r);
       if(x) openOnly(x, !r.classList.contains('open') && !PENDING.big.has(x), false);
     });
@@ -9466,6 +9488,7 @@ function showPreview(arr, madeFields, near = new Map()){
              chosen:new Map(), pools:new Map(), phrase:new Map(), says:new Map(), busy:new Set(),
              arOld:new Map(), arBusy:new Set(), arSays:new Map(), arSeen:new Map(),
              other:new Map(), seBusy:new Set(), seSays:new Map(), turned:new Set(), drawing:new Set(),
+             edOld:new Map(), mine:new Set(),
              home:homeFresh()};
   /* The summary described a list that has now been sent and answered. Left standing it
      read "2 to enrich" above two enriched words waiting to be kept — a sentence about
@@ -9508,6 +9531,8 @@ document.getElementById('keep').addEventListener('click', async ()=>{
   if(!PENDING) return;
   const btn=document.getElementById('keep'), msg=document.getElementById('previewmsg');
   const P = PENDING;
+  /* Boxes still open hold what the reader wants kept. Keep passed over them, it would be lost. */
+  for(const x of P.arr) if(P.rows.get(x).querySelector('.pv-fx') && !saveEdit(x)) return;
   /* Copies: merging strips a word of the spelling it was typed in, and leaving a picture out
      strips the picture. Done to the words on screen, a save that failed lost both for good. */
   const ties = [];
@@ -9963,7 +9988,7 @@ async function arabicAgain(x){
 function paintArabic(x){
   const P = PENDING, row = P && P.rows.get(x);
   if(!row) return;
-  const busy = P.arBusy.has(x), a = row.querySelector('.pv-a'), b = row.querySelector('.pv-are'), n = row.querySelector('.pv-arn');
+  const busy = P.arBusy.has(x), a = row.querySelector('.pv-a'), b = row.querySelector('.pv-are:not(.ed)'), n = row.querySelector('.pv-arn');
   if(a) a.textContent = x.a;
   if(b){ b.classList.toggle('busy', busy); b.setAttribute('aria-busy', String(busy)); }
   if(a) a.classList.toggle('fading', busy);
@@ -9974,11 +9999,106 @@ function paintArabic(x){
                              k.addEventListener('click', go); return k; };
   if(busy) n.append('Writing the Arabic again…');
   else if(say) n.append(say);
+  else if(P.edOld.has(x) && (old === undefined || old === x.a))
+    n.append('Changed.', link('Bring back the old one', ()=>{
+      Object.assign(x, P.edOld.get(x)); P.edOld.delete(x); P.arOld.delete(x);
+      paintMeaning(x); paintArabic(x); row.querySelector('.ed').focus({preventScroll:true});
+    }));
   else if(old !== undefined && old === x.a) n.append('The old Arabic is back.', link('Write it again', ()=> arabicAgain(x)));
   else if(old !== undefined){
     n.append('New Arabic.', link('Bring back the old one', ()=>{ x.a = old; paintArabic(x); }));
   }
   n.hidden = !n.textContent;
+}
+
+/* ---------- a card put right by hand ----------
+   The two marks above ask the model again, and it may be wrong again, or the reader may simply
+   know better. Turned down at first for the one-press other meaning, and asked for after living
+   with that (January 2027). The pencil puts the Arabic, the meaning and the sentence in boxes
+   where they stand. Nothing is asked of the model, so nothing is spent and it needs no gateway.
+   The picture stays: most changes are to the wording, and it has a mark of its own. */
+function editBtn(x){
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'pv-are ed'; b.title = 'Correct ' + x.w;
+  b.setAttribute('aria-label', 'Correct ' + x.w); b.setAttribute('aria-expanded', 'false');
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>';
+  b.addEventListener('click', ()=> PENDING.rows.get(x).querySelector('.pv-fx') ? shutEdit(x) : openEdit(x));
+  return b;
+}
+function openEdit(x){
+  const P = PENDING, row = P.rows.get(x);
+  if(P.saving || P.arBusy.has(x) || P.seBusy.has(x)) return;       // its words are about to change
+  const fx = document.createElement('div'); fx.className = 'pv-fx';
+  const grow = t=>{ t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
+  for(const [k, name] of [['a','Arabic'], ['d','Meaning'], ['e','Sentence']]){
+    const l = document.createElement('label'), t = document.createElement('textarea');
+    t.rows = 1; t.dataset.k = k; t.value = String(x[k]||'').replace(k==='e' ? /\*/g : /$^/, '');
+    if(k==='a') t.lang = 'ar';
+    t.addEventListener('input', ()=> grow(t));
+    l.append(name, t); fx.appendChild(l);
+  }
+  const bad = document.createElement('p'); bad.setAttribute('role','alert'); bad.hidden = true;
+  const acts = document.createElement('div');
+  for(const [text, go] of [['Use these', saveEdit], ['Leave it as it was', shutEdit]]){
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = text;
+    b.addEventListener('click', ()=> go(x)); acts.appendChild(b);
+  }
+  fx.append(bad, acts);
+  fx.addEventListener('keydown', e=>{
+    if(e.isComposing) return;
+    if(e.key==='Escape'){ e.stopPropagation(); shutEdit(x); }
+    if(e.key==='Enter' && e.target.matches('textarea')){ e.preventDefault(); saveEdit(x); }
+  });
+  row.classList.add('typing'); row.querySelector('.ed').setAttribute('aria-expanded', 'true');
+  (row.querySelector('.pv-arn') || row.querySelector('.pv-top')).after(fx);
+  new ResizeObserver(()=> fx.querySelectorAll('textarea').forEach(grow)).observe(fx);     // a phone turned, too
+  fx.querySelector('textarea').focus();
+}
+function shutEdit(x){
+  const row = PENDING.rows.get(x), b = row.querySelector('.ed');
+  row.querySelector('.pv-fx').remove(); row.classList.remove('typing');
+  b.setAttribute('aria-expanded', 'false'); b.focus({preventScroll:true});
+}
+/* False when something typed cannot be kept, which is said under the boxes. */
+function saveEdit(x){
+  const P = PENDING, fx = P.rows.get(x).querySelector('.pv-fx');
+  const box = k => fx.querySelector(`[data-k="${k}"]`);
+  /* the merge refuses a word with either mark in it, and "&" is an ordinary thing to type */
+  const typed = k => box(k).value.replace(/&/g, ' and ').replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim();
+  const no = (k, text)=>{ const p = fx.querySelector('p'); p.textContent = text; p.hidden = false; box(k).focus(); return false; };
+  const a = typed('a'), d = typed('d');
+  if(!/[\u0600-\u06FF]/.test(a) || /[A-Za-z]/.test(a)) return no('a', 'The Arabic needs Arabic letters only.');
+  if(!d) return no('d', 'The card needs a meaning.');
+  const e = typed('e')===String(x.e||'').replace(/\*/g, '') ? x.e : markWord(typed('e'), x);
+  if(!e) return no('e', `The sentence needs the word ${x.w} in it.`);
+  if(a!==x.a || d!==x.d || e!==x.e){
+    if(!P.edOld.has(x)) P.edOld.set(x, {a:x.a, d:x.d, e:x.e});
+    if(a!==x.a) P.arSeen.set(x, (P.arSeen.get(x) || new Set()).add(x.a));      // turned down, like any other
+    P.arOld.delete(x); P.arSays.delete(x); P.mine.add(x);
+    Object.assign(x, {a, d, e});
+    paintMeaning(x); paintArabic(x);
+  }
+  shutEdit(x);
+  return true;
+}
+/* The word in a sentence the reader typed, marked as the model marks it: the gaps in the tests and
+   the colour on the card hang on it. Nobody is asked to type asterisks, though they are taken if
+   typed. The form the old sentence used comes first, which is how "bore" is known for bear. */
+function markWord(s, x){
+  const plain = s.replace(/\*/g, ''), safe = v => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if(/\*[^*]+\*/.test(s)) return s;
+  const w = String(x.w||'').trim(), stem = w.length>3 ? w.replace(/[ey]$/, '') : w;
+  const was = [...String(x.e||'').matchAll(/\*([^*]+)\*/g)].map(m=>safe(m[1]));
+  /* a short word's endings are named, or "go" would be found in "good" */
+  const ends = /\s/.test(w) ? '' : stem.length>3 ? safe(stem) + '\\p{L}*' : /y$/i.test(w) ? safe(w.slice(0, -1)) + '(?:ys|ies|ied|yed)'
+             : safe(w) + `(?:e?s|${/e$/i.test(w) ? 'd' : 'ed'}|${safe(w.slice(-1))}ed)`;
+  for(const r of [...was, safe(w), safe(doing(x)), ends]){
+    if(!r) continue;
+    /* no lookbehind: an iPhone on iOS 16.3 cannot read it */
+    const re = new RegExp(`(^|[^\\p{L}])(${r})(?!\\p{L})`, 'iu');
+    if(re.test(plain)) return plain.replace(re, '$1*$2*');
+  }
+  return '';
 }
 
 /* ---------- a word's other meaning ----------
@@ -10034,13 +10154,13 @@ async function switchSense(x){
   }
   const k = norm(x.w), put = (m, key, v)=>{ if(v===undefined) m.delete(key); else m.set(key, v); };
   P.other.set(x, {card:Object.fromEntries(SENSE.map(s=>[s, x[s]])), near:P.near.get(x), phrase:P.phrase.get(k),
-                  arOld:P.arOld.get(x), pics:{s:x.s, i:x.i, chosen:P.chosen.get(x), pool:P.pools.get(x), out:P.out.has(x)}});
+                  arOld:P.arOld.get(x), edOld:P.edOld.get(x), pics:{s:x.s, i:x.i, chosen:P.chosen.get(x), pool:P.pools.get(x), out:P.out.has(x)}});
   SENSE.forEach(s=>{ x[s] = to.card[s]; });
   if(P.turned.has(x)) P.turned.delete(x); else P.turned.add(x);
   x.s = to.pics.s; x.i = to.pics.i; P.art.delete(x); P.says.delete(x);
   put(P.chosen, x, to.pics.chosen); put(P.pools, x, to.pics.pool);
   if(to.pics.out) P.out.add(x); else P.out.delete(x);
-  put(P.near, x, to.near); put(P.phrase, k, to.phrase || undefined); put(P.arOld, x, to.arOld);
+  put(P.near, x, to.near); put(P.phrase, k, to.phrase || undefined); put(P.arOld, x, to.arOld); put(P.edOld, x, to.edOld);
   P.arSays.delete(x);
   const held = P.rows.get(x).querySelector('.pv-alt').contains(document.activeElement);
   paintMeaning(x); paintArabic(x); paintSlot(x); paintPics();

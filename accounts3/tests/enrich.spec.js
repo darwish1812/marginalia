@@ -636,13 +636,14 @@ for (const size of [PHONE, { width: 1280, height: 800 }]) {
 }
 
 /* Fault to keep out: a mark that can only fail, where nothing could write the Arabic again. */
-test('with nothing to write it, there is no mark', async ({ page }) => {
+test('with nothing to write it, there is no mark for that, and the pencil stays', async ({ page }) => {
   await add(page, { words: ['meekly'] });
   await press(page);
   await answer(page, [card('meekly')]);
   await expect(page.locator('#keep')).toHaveText('Keep this word');
-  await expect(page.locator('.pv-are')).toHaveCount(0);
-  await expect(page.locator('.pv-arn')).toHaveCount(0);
+  await expect(again(page, 'meekly')).toHaveCount(0);
+  await expect(page.locator('.pv-are')).toHaveCount(1);
+  await expect(pen(page, 'meekly')).toBeVisible();
 });
 
 /* A word written again for its other meaning (January 2027). The reader's own case: whittle came
@@ -965,3 +966,150 @@ test('the words searched by', async ({ page }) => {
   expect(await by({ w: 'lictor', p: 'noun' })).toEqual(['lictor']);
   expect(await by({ w: 'whittle', p: 'verb', q: 'Whittling' })).toEqual(['whittling']);
 });
+
+/* A card put right by hand (January 2027): the pencil beside the Arabic. */
+const pen = (page, w) => page.getByRole('button', { name: 'Correct ' + w, exact: true });
+const box = (page, name) => page.getByRole('textbox', { name, exact: true });
+const useThese = page => page.getByRole('button', { name: 'Use these', exact: true });
+const inList = (page, w) => page.evaluate(w => (({ a, d, e }) => ({ a, d, e }))(PENDING.arr.find(x => x.w === w)), w);
+const MINE = { a: 'نَحَتَ', d: 'To carve.', e: 'She *whittled* a spoon.' };
+async function type(page, { a, d, e }) {
+  if (a !== undefined) await box(page, 'Arabic').fill(a);
+  if (d !== undefined) await box(page, 'Meaning').fill(d);
+  if (e !== undefined) await box(page, 'Sentence').fill(e.replace(/\*/g, ''));
+}
+
+/* Faults: no way to put a card right but to ask the model again; asterisks shown to the reader, or
+   the word left unmarked, which the tests make their gap from; a short meaning the reader meant
+   taken for one that came back wrong, and left out of Keep; the press charged for; no way back;
+   and what was typed shown but not kept. */
+test('a card is put right by hand, and that is what is kept', async ({ page }) => {
+  await senseList(page);
+  const r = pvRow(page, 'whittle');
+  await pen(page, 'whittle').click();
+  await expect(box(page, 'Arabic')).toBeFocused();
+  await expect(box(page, 'Arabic')).toHaveValue(REDUCE.a);
+  await expect(box(page, 'Sentence')).toHaveValue('Rents whittled away their savings.');
+  await expect(r.locator('.pv-d'), 'said twice').toBeHidden();
+  await type(page, MINE);
+  await box(page, 'Meaning').click();
+  await expect(r, 'pressing a box opened the row').not.toHaveClass(/open/);
+  await useThese(page).click();
+  await expect(r.locator('.pv-d')).toHaveText(MINE.d);
+  await expect(r.locator('.pv-a')).toHaveText(MINE.a);
+  await expect(r.locator('.pv-arn')).toHaveText('Changed.Bring back the old one');
+  await expect(pen(page, 'whittle')).toBeFocused();
+  expect(await inList(page, 'whittle')).toEqual(MINE);
+  await expect(page.locator('#keep')).toHaveText('Keep these 2 words');
+  expect(await used(page)).toBe(2);
+
+  await r.getByRole('button', { name: 'Bring back the old one' }).click();
+  expect(await inList(page, 'whittle')).toEqual({ a: REDUCE.a, d: REDUCE.d, e: REDUCE.e });
+  await expect(r.locator('.pv-d')).toHaveText(REDUCE.d);
+  await expect(r.locator('.pv-arn')).toBeHidden();
+
+  await pen(page, 'whittle').click(); await type(page, MINE); await box(page, 'Sentence').press('Enter');
+  await keepAll(page);
+  expect(await page.evaluate(() => (({ a, d, e }) => ({ a, d, e }))(W.find(x => x.w === 'whittle')))).toEqual(MINE);
+});
+
+/* Faults: Keep pressed with the boxes still open, and what was typed in them lost without a word;
+   or a card kept that cannot be right. */
+test('Keep takes what is in the boxes, and stops for what cannot be kept', async ({ page }) => {
+  await senseList(page);
+  await pen(page, 'whittle').click();
+  const says = page.locator('.pv-fx [role=alert]');
+  for (const [k, name, text] of [[{ a: 'carve' }, 'Arabic', 'The Arabic needs Arabic letters only.'], [{ a: MINE.a, d: '  ' }, 'Meaning', 'The card needs a meaning.'],
+    [{ d: 'To carve <b> & cut.', e: 'She made a spoon.' }, 'Sentence', 'The sentence needs the word whittle in it.']]) {
+    await type(page, k); await page.locator('#keep').click();
+    await expect(says).toHaveText(text);
+    await expect(box(page, name)).toBeFocused();
+    expect(await inBook(page, 'whittle')).toBe(false);
+  }
+  await type(page, { e: MINE.e });
+  await keepAll(page);
+  expect(await page.evaluate(() => W.find(x => x.w === 'whittle').d)).toBe('To carve b and cut.');
+});
+
+/* Faults: Escape, or the second button, keeping half a change; and boxes opened and used with
+   nothing changed said to be a change. */
+test('left as it was, nothing is changed', async ({ page }) => {
+  await senseList(page);
+  const r = pvRow(page, 'whittle'), was = await inList(page, 'whittle');
+  for (const go of [() => box(page, 'Meaning').press('Escape'), () => page.getByRole('button', { name: 'Leave it as it was' }).click(), () => pen(page, 'whittle').click()]) {
+    await pen(page, 'whittle').click(); await type(page, MINE); await go();
+    await expect(page.locator('.pv-fx')).toHaveCount(0);
+    expect(await inList(page, 'whittle')).toEqual(was);
+  }
+  await pen(page, 'whittle').click(); await useThese(page).click();
+  await expect(r.locator('.pv-arn')).toBeHidden();
+  expect(await inList(page, 'whittle')).toEqual(was);
+});
+
+/* Faults: what was typed under one meaning lost by looking at the other, or its way back offered
+   there; the Arabic typed over coming back as new, and charged for; the boxes opened over words
+   that are about to change. */
+test('what is typed stands beside the other marks', async ({ page }) => {
+  await senseList(page);
+  const r = pvRow(page, 'whittle'), note = r.locator('.pv-arn');
+  await pen(page, 'whittle').click(); await type(page, { a: 'قَلَّلَ', d: 'To make less.' }); await useThese(page).click();
+  await alt(page, 'whittle').getByRole('button').click();
+  await pen(page, 'whittle').click();
+  await expect(page.locator('.pv-fx'), 'opened while it was being written').toHaveCount(0);
+  await page.evaluate(c => window.__seOk(c), CARVE);
+  await expect(r.locator('.pv-d')).toHaveText(CARVE.d);
+  await expect(note).toBeHidden();
+  await alt(page, 'whittle').getByRole('button').click();
+  await expect(r.locator('.pv-d')).toHaveText('To make less.');
+  await expect(note).toHaveText('Changed.Bring back the old one');
+  await page.evaluate(a => { testArabic = async word => { window.__ar = word; return a; }; }, REDUCE.a);
+  await again(page, 'whittle').click();
+  await expect(note).toHaveText('No new Arabic this time.');
+  expect(await page.evaluate(() => window.__ar.no)).toEqual([REDUCE.a]);
+  await expect(r.locator('.pv-a')).toHaveText('قَلَّلَ');
+});
+
+/* Faults: a form of the word the spelling does not give away not known, though the old sentence
+   used it; "go" found in "good"; the small letters lost; and a word that is not there found. */
+test('the word is found in a sentence typed by hand', async ({ page }) => {
+  await add(page, { words: ['whittle'] });
+  const mark = (s, w, e = '') => page.evaluate(([s, w, e]) => markWord(s, { w, e }), [s, w, e]);
+  expect(await mark('Whittling is slow.', 'whittle')).toBe('*Whittling* is slow.');
+  expect(await mark('They bore it, as all bears do.', 'bear', 'She *bore* it.')).toBe('They *bore* it, as all bears do.');
+  expect(await mark('A good man goes.', 'go')).toBe('A good man *goes*.');
+  expect(await mark('He flogged it.', 'flog')).toBe('He *flogged* it.');
+  expect(await mark('She dried it.', 'dry')).toBe('She *dried* it.');
+  expect(await mark('He died there.', 'die')).toBe('He *died* there.');
+  expect(await mark('He denied it.', 'deny')).toBe('He *denied* it.');
+  expect(await mark('He lay dying.', 'die')).toBe('He lay *dying*.');
+  expect(await mark('It will bear down on us.', 'bear down')).toBe('It will *bear down* on us.');
+  expect(await mark('What (c++) is.', 'c++')).toBe('What (*c++*) is.');
+  expect(await mark('She *fled* at once.', 'flee')).toBe('She *fled* at once.');
+  expect(await mark('Nothing here.', 'whittle')).toBe('');
+});
+
+/* Faults: the pencil taking width from the Arabic on a phone, or hanging out of a short row on to
+   the next one's ×; and the boxes running off the screen, or cutting off what is in them. */
+for (const size of [PHONE, { width: 768, height: 1024 }, { width: 1280, height: 800 }])
+  test(`the pencil and its boxes fit, at ${size.width}`, async ({ page }) => {
+    await add(page, { size, words: ['sly', 'whittle'] });
+    await page.evaluate(() => { testPicture = async () => []; testArabic = async () => null; });
+    await press(page);
+    await answer(page, [{ ...card('sly'), d: 'Cleverly secretive.', a: 'مَاكِر' }, { ...REDUCE, o: null, d: 'To reduce something bit by bit over time, taking small amounts away until little of it remains.' }]);
+    await expect(page.locator('#keep')).toHaveText('Keep these 2 words');
+    const at = l => l.boundingBox(), r = await at(pvRow(page, 'sly')), p = await at(pen(page, 'sly')), m = await at(again(page, 'sly')), a = await at(pvRow(page, 'sly').locator('.pv-a'));
+    expect(p.y + p.height, 'hangs over the next row').toBeLessThanOrEqual(r.y + r.height - 8);
+    if (size.width < 720) { expect(p.x).toBe(m.x); expect(p.y - m.y, 'one target on the other').toBeGreaterThanOrEqual(44); }
+    else expect(p.x + p.width).toBeLessThan(m.x);
+    expect(p.x + p.width <= a.x || p.x >= a.x + a.width, 'over the Arabic').toBe(true);
+    await pen(page, 'whittle').click();
+    const whole = async () => { for (const t of await page.locator('.pv-fx textarea').all()) {
+      expect(await t.evaluate(e => e.scrollHeight - e.clientHeight), 'text cut off').toBeLessThanOrEqual(0);
+      const b = await at(t); expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(page.viewportSize().width);
+      expect(await t.evaluate(e => parseFloat(getComputedStyle(e).fontSize)), 'an iPhone zooms in').toBeGreaterThanOrEqual(16);
+    } };
+    await whole();
+    await page.setViewportSize({ width: 340, height: 700 });
+    await expect.poll(() => page.locator('.pv-fx textarea').nth(1).evaluate(e => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(0);
+    await whole();
+  });
